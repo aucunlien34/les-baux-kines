@@ -121,10 +121,13 @@ namespace LesBauxKinesSetup
         public static void CloseRunningApp()
         {
             string name = Path.GetFileNameWithoutExtension(ExeName);
+            string installedExe = Path.GetFullPath(Path.Combine(InstallDir, ExeName));
             foreach (var p in Process.GetProcessesByName(name))
             {
                 try
                 {
+                    // Seule la copie installée bloque la mise à jour : on ne ferme pas une copie portable lancée ailleurs
+                    if (!string.Equals(Path.GetFullPath(p.MainModule.FileName), installedExe, StringComparison.OrdinalIgnoreCase)) continue;
                     if (!p.CloseMainWindow() || !p.WaitForExit(8000))
                     {
                         p.Kill();

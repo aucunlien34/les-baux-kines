@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.2.1
+- Mise à jour : seule l'application installée est fermée pendant l'installation. Une copie portable ouverte en même temps n'est plus fermée.
+
 ## 1.2.0
 - Mise à jour automatique : au démarrage, l'application vérifie s'il existe une nouvelle version et propose de l'installer en un clic. Vos données sont sauvegardées avant chaque mise à jour.
 - Paramètres → Mises à jour : rechercher une mise à jour à la demande, ou désactiver la vérification automatique.
