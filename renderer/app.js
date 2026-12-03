@@ -1169,5 +1169,11 @@ async function installUpdate(r) {
   S.data = normalize(await api.loadData());
   $('#brand').onclick = () => go('home');
   render();
-  if (S.data.settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), 2000);
+  // Vérification au démarrage ; en cas d'échec réseau, nouvelles tentatives après 20 s, 1 min, 5 min
+  const delays = [20000, 60000, 300000];
+  const autoCheck = async (attempt) => {
+    const r = await checkForUpdate(false);
+    if (!r && attempt < delays.length) setTimeout(() => autoCheck(attempt + 1), delays[attempt]);
+  };
+  if (S.data.settings.autoUpdate !== false) setTimeout(() => autoCheck(0), 2000);
 })();
