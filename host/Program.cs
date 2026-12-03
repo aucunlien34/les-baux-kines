@@ -1,0 +1,532 @@
+// Les Baux Kinés — hôte Windows léger (WinForms + Microsoft Edge WebView2)
+// Compilé avec le compilateur C# 5 fourni par Windows (.NET Framework 4.8) : voir build.ps1
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+[assembly: AssemblyTitle("Les Baux Kinés")]
+[assembly: AssemblyProduct("Les Baux Kinés")]
+[assembly: AssemblyDescription("Contrats de remplacement masseur-kinésithérapeute")]
+[assembly: AssemblyCopyright("Les Baux Kinés")]
+
+namespace LesBauxKines
+{
+    static class Program
+    {
+        [STAThread]
+        static void Main()
+        {
+            bool created;
+            // Instance de test (dossier de données séparé) : verrou distinct pour ne pas gêner l’application réelle
+            string lockName = "LesBauxKines-instance-unique" + (Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? "-test" : "");
+            using (var mutex = new Mutex(true, lockName, out created))
+            {
+                if (!created) { Native.FocusExisting(); return; }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new MainForm());
+            }
+        }
+    }
+
+    class MainForm : Form
+    {
+        const string AppHost = "app.lesbauxkines";
+        const string AppName = "Les Baux Kinés";
+        readonly WebView2 web;
+        readonly WebView2 pdfWeb;
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 1000 };
+        readonly string appDir = AppDomain.CurrentDomain.BaseDirectory;
+        // LBK_DATA_DIR : dossier de données alternatif (tests)
+        readonly string dataDir = Environment.GetEnvironmentVariable("LBK_DATA_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppName);
+        readonly UTF8Encoding utf8 = new UTF8Encoding(false);
+        readonly SemaphoreSlim pdfLock = new SemaphoreSlim(1, 1);
+
+        string DataFile { get { return Path.Combine(dataDir, "les-baux-kines-data.json"); } }
+
+        public MainForm()
+        {
+            Text = AppName;
+            StartPosition = FormStartPosition.CenterScreen;
+            BackColor = Color.FromArgb(0xf6, 0xf3, 0xee);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            // WebView caché (derrière la vue principale) servant uniquement à produire les PDF
+            pdfWeb = new WebView2 { Location = new Point(0, 0), Size = new Size(900, 1200) };
+            web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
+            Controls.Add(pdfWeb);
+            Controls.Add(web);
+            web.BringToFront();
+            Load += async (s, e) => { SizeForScreen(); await InitAsync(); };
+        }
+
+        void SizeForScreen()
+        {
+            float k = DeviceDpi / 96f;
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            // Taille minimale raisonnable, jamais plus grande que l’écran (sinon la fenêtre déborde)
+            MinimumSize = new Size(Math.Min((int)(760 * k), wa.Width), Math.Min((int)(520 * k), wa.Height));
+            Size = new Size(Math.Min((int)(1280 * k), wa.Width), Math.Min((int)(860 * k), wa.Height));
+            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+        }
+
+        async Task InitAsync()
+        {
+            string testDir = Environment.GetEnvironmentVariable("LBK_DATA_DIR");
+            string udf = testDir != null ? Path.Combine(testDir, "WebView2")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Les Baux Kines", "WebView2");
+            try
+            {
+                var env = await CoreWebView2Environment.CreateAsync(null, udf, null);
+                await web.EnsureCoreWebView2Async(env);
+                await pdfWeb.EnsureCoreWebView2Async(env);
+            }
+            catch (Exception ex)
+            {
+                var r = MessageBox.Show(this,
+                    "Le composant Microsoft Edge WebView2 est nécessaire et n'a pas été trouvé sur cet ordinateur.\n\n" +
+                    "Voulez-vous ouvrir la page de téléchargement de Microsoft ?\n(installation gratuite, une seule fois)\n\nDétail : " + ex.Message,
+                    AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (r == DialogResult.Yes) OpenExternal("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+                Close();
+                return;
+            }
+
+            CoreWebView2 cw = web.CoreWebView2;
+            cw.SetVirtualHostNameToFolderMapping(AppHost, Path.Combine(appDir, "renderer"), CoreWebView2HostResourceAccessKind.Deny);
+            cw.Settings.IsStatusBarEnabled = false;
+            cw.Settings.IsGeneralAutofillEnabled = false;
+            cw.Settings.IsPasswordAutosaveEnabled = false;
+            cw.WebMessageReceived += OnWebMessage;
+            cw.NewWindowRequested += (s, e) => { e.Handled = true; OpenExternal(e.Uri); };
+            cw.NavigationStarting += (s, e) =>
+            {
+                if (!e.Uri.StartsWith("https://" + AppHost + "/", StringComparison.OrdinalIgnoreCase) && !e.Uri.StartsWith("about:") && !e.Uri.StartsWith("data:"))
+                {
+                    e.Cancel = true;
+                    OpenExternal(e.Uri);
+                }
+            };
+            cw.DocumentTitleChanged += (s, e) => { Text = AppName; };
+            web.Source = new Uri("https://" + AppHost + "/index.html");
+        }
+
+        // ---------------- Pont JavaScript <-> hôte ----------------
+        async void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            var resp = new Dictionary<string, object>();
+            try
+            {
+                var msg = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
+                resp["id"] = msg["id"];
+                object args;
+                msg.TryGetValue("args", out args);
+                try
+                {
+                    resp["result"] = await HandleCommand((string)msg["cmd"], args);
+                    resp["ok"] = true;
+                }
+                catch (Exception ex)
+                {
+                    resp["ok"] = false;
+                    resp["error"] = ex.Message;
+                }
+            }
+            catch (Exception ex)
+            {
+                resp["ok"] = false;
+                resp["error"] = "Message invalide : " + ex.Message;
+            }
+            web.CoreWebView2.PostWebMessageAsString(json.Serialize(resp));
+        }
+
+        static string Str(object args, string key)
+        {
+            var d = args as Dictionary<string, object>;
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return null;
+            return Convert.ToString(v);
+        }
+
+        async Task<object> HandleCommand(string cmd, object args)
+        {
+            switch (cmd)
+            {
+                case "data:load": return LoadData();
+                case "data:save": SaveData((string)args); return true;
+                case "app:info":
+                    return new Dictionary<string, object> {
+                        { "version", AppVersion.Value },
+                        { "dataFile", DataFile },
+                        { "documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
+                    };
+                case "data:export": return ExportData((string)args);
+                case "data:import": return ImportData();
+                case "dialog:chooseDir": return FolderPicker.Pick(Handle, Str(args, "title") ?? "Choisir un dossier", Str(args, "defaultPath"));
+                case "shell:openPath":
+                {
+                    string p = args as string;
+                    if (string.IsNullOrEmpty(p) || (!File.Exists(p) && !Directory.Exists(p))) return "introuvable";
+                    Process.Start(new ProcessStartInfo(p) { UseShellExecute = true });
+                    return "";
+                }
+                case "shell:showItem":
+                {
+                    string p = args as string;
+                    if (!string.IsNullOrEmpty(p) && File.Exists(p)) { Process.Start("explorer.exe", "/select,\"" + p + "\""); return true; }
+                    string dir = string.IsNullOrEmpty(p) ? null : Path.GetDirectoryName(p);
+                    if (dir != null && Directory.Exists(dir)) { Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true }); return true; }
+                    return false;
+                }
+                case "fs:exists":
+                {
+                    string p = args as string;
+                    return !string.IsNullOrEmpty(p) && (File.Exists(p) || Directory.Exists(p));
+                }
+                case "path:resolve":
+                {
+                    string baseDir = Str(args, "baseDir"), sub = Str(args, "subDir"), name = Str(args, "fileName");
+                    string dir = string.IsNullOrEmpty(sub) ? baseDir : Path.Combine(baseDir, sub);
+                    return new Dictionary<string, object> { { "dir", dir }, { "file", Path.Combine(dir, name ?? "") } };
+                }
+                case "pdf:generate": return await GeneratePdf(args as Dictionary<string, object>);
+                case "app:shortcut": return CreateShortcuts();
+                case "update:check": return await CheckUpdate();
+                case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
+                case "app:openUrl": OpenExternal(args as string); return true;
+                default: throw new Exception("Commande inconnue : " + cmd);
+            }
+        }
+
+        // ---------------- Données ----------------
+        string LoadData()
+        {
+            foreach (string f in new[] { DataFile, DataFile + ".bak" })
+            {
+                try
+                {
+                    if (!File.Exists(f)) continue;
+                    string s = File.ReadAllText(f, Encoding.UTF8);
+                    json.DeserializeObject(s); // vérifie que le fichier est lisible
+                    return s;
+                }
+                catch { /* fichier corrompu : on essaie la sauvegarde */ }
+            }
+            return null;
+        }
+
+        void SaveData(string s)
+        {
+            Directory.CreateDirectory(dataDir);
+            string tmp = DataFile + ".tmp";
+            File.WriteAllText(tmp, s, utf8);
+            if (File.Exists(DataFile)) File.Replace(tmp, DataFile, DataFile + ".bak");
+            else File.Move(tmp, DataFile);
+        }
+
+        string ExportData(string s)
+        {
+            using (var dlg = new SaveFileDialog())
+            {
+                dlg.Title = "Exporter l'annuaire et l'historique";
+                dlg.Filter = "Sauvegarde JSON (*.json)|*.json";
+                dlg.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                dlg.FileName = "Les Baux Kines - sauvegarde " + DateTime.Now.ToString("yyyy-MM-dd") + ".json";
+                if (dlg.ShowDialog(this) != DialogResult.OK) return null;
+                File.WriteAllText(dlg.FileName, s, utf8);
+                return dlg.FileName;
+            }
+        }
+
+        string ImportData()
+        {
+            using (var dlg = new OpenFileDialog())
+            {
+                dlg.Title = "Restaurer une sauvegarde";
+                dlg.Filter = "Sauvegarde JSON (*.json)|*.json";
+                if (dlg.ShowDialog(this) != DialogResult.OK) return null;
+                return File.ReadAllText(dlg.FileName, Encoding.UTF8);
+            }
+        }
+
+        // ---------------- PDF ----------------
+        async Task<object> GeneratePdf(Dictionary<string, object> a)
+        {
+            await pdfLock.WaitAsync();
+            string tmpHtml = Path.Combine(Path.GetTempPath(), "lbk-contrat-" + Guid.NewGuid().ToString("N") + ".html");
+            try
+            {
+                string dir = Str(a, "dir"), fileName = Str(a, "fileName"), footer = Str(a, "footer") ?? "", mode = Str(a, "mode") ?? "replace";
+                bool open = !(a.ContainsKey("open") && a["open"] is bool && !(bool)a["open"]);
+                Directory.CreateDirectory(dir);
+                string target = Path.Combine(dir, fileName);
+                if (File.Exists(target) && mode == "keep")
+                {
+                    string b = Path.GetFileNameWithoutExtension(fileName);
+                    int i = 2;
+                    while (File.Exists(Path.Combine(dir, b + " (" + i + ").pdf"))) i++;
+                    target = Path.Combine(dir, b + " (" + i + ").pdf");
+                }
+
+                File.WriteAllText(tmpHtml, Str(a, "html"), utf8);
+                var tcs = new TaskCompletionSource<bool>();
+                EventHandler<CoreWebView2NavigationCompletedEventArgs> done = null;
+                done = (s, e) => { pdfWeb.CoreWebView2.NavigationCompleted -= done; tcs.TrySetResult(e.IsSuccess); };
+                pdfWeb.CoreWebView2.NavigationCompleted += done;
+                pdfWeb.CoreWebView2.Navigate(new Uri(tmpHtml).AbsoluteUri);
+                if (!await tcs.Task) throw new Exception("Le contrat n'a pas pu être mis en page.");
+
+                string safeFooter = footer.Replace("<", "").Replace(">", "").Replace("&", "et");
+                var p = new Dictionary<string, object> {
+                    { "landscape", false }, { "printBackground", true }, { "displayHeaderFooter", true },
+                    { "paperWidth", 8.27 }, { "paperHeight", 11.69 },
+                    { "marginTop", 0.55 }, { "marginBottom", 0.75 }, { "marginLeft", 0.75 }, { "marginRight", 0.75 },
+                    { "headerTemplate", "<div></div>" },
+                    { "footerTemplate",
+                        "<div style=\"width:100%;font-family:Arial,sans-serif;font-size:7.5px;color:#666;padding:0 0.75in;display:flex;justify-content:space-between\">" +
+                        "<span>" + safeFooter + "</span><span>Page <span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div>" },
+                };
+                string res = await pdfWeb.CoreWebView2.CallDevToolsProtocolMethodAsync("Page.printToPDF", json.Serialize(p));
+                var r = json.Deserialize<Dictionary<string, object>>(res);
+                byte[] pdf = Convert.FromBase64String((string)r["data"]);
+                try { File.WriteAllBytes(target, pdf); }
+                catch (IOException)
+                {
+                    return new Dictionary<string, object> { { "ok", false }, { "error", "Le fichier est ouvert dans un autre programme (lecteur PDF ?). Fermez-le puis réessayez." } };
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return new Dictionary<string, object> { { "ok", false }, { "error", "Impossible d'écrire dans ce dossier (droits insuffisants)." } };
+                }
+                if (open) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                return new Dictionary<string, object> { { "ok", true }, { "path", target } };
+            }
+            finally
+            {
+                try { File.Delete(tmpHtml); } catch { }
+                pdfLock.Release();
+            }
+        }
+
+        // ---------------- Raccourcis Bureau / menu Démarrer ----------------
+        object CreateShortcuts()
+        {
+            string exe = Application.ExecutablePath;
+            var places = new[] {
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.Programs),
+            };
+            Type t = Type.GetTypeFromProgID("WScript.Shell");
+            object shell = Activator.CreateInstance(t);
+            try
+            {
+                foreach (string dir in places)
+                {
+                    object lnk = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { Path.Combine(dir, AppName + ".lnk") });
+                    Type lt = lnk.GetType();
+                    lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, lnk, new object[] { exe });
+                    lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, lnk, new object[] { appDir });
+                    lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, lnk, new object[] { exe + ",0" });
+                    lt.InvokeMember("Description", BindingFlags.SetProperty, null, lnk, new object[] { "Contrats de remplacement" });
+                    lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, lnk, null);
+                    Marshal.ReleaseComObject(lnk);
+                }
+            }
+            finally { Marshal.ReleaseComObject(shell); }
+            return true;
+        }
+
+        // ---------------- Mises à jour (GitHub Releases) ----------------
+        const string UpdateRepo = "aucunlien34/les-baux-kines";
+
+        static WebClient NewClient()
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12 | (SecurityProtocolType)12288; // TLS 1.2 + 1.3
+            var wc = new WebClient { Encoding = Encoding.UTF8 };
+            wc.Headers[HttpRequestHeader.UserAgent] = "LesBauxKines-Updater";
+            wc.Headers[HttpRequestHeader.Accept] = "application/vnd.github+json";
+            return wc;
+        }
+
+        // L'application installée (via l'installateur) peut se mettre à jour toute seule ;
+        // la version portable propose seulement la page de téléchargement.
+        bool IsInstalledCopy()
+        {
+            if (Environment.GetEnvironmentVariable("LBK_SETUP_TEST") != null) return true;
+            string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", AppName);
+            return Path.GetFullPath(appDir).TrimEnd('\\').Equals(Path.GetFullPath(installed).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+
+        static int CompareVersions(string a, string b)
+        {
+            Version va, vb;
+            if (!Version.TryParse(a, out va) || !Version.TryParse(b, out vb)) return 0;
+            return va.CompareTo(vb);
+        }
+
+        async Task<object> CheckUpdate()
+        {
+            string api = Environment.GetEnvironmentVariable("LBK_UPDATE_URL") ?? ("https://api.github.com/repos/" + UpdateRepo + "/releases/latest");
+            string body;
+            using (var wc = NewClient()) body = await wc.DownloadStringTaskAsync(api);
+            var rel = json.Deserialize<Dictionary<string, object>>(body);
+            string latest = Convert.ToString(rel["tag_name"]).TrimStart('v', 'V');
+            var result = new Dictionary<string, object> {
+                { "current", AppVersion.Value }, { "latest", latest },
+                { "available", CompareVersions(latest, AppVersion.Value) > 0 },
+                { "notes", rel.ContainsKey("body") ? Convert.ToString(rel["body"]) : "" },
+                { "pageUrl", Convert.ToString(rel["html_url"]) },
+                { "installed", IsInstalledCopy() },
+            };
+            var assets = rel["assets"] as System.Collections.ArrayList;
+            if (assets != null)
+            {
+                foreach (Dictionary<string, object> a in assets)
+                {
+                    string name = Convert.ToString(a["name"]);
+                    if (!name.StartsWith("LesBauxKines-Installation-") || !name.EndsWith(".exe")) continue;
+                    result["assetUrl"] = Convert.ToString(a["browser_download_url"]);
+                    result["assetSize"] = a["size"];
+                    if (a.ContainsKey("digest") && a["digest"] != null) result["digest"] = Convert.ToString(a["digest"]);
+                }
+            }
+            return result;
+        }
+
+        async Task<object> InstallUpdate(Dictionary<string, object> a)
+        {
+            string url = Str(a, "assetUrl");
+            if (string.IsNullOrEmpty(url) || !url.StartsWith("https://github.com/" + UpdateRepo + "/releases/download/"))
+                throw new Exception("Adresse de mise à jour invalide.");
+            string file = Path.Combine(Path.GetTempPath(), "LesBauxKines-mise-a-jour-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+            using (var wc = NewClient())
+            {
+                wc.Headers[HttpRequestHeader.Accept] = "application/octet-stream";
+                await wc.DownloadFileTaskAsync(url, file);
+            }
+            // Contrôle d'intégrité : taille et empreinte SHA-256 publiées par GitHub
+            long size = new FileInfo(file).Length;
+            string expectedSize = Str(a, "assetSize");
+            if (expectedSize != null && size.ToString() != expectedSize) { File.Delete(file); throw new Exception("Téléchargement incomplet, réessayez."); }
+            string digest = Str(a, "digest");
+            if (digest != null && digest.StartsWith("sha256:"))
+            {
+                string actual;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (var fs = File.OpenRead(file))
+                    actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+                if (actual != digest.Substring(7).ToLowerInvariant()) { File.Delete(file); throw new Exception("Le fichier téléchargé est altéré : mise à jour annulée."); }
+            }
+            // L'installateur ferme l'application, sauvegarde les données, installe puis relance
+            Process.Start(new ProcessStartInfo(file, "/silent /relaunch") { UseShellExecute = false });
+            BeginInvoke((Action)(async () => { await Task.Delay(800); Close(); }));
+            return true;
+        }
+
+        static void OpenExternal(string url)
+        {
+            if (url != null && (url.StartsWith("https://") || url.StartsWith("http://") || url.StartsWith("mailto:")))
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+    }
+
+    // ---------------- Sélecteur de dossier moderne (IFileOpenDialog) ----------------
+    static class FolderPicker
+    {
+        [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        class FileOpenDialogCom { }
+
+        [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IFileDialog
+        {
+            [PreserveSig] int Show(IntPtr parent);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+        }
+
+        [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        static extern void SHCreateItemFromParsingName(string pszPath, IntPtr pbc, [MarshalAs(UnmanagedType.LPStruct)] Guid riid, out IShellItem ppv);
+
+        public static string Pick(IntPtr owner, string title, string initial)
+        {
+            var dlg = (IFileDialog)new FileOpenDialogCom();
+            try
+            {
+                dlg.SetOptions(0x20 | 0x40 | 0x800); // PICKFOLDERS | FORCEFILESYSTEM | PATHMUSTEXIST
+                dlg.SetTitle(title);
+                if (!string.IsNullOrEmpty(initial) && Directory.Exists(initial))
+                {
+                    try
+                    {
+                        IShellItem folder;
+                        SHCreateItemFromParsingName(initial, IntPtr.Zero, typeof(IShellItem).GUID, out folder);
+                        dlg.SetFolder(folder);
+                    }
+                    catch { }
+                }
+                if (dlg.Show(owner) != 0) return null; // annulé
+                IShellItem item;
+                dlg.GetResult(out item);
+                string path;
+                item.GetDisplayName(0x80058000, out path); // SIGDN_FILESYSPATH
+                return path;
+            }
+            finally { Marshal.ReleaseComObject(dlg); }
+        }
+    }
+
+    static class Native
+    {
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+
+        public static void FocusExisting()
+        {
+            var me = Process.GetCurrentProcess();
+            foreach (var p in Process.GetProcessesByName(me.ProcessName))
+            {
+                if (p.Id == me.Id || p.MainWindowHandle == IntPtr.Zero) continue;
+                if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
+                SetForegroundWindow(p.MainWindowHandle);
+                return;
+            }
+        }
+    }
+}

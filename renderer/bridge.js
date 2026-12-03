@@ -1,0 +1,38 @@
+// Pont entre l'interface et l'hôte Windows (WebView2) : expose window.api
+(function () {
+  const wv = window.chrome && window.chrome.webview;
+  const pending = new Map();
+  let seq = 0;
+  if (wv) {
+    wv.addEventListener('message', (e) => {
+      const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      if (m.ok) p.resolve(m.result); else p.reject(new Error(m.error || 'Erreur'));
+    });
+  }
+  const call = (cmd, args) => new Promise((resolve, reject) => {
+    if (!wv) return reject(new Error('Application à ouvrir avec « Les Baux Kinés.exe »'));
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    wv.postMessage({ id, cmd, args: args === undefined ? null : args });
+  });
+  window.api = {
+    loadData: async () => { const s = await call('data:load'); return s ? JSON.parse(s) : null; },
+    saveData: (d) => call('data:save', JSON.stringify(d, null, 2)),
+    exportData: (d) => call('data:export', JSON.stringify(d, null, 2)),
+    importData: async () => { const s = await call('data:import'); return s ? JSON.parse(s) : null; },
+    info: () => call('app:info'),
+    chooseDir: (o) => call('dialog:chooseDir', o || {}),
+    openPath: (p) => call('shell:openPath', p),
+    showItem: (p) => call('shell:showItem', p),
+    exists: (p) => call('fs:exists', p),
+    resolvePath: (o) => call('path:resolve', o),
+    generatePdf: (o) => call('pdf:generate', o),
+    createShortcut: () => call('app:shortcut'),
+    checkUpdate: () => call('update:check'),
+    installUpdate: (u) => call('update:install', u),
+    openUrl: (u) => call('app:openUrl', u),
+  };
+})();

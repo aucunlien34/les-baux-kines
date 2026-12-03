@@ -1,0 +1,50 @@
+# Les Baux Kinés
+
+Application Windows de création de contrats de remplacement de masseur-kinésithérapeute (remplaçant libéral), d'après le **contrat-type du CNOMK, version du 28/03/2023**.
+
+## Utilisation
+- `dist/LesBauxKines-Installation-<version>.exe` (≈ 0,5 Mo) : **installateur et mise à jour**, pour le compte Windows courant, sans droits administrateur.
+  - Installe dans `%LOCALAPPDATA%\Programs\Les Baux Kinés`, avec raccourci menu Démarrer (et Bureau en option), et l'inscrit dans « Applications installées ».
+  - Mise à jour : il suffit de lancer le nouvel installateur. Il ferme l'application si elle est ouverte, **sauvegarde les données** dans `%APPDATA%\Les Baux Kinés\Sauvegardes` (10 dernières), puis remplace les fichiers de l'application. Si le remplacement échoue, l'ancienne version est remise en place.
+  - Désinstallation : depuis Paramètres Windows → Applications. Les PDF ne sont jamais supprimés, et les données sont conservées sauf si on demande leur suppression.
+  - Options : `/silent` (installation sans fenêtre) ; `LBK_SETUP_TEST=<dossier>` redirige tout (dossiers, raccourcis, registre `…_TEST`) pour les tests.
+- `dist/LesBauxKines-portable-<version>.zip` : version portable (dossier à dézipper, puis lancer `Les Baux Kinés.exe`).
+- Prérequis : Microsoft Edge WebView2 (inclus dans Windows 11, installé avec Edge sur Windows 10). S'il manque, l'application propose le lien de téléchargement Microsoft.
+
+Données (annuaire, historique, conditions mémorisées, paramètres) : `%APPDATA%\Les Baux Kinés\les-baux-kines-data.json` (+ `.bak`).
+Export et restauration depuis **Paramètres**.
+
+Conditions (rétrocession, délai de versement, rayon, clause pénale, conciliation, lieu, signatures) mémorisées à chaque PDF généré, par binôme titulaire/remplaçant puis par titulaire, et reprises au contrat suivant.
+
+Contrats : `<dossier principal>\<NOM Prénom du titulaire>\AAAA-MM-JJ - REMPLA <titulaire> par <remplaçant>.pdf`
+(la date est celle du début du remplacement ; un dossier particulier peut être choisi dans la fiche du titulaire).
+
+## Mises à jour automatiques
+Au démarrage, l'application installée interroge l'API GitHub (`releases/latest` de ce dépôt, rien n'est envoyé). Si une version plus récente existe, elle affiche un bandeau avec les nouveautés. « Mettre à jour » télécharge l'installateur, vérifie sa taille et son empreinte SHA-256, puis le lance en `/silent /relaunch` : l'installateur ferme l'application, sauvegarde les données, installe et relance. La version portable ouvre seulement la page de téléchargement.
+Désactivable dans Paramètres → Mises à jour.
+
+## Publier une nouvelle version
+1. Modifier le numéro dans `host/VERSION` (ex. `1.3.0`). C'est la seule source du numéro de version, partagée par l'application et l'installateur.
+2. Ajouter une section `## 1.3.0` dans `CHANGELOG.md`. Ce texte est affiché aux utilisateurs dans « Voir les nouveautés ».
+3. Commiter, puis lancer `powershell -ExecutionPolicy Bypass -File host\release.ps1`. Le script construit, crée le tag, pousse et publie la *release* GitHub avec l'installateur et le zip portable.
+4. Données : le format du fichier JSON doit rester **compatible avec les versions précédentes**. On ajoute des champs, on ne renomme pas et on ne supprime pas, et les valeurs par défaut se complètent dans `normalize()` (`renderer/app.js`).
+
+Construction seule, sans publier : `powershell -ExecutionPolicy Bypass -File host\build.ps1` (résultat dans `dist/`).
+Aucun outil à installer : compilateur C# de Windows (.NET Framework 4.8) + DLL WebView2 fournies dans `host/lib` (paquet NuGet Microsoft.Web.WebView2 1.0.4370.26).
+
+## Structure
+- `host/Setup.cs` : installateur / mise à jour / désinstallation (application embarquée en ressource `payload.zip`).
+- `host/Program.cs` : hôte Windows (fenêtre WinForms + WebView2) : fichier de données, choix de dossiers, PDF via `Page.printToPDF`, raccourcis.
+- `renderer/bridge.js` : pont `window.api` entre l'interface et l'hôte.
+- `renderer/contrat-template.js` : **texte du contrat** (à mettre à jour si l'Ordre publie une nouvelle version).
+- `renderer/calendar.js` : calendrier de sélection de période (jours fériés, périodes déjà sous contrat).
+- `renderer/app.js` : écrans. Les tuiles de l'accueil sont déclarées dans le tableau `MODULES`.
+- `build/icon.png` : icône source (`host/icon.ico` est générée par le script de construction).
+
+## Ajouter un module (nouvelle tuile)
+1. Dans `MODULES` (`renderer/app.js`), ajouter `{ id, titre, desc, icon, view: 'monModule' }` (ou retirer `soon: true` d'une tuile existante).
+2. Dans `VIEWS`, ajouter `monModule: { titre: '…', render: renderMonModule }`.
+3. Écrire `function renderMonModule(main) { main.innerHTML = '…'; }` (les données sont dans `S.data`, sauvegarde avec `persist()`).
+4. Si le module a besoin de Windows (fichiers, dialogues…) : ajouter une commande dans `HandleCommand` (`host/Program.cs`) et sa fonction dans `renderer/bridge.js`.
+
+Test sans toucher aux vraies données : variable d'environnement `LBK_DATA_DIR` (dossier de données alternatif).

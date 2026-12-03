@@ -1,0 +1,1173 @@
+// Les Baux Kinés — interface
+'use strict';
+
+// ====================================================================
+// Outils
+// ====================================================================
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+const ICONS = {
+  doc: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+  people: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>',
+  history: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
+  gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  euro: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7a7 7 0 1 0 0 10M4 10h10M4 14h10"/></svg>',
+  award: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg>',
+  calendar: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+  plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+};
+
+// ====================================================================
+// État & persistance
+// ====================================================================
+const DEFAULT_DATA = () => ({
+  version: 1,
+  settings: { rootDir: '', retro: '', rayon: '', faitA: '', ouvrirApres: true, autoUpdate: true, skipVersion: '' },
+  personnes: [],
+  contrats: [],
+  memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
+});
+
+const S = { data: null, info: null, view: 'home', draft: null, annuaireTab: 'titulaire', calendar: null };
+
+async function persist() {
+  try { await api.saveData(S.data); } catch (e) { toast('Erreur d’enregistrement : ' + e.message, 'err'); }
+}
+
+const P = {
+  get: (id) => S.data.personnes.find((p) => p.id === id) || null,
+  list: (role) => S.data.personnes.filter((p) => p.role === role)
+    .sort((a, b) => norm(a.nom + ' ' + a.prenom).localeCompare(norm(b.nom + ' ' + b.prenom))),
+  label: (p) => (p ? `${(p.nom || '').toUpperCase()} ${p.prenom || ''}`.trim() : '—'),
+  display: (p) => (p ? nomComplet(p) : '—'),
+  folderName: (p) => cleanName(P.label(p)),
+  ville: (p) => {
+    const lines = String(p?.adresse || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const m = lines[i].match(/\b\d{5}\s+(.+)$/);
+      if (m) return m[1].replace(/\s+cedex.*$/i, '').trim();
+    }
+    return '';
+  },
+};
+
+const cleanName = (s) => String(s).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
+
+// ====================================================================
+// Modules (tuiles de l'accueil) — ajouter ici les futures fonctionnalités
+// ====================================================================
+const MODULES = [
+  { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, primary: true, view: 'contrat' },
+  { id: 'annuaire', titre: 'Annuaire', desc: 'Titulaires et remplaçants enregistrés, avec leurs signatures.', icon: ICONS.people, view: 'annuaire' },
+  { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
+  { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
+  { id: 'retro', titre: 'Relevé de rétrocession', desc: 'Calcul du montant à reverser au remplaçant.', icon: ICONS.euro, soon: true },
+  { id: 'attestation', titre: 'Attestation de remplacement', desc: 'Attestation de fin de remplacement à remettre.', icon: ICONS.award, soon: true },
+  { id: 'planning', titre: 'Planning des absences', desc: 'Vue annuelle des remplacements par titulaire.', icon: ICONS.calendar, soon: true },
+];
+
+const VIEWS = {
+  home: { titre: 'Accueil', render: renderHome },
+  contrat: { titre: 'Nouveau contrat', render: renderContrat },
+  annuaire: { titre: 'Annuaire', render: renderAnnuaire },
+  historique: { titre: 'Historique', render: renderHistorique },
+  parametres: { titre: 'Paramètres', render: renderParametres },
+};
+
+function go(view, opts = {}) {
+  if (view === 'contrat' && (opts.reset || !S.draft || opts.from)) S.draft = newDraft(opts);
+  S.view = view;
+  render();
+  $('#main').scrollTop = 0;
+}
+
+function render() {
+  const v = VIEWS[S.view] || VIEWS.home;
+  $('#crumbs').innerHTML = S.view === 'home' ? '' : `<span>›</span><b>${esc(v.titre)}</b>`;
+  v.render($('#main'));
+}
+
+// ====================================================================
+// Notifications & boîtes de dialogue
+// ====================================================================
+function toast(msg, kind = '', actions = []) {
+  const t = document.createElement('div');
+  t.className = 'toast ' + kind;
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  actions.forEach(([label, fn]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.onclick = () => { fn(); t.remove(); };
+    t.appendChild(b);
+  });
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), actions.length ? 9000 : 4000);
+}
+
+function modal({ title, body, footer = '', wide = false, onClose }) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}">
+    <header><h2>${esc(title)}</h2><button class="icon-btn" data-x title="Fermer">×</button></header>
+    <div class="body">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  ov.querySelector('[data-x]').onclick = close;
+  document.body.appendChild(ov);
+  return { el: ov, close };
+}
+
+function ask({ title, message, ok = 'Confirmer', cancel = 'Annuler', danger = false }) {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({
+      title,
+      body: `<div style="line-height:1.55">${message}</div>`,
+      footer: `<button class="btn" data-c>${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(ok)}</button>`,
+      onClose: () => { if (!done) resolve(false); },
+    });
+    m.el.querySelector('[data-c]').onclick = () => m.close();
+    m.el.querySelector('[data-ok]').onclick = () => { done = true; m.close(); resolve(true); };
+    m.el.querySelector('[data-ok]').focus();
+  });
+}
+
+// Boîte à plusieurs choix : options = [[valeur, libellé, principal?], …] ; renvoie la valeur ('' si fermée)
+function choice({ title, message, options }) {
+  return new Promise((resolve) => {
+    let val = '';
+    const m = modal({
+      title,
+      body: `<div style="line-height:1.55">${message}</div>`,
+      footer: options.map(([v, l, p], i) => `<button class="btn ${p ? 'primary' : ''}" data-i="${i}">${esc(l)}</button>`).join(''),
+      onClose: () => resolve(val),
+    });
+    $$('[data-i]', m.el).forEach((b) => b.onclick = () => { val = options[Number(b.dataset.i)][0]; m.close(); });
+  });
+}
+
+// ====================================================================
+// ACCUEIL
+// ====================================================================
+function renderHome(main) {
+  const today = D.today();
+  const nbT = P.list('titulaire').length, nbR = P.list('remplacant').length;
+  const aVenir = S.data.contrats.filter((c) => c.fin >= today).sort((a, b) => a.debut.localeCompare(b.debut)).slice(0, 5);
+  const h = new Date().getHours();
+  main.innerHTML = `
+    <div class="page">
+      <div class="hero">
+        <div><h1>${h < 18 ? 'Bonjour' : 'Bonsoir'}</h1><p>Que souhaitez-vous faire ?</p></div>
+        <div class="stats">
+          <div class="stat"><b>${nbT}</b><span>titulaires</span></div>
+          <div class="stat"><b>${nbR}</b><span>remplaçants</span></div>
+          <div class="stat"><b>${S.data.contrats.length}</b><span>contrats</span></div>
+        </div>
+      </div>
+      <div class="tiles">
+        ${MODULES.map((m) => `
+          <button class="tile ${m.primary ? 'primary' : ''} ${m.soon ? 'soon' : ''}" data-mod="${m.id}" ${m.soon ? 'tabindex="-1"' : ''}>
+            <span class="ti">${m.icon}</span>
+            <span class="tt">${esc(m.titre)}</span>
+            <span class="td">${esc(m.desc)}</span>
+            ${m.soon ? '<span class="badge">Bientôt</span>' : ''}
+          </button>`).join('')}
+      </div>
+      ${aVenir.length ? `
+        <div class="section-title">Remplacements en cours et à venir</div>
+        <div class="upcoming">
+          ${aVenir.map((c) => `
+            <div class="u">
+              <div><b>${esc(D.range(c.debut, c.fin))}</b>
+                <span class="muted"> — ${esc(c.titulaireNom)} remplacé·e par ${esc(c.remplacantNom)}</span>
+                ${c.debut <= today ? ' <span class="tag terre">en cours</span>' : ''}</div>
+              <button class="btn sm" data-open="${c.id}">Ouvrir le PDF</button>
+            </div>`).join('')}
+        </div>` : ''}
+    </div>`;
+  $$('[data-mod]', main).forEach((b) => b.addEventListener('click', () => {
+    const m = MODULES.find((x) => x.id === b.dataset.mod);
+    if (m.soon) return toast('Ce module sera ajouté dans une prochaine version.');
+    go(m.view, m.view === 'contrat' ? { reset: !S.draft || S.draft.done } : {});
+  }));
+  $$('[data-open]', main).forEach((b) => b.addEventListener('click', () => openContratFile(S.data.contrats.find((c) => c.id === b.dataset.open))));
+}
+
+// ====================================================================
+// FICHE PERSONNE (titulaire / remplaçant)
+// ====================================================================
+const PERSON_FIELDS = [
+  ['naissanceDate', 'date de naissance'], ['naissanceLieu', 'lieu de naissance'], ['cdo', 'conseil départemental'],
+  ['numeroOrdre', 'n° d’inscription'], ['adresse', 'adresse'], ['email', 'adresse électronique'],
+];
+function missingFields(p) {
+  return PERSON_FIELDS.filter(([k]) => !(k === 'numeroOrdre' && p.transfert) && !String(p[k] || '').trim()).map(([, l]) => l);
+}
+
+function cdoSuggestions() {
+  return [...new Set(S.data.personnes.map((p) => (p.cdo || '').trim()).filter(Boolean))].sort();
+}
+
+function openPersonEditor(person, role, onSaved) {
+  const isNew = !person;
+  const p = person ? structuredClone(person) : { id: uid(), role, civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', cdo: '', numeroOrdre: '', adresse: '', email: '', transfert: false, signature: '', dossier: '', notes: '' };
+  const isT = p.role === 'titulaire';
+  const roleLbl = isT ? 'titulaire' : 'remplaçant(e)';
+
+  const m = modal({
+    title: isNew ? `Nouveau ${roleLbl}` : `${P.display(p)}`,
+    body: `
+      <form class="grid2" id="pf" autocomplete="off">
+        <div class="field full"><span>Civilité</span>
+          <div class="seg">
+            <label><input type="radio" name="civilite" value="Madame" ${p.civilite === 'Madame' ? 'checked' : ''}>Madame</label>
+            <label><input type="radio" name="civilite" value="Monsieur" ${p.civilite === 'Monsieur' ? 'checked' : ''}>Monsieur</label>
+          </div></div>
+        <label class="field"><span>Prénom</span><input type="text" name="prenom" value="${esc(p.prenom)}" required></label>
+        <label class="field"><span>Nom</span><input type="text" name="nom" value="${esc(p.nom)}" required></label>
+        <label class="field"><span>Date de naissance</span><input type="date" name="naissanceDate" value="${esc(p.naissanceDate)}"></label>
+        <label class="field"><span>Lieu de naissance</span><input type="text" name="naissanceLieu" value="${esc(p.naissanceLieu)}" placeholder="Ville (département)"></label>
+        <label class="field"><span>Conseil départemental de l’ordre <span class="hint">(département d’inscription)</span></span>
+          <input type="text" name="cdo" value="${esc(p.cdo)}" list="cdo-list" placeholder="ex. l’Hérault"></label>
+        <label class="field"><span>Numéro d’inscription à l’Ordre</span><input type="text" name="numeroOrdre" value="${esc(p.numeroOrdre)}"></label>
+        <label class="check full"><input type="checkbox" name="transfert" ${p.transfert ? 'checked' : ''}>
+          <span>Demande d’inscription en cours pour <b>transfert de résidence professionnelle</b> <span class="muted small">(le contrat utilisera la formulation prévue par l’Ordre pour ce cas)</span></span></label>
+        <label class="field full"><span>${isT ? 'Adresse professionnelle (cabinet)' : 'Adresse personnelle (« demeurant »)'}</span>
+          <textarea name="adresse" rows="3" placeholder="N° et rue&#10;Code postal Ville">${esc(p.adresse)}</textarea></label>
+        <label class="field full"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
+        ${isT ? `
+          <div class="field full"><span>Dossier de rangement des contrats de ce titulaire</span>
+            <div class="row"><input type="text" name="dossier" value="${esc(p.dossier)}" readonly placeholder="Par défaut : ${esc(defaultDirLabel(p))}" style="flex:1">
+              <button type="button" class="btn sm" data-dir>Choisir…</button>
+              <button type="button" class="btn sm" data-dir-reset>Par défaut</button></div></div>` : ''}
+        <div class="field full"><span>Signature <span class="hint">(image PNG/JPG ou tracé à la souris — ajoutée au PDF si cochée)</span></span>
+          <div class="sig-zone">
+            <div class="sig-preview" id="sigPrev"></div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <button type="button" class="btn sm" data-draw>Dessiner…</button>
+              <label class="btn sm" style="justify-content:center">Importer une image<input type="file" accept="image/png,image/jpeg" hidden data-file></label>
+              <button type="button" class="btn sm danger" data-sigdel>Supprimer</button>
+            </div>
+          </div>
+          <div class="pad-wrap" id="padWrap" hidden>
+            <div class="pad-line"><canvas class="pad" id="pad"></canvas></div>
+            <div class="row" style="margin-top:8px;justify-content:flex-end">
+              <button type="button" class="btn sm" data-padclear>Effacer</button>
+              <button type="button" class="btn sm primary" data-padok>Utiliser ce tracé</button></div>
+          </div></div>
+        <label class="field full"><span>Notes <span class="hint">(internes, n’apparaissent pas sur le contrat)</span></span>
+          <textarea name="notes" rows="2">${esc(p.notes)}</textarea></label>
+        <datalist id="cdo-list">${cdoSuggestions().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      </form>`,
+    footer: `${!isNew ? '<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>' : ''}
+      <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
+  });
+  const f = $('#pf', m.el);
+  const drawSig = () => { $('#sigPrev', m.el).innerHTML = p.signature ? `<img src="${p.signature}">` : 'Aucune signature'; };
+  drawSig();
+
+  if (isT) {
+    $('[data-dir]', m.el).onclick = async () => {
+      const d = await api.chooseDir({ title: `Dossier des contrats de ${P.display(p)}`, defaultPath: p.dossier || S.data.settings.rootDir || undefined });
+      if (d) f.dossier.value = d;
+    };
+    $('[data-dir-reset]', m.el).onclick = () => { f.dossier.value = ''; };
+  }
+
+  // Import d'image : redimensionnée (largeur max 900 px) pour garder un annuaire léger
+  $('[data-file]', m.el).onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 900 / img.width);
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        p.signature = c.toDataURL('image/png');
+        drawSig();
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  };
+  $('[data-sigdel]', m.el).onclick = () => { p.signature = ''; drawSig(); };
+
+  let pad = null;
+  $('[data-draw]', m.el).onclick = () => {
+    $('#padWrap', m.el).hidden = false;
+    if (!pad) pad = setupPad($('#pad', m.el));
+  };
+  $('[data-padclear]', m.el).onclick = () => pad && pad.clear();
+  $('[data-padok]', m.el).onclick = () => {
+    const url = pad && pad.export();
+    if (!url) return toast('Le tracé est vide.');
+    p.signature = url; drawSig();
+    $('#padWrap', m.el).hidden = true; pad.clear();
+  };
+
+  $('[data-cancel]', m.el).onclick = () => m.close();
+  if (!isNew) {
+    $('[data-del]', m.el).onclick = async () => {
+      const n = S.data.contrats.filter((c) => c.titulaireId === p.id || c.remplacantId === p.id).length;
+      const ok = await ask({ title: 'Supprimer de l’annuaire ?', message: `${esc(P.display(p))} sera retiré(e) de l’annuaire.${n ? `<br><br>Les ${n} contrat(s) de l’historique et leurs PDF sont conservés.` : ''}`, ok: 'Supprimer', danger: true });
+      if (!ok) return;
+      S.data.personnes = S.data.personnes.filter((x) => x.id !== p.id);
+      if (S.draft) { if (S.draft.titulaireId === p.id) S.draft.titulaireId = ''; if (S.draft.remplacantId === p.id) S.draft.remplacantId = ''; }
+      await persist(); m.close(); onSaved && onSaved(null); render();
+    };
+  }
+  $('[data-save]', m.el).onclick = async () => {
+    const fd = new FormData(f);
+    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier']) {
+      if (fd.has(k)) p[k] = String(fd.get(k) || '').trim();
+    }
+    p.civilite = fd.get('civilite') || '';
+    p.transfert = !!fd.get('transfert');
+    if (!p.nom || !p.prenom) return toast('Le nom et le prénom sont obligatoires.', 'err');
+    if (!p.civilite) return toast('Choisissez Madame ou Monsieur.', 'err');
+    const i = S.data.personnes.findIndex((x) => x.id === p.id);
+    if (i >= 0) S.data.personnes[i] = p; else S.data.personnes.push(p);
+    await persist();
+    m.close();
+    toast(isNew ? `${P.display(p)} ajouté(e) à l’annuaire.` : 'Fiche enregistrée.', 'ok');
+    onSaved && onSaved(p);
+  };
+  setTimeout(() => f.prenom.focus(), 30);
+}
+
+function defaultDirLabel(p) {
+  const root = S.data.settings.rootDir || '(dossier principal à définir)';
+  return `${root}\\${P.folderName(p) || 'Nom du titulaire'}`;
+}
+
+// Zone de signature à la souris / au stylet
+function setupPad(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const r = canvas.getBoundingClientRect();
+  canvas.width = r.width * dpr; canvas.height = r.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#14213d';
+  let drawing = false, last = null, empty = true;
+  const pos = (e) => { const b = canvas.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top, p: e.pressure || 0.5 }; };
+  canvas.addEventListener('pointerdown', (e) => { drawing = true; last = pos(e); canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const pt = pos(e);
+    ctx.lineWidth = 1.6 + pt.p * 1.6;
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+    last = pt; empty = false;
+  });
+  const up = () => { drawing = false; };
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointerleave', up);
+  return {
+    clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); empty = true; },
+    // Exporte le tracé recadré au plus juste (fond transparent)
+    export() {
+      if (empty) return null;
+      const { width: w, height: h } = canvas;
+      const data = ctx.getImageData(0, 0, w, h).data;
+      let x0 = w, y0 = h, x1 = 0, y1 = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      const pad = 8 * dpr;
+      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w, x1 + pad); y1 = Math.min(h, y1 + pad);
+      const out = document.createElement('canvas');
+      out.width = x1 - x0; out.height = y1 - y0;
+      out.getContext('2d').drawImage(canvas, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+      return out.toDataURL('image/png');
+    },
+  };
+}
+
+// ====================================================================
+// NOUVEAU CONTRAT
+// ====================================================================
+function newDraft(opts = {}) {
+  const d = {
+    titulaireId: '', remplacantId: '', debut: '', fin: '',
+    retro: '', dateVersement: '', rayon: '', cdoConciliation: '', penalite: '',
+    faitLe: D.today(), faitA: '', signT: true, signR: true, versMode: '1m',
+    touched: {}, done: false, memo: null,
+  };
+  if (opts.titulaireId) d.titulaireId = opts.titulaireId;
+  if (opts.remplacantId) d.remplacantId = opts.remplacantId;
+  if (opts.from) { // « Refaire » depuis l'historique : mêmes parties et conditions, nouvelles dates
+    const c = opts.from;
+    if (P.get(c.titulaireId)) d.titulaireId = c.titulaireId;
+    if (P.get(c.remplacantId)) d.remplacantId = c.remplacantId;
+    Object.assign(d, {
+      retro: c.retro || '', rayon: c.rayon || '', cdoConciliation: c.cdoConciliation || '', penalite: c.penalite || '',
+      faitA: c.faitA || '', versMode: c.dateVersement ? `j:${D.diffDays(c.fin, c.dateVersement)}` : '1m',
+    });
+    d.touched = { retro: true, rayon: true, cdoConciliation: true, penalite: true, faitA: true, dateVersement: true };
+  }
+  autoFill(d);
+  return d;
+}
+
+function lastContrat(pred) {
+  return S.data.contrats.filter(pred).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0] || null;
+}
+
+// Délai de versement de la rétrocession, mémorisé sous forme de règle :
+// '15' (fin + 15 j), '1m' (fin + 1 mois), 'eom' (fin du mois suivant), 'j:N' (fin + N jours)
+function versementFrom(fin, mode) {
+  if (!fin) return '';
+  if (mode === '15') return D.addDays(fin, 15);
+  if (mode === 'eom') return D.endOfNextMonth(fin);
+  if (mode && mode.startsWith('j:')) return D.addDays(fin, Number(mode.slice(2)) || 0);
+  return D.addMonths(fin, 1);
+}
+
+// Conditions mémorisées : d'abord celles du binôme titulaire + remplaçant, sinon celles du titulaire.
+// Repli sur l'historique pour les contrats créés avant la mémorisation.
+function memoFor(d) {
+  const m = S.data.memo || {};
+  if (!d.titulaireId) return null;
+  const pair = d.remplacantId && m[`${d.titulaireId}|${d.remplacantId}`];
+  if (pair) return { ...pair, source: 'pair' };
+  if (m[d.titulaireId]) return { ...m[d.titulaireId], source: 'titulaire' };
+  const c = lastContrat((x) => x.titulaireId === d.titulaireId && x.remplacantId === d.remplacantId)
+    || lastContrat((x) => x.titulaireId === d.titulaireId);
+  if (!c) return null;
+  return { ...c, versMode: `j:${D.diffDays(c.fin, c.dateVersement || D.addMonths(c.fin, 1))}`, source: c.remplacantId === d.remplacantId ? 'pair' : 'titulaire' };
+}
+
+function rememberConditions(d) {
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  const memo = {
+    retro: d.retro, rayon: d.rayon, penalite: d.penalite, cdoConciliation: d.cdoConciliation,
+    faitA: d.faitA, versMode: d.versMode, signT: d.signT, signR: d.signR,
+    remplacantNom: P.display(R), titulaireNom: P.display(T), debut: d.debut, fin: d.fin, savedAt: new Date().toISOString(),
+  };
+  S.data.memo = S.data.memo || {};
+  S.data.memo[d.titulaireId] = memo;
+  S.data.memo[`${d.titulaireId}|${d.remplacantId}`] = memo;
+}
+
+// Pré-remplit les champs non modifiés à la main : conditions mémorisées, puis paramètres par défaut
+function autoFill(d) {
+  const T = P.get(d.titulaireId);
+  const st = S.data.settings;
+  const ref = memoFor(d);
+  d.memo = ref;
+  const set = (k, val) => { if (!d.touched[k]) d[k] = val ?? ''; };
+  set('retro', ref?.retro || st.retro);
+  set('rayon', ref?.rayon || st.rayon);
+  set('penalite', ref?.penalite || '');
+  set('cdoConciliation', ref?.cdoConciliation || T?.cdo || '');
+  set('faitA', ref?.faitA || st.faitA || P.ville(T) || '');
+  if (!d.touched.signT && ref && typeof ref.signT === 'boolean') d.signT = ref.signT;
+  if (!d.touched.signR && ref && typeof ref.signR === 'boolean' && ref.source === 'pair') d.signR = ref.signR;
+  if (!d.touched.dateVersement) {
+    d.versMode = ref?.versMode || '1m';
+    d.dateVersement = versementFrom(d.fin, d.versMode);
+  }
+}
+
+// Ignore les conditions mémorisées pour ce contrat et repart des valeurs par défaut (Paramètres)
+function resetToDefaults(d) {
+  const T = P.get(d.titulaireId);
+  const st = S.data.settings;
+  Object.assign(d, {
+    retro: st.retro || '', rayon: st.rayon || '', penalite: '', cdoConciliation: T?.cdo || '',
+    faitA: st.faitA || P.ville(T) || '', versMode: '1m', signT: true, signR: true, memo: null,
+  });
+  d.dateVersement = versementFrom(d.fin, d.versMode);
+  ['retro', 'rayon', 'penalite', 'cdoConciliation', 'faitA', 'dateVersement', 'signT', 'signR'].forEach((k) => { d.touched[k] = true; });
+}
+
+function pairStats(tId, rId, excludeId) {
+  const list = S.data.contrats.filter((c) => c.titulaireId === tId && c.remplacantId === rId && c.id !== excludeId);
+  const jours = list.reduce((s, c) => s + D.diffDays(c.debut, c.fin) + 1, 0);
+  return { n: list.length, jours };
+}
+
+function habituels(tId) {
+  const seen = new Set(), out = [];
+  S.data.contrats.filter((c) => c.titulaireId === tId).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
+    .forEach((c) => { if (!seen.has(c.remplacantId) && P.get(c.remplacantId)) { seen.add(c.remplacantId); out.push(P.get(c.remplacantId)); } });
+  return out.slice(0, 6);
+}
+
+function fileNameFor(d) {
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  return cleanName(`${d.debut || 'AAAA-MM-JJ'} - REMPLA ${T ? P.label(T) : '[Titulaire]'} par ${R ? P.label(R) : '[Remplaçant]'}`) + '.pdf';
+}
+
+function renderContrat(main) {
+  const d = S.draft;
+  main.innerHTML = `
+    <div class="page">
+      <div class="page-head">
+        <div><h1>Contrat de remplacement</h1>
+          <div class="muted" style="margin-top:4px">D’après le contrat-type du Conseil national de l’ordre des masseurs-kinésithérapeutes (version du 28/03/2023)</div></div>
+        <button class="btn" data-reset>Nouveau contrat vierge</button>
+      </div>
+      <div class="contrat-layout">
+        <div>
+          <section class="card"><h3><span class="step">1</span>Titulaire remplacé</h3>
+            <div class="row"><select id="selT"></select><button class="btn" data-new="titulaire">+ Nouveau titulaire</button></div>
+            <div id="cardT"></div></section>
+
+          <section class="card"><h3><span class="step">2</span>Remplaçant</h3>
+            <div class="row"><select id="selR"></select><button class="btn" data-new="remplacant">+ Nouveau remplaçant</button></div>
+            <div id="habituels"></div>
+            <div id="cardR"></div></section>
+
+          <section class="card"><h3><span class="step">3</span>Période de remplacement</h3>
+            <div id="periodSummary"></div>
+            <div id="cal"></div>
+            <div class="period-inputs">
+              <label class="field"><span>Début</span><input type="date" id="debut" value="${esc(d.debut)}"></label>
+              <label class="field"><span>Fin</span><input type="date" id="fin" value="${esc(d.fin)}"></label>
+            </div>
+            <div id="periodNotes"></div></section>
+
+          <section class="card"><h3><span class="step">4</span>Conditions financières et clauses</h3>
+            <div id="memoNotice"></div>
+            <div class="grid2">
+              <label class="field"><span>Rétrocession au remplaçant <span class="hint">(art. 6)</span></span>
+                <div class="suffix"><input type="number" min="0" max="100" step="0.5" id="retro" value="${esc(d.retro)}"><em>%</em></div></label>
+              <div class="field"><span>Versement de la rétrocession avant le <span class="hint">(art. 6)</span></span>
+                <input type="date" id="dateVersement" value="${esc(d.dateVersement)}">
+                <div class="chips" id="versChips">
+                  <button type="button" class="chip" data-vers="15">Fin + 15 j</button>
+                  <button type="button" class="chip" data-vers="1m">Fin + 1 mois</button>
+                  <button type="button" class="chip" data-vers="eom">Fin du mois suivant</button>
+                </div></div>
+              <label class="field"><span>Rayon de non-installation <span class="hint">(art. 9)</span></span>
+                <div class="suffix"><input type="number" min="0" step="0.5" id="rayon" value="${esc(d.rayon)}"><em>km</em></div></label>
+              <label class="field"><span>Conciliation : conseil départemental de <span class="hint">(art. 10)</span></span>
+                <input type="text" id="cdoConciliation" list="cdo-list2" value="${esc(d.cdoConciliation)}" placeholder="ex. l’Hérault"></label>
+              <label class="field"><span>Clause pénale de non-installation <span class="hint">(facultative, art. 9)</span></span>
+                <div class="suffix"><input type="number" min="0" step="1" id="penalite" value="${esc(d.penalite)}" placeholder="aucune"><em>€</em></div></label>
+            </div>
+            <datalist id="cdo-list2">${cdoSuggestions().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+          </section>
+
+          <section class="card"><h3><span class="step">5</span>Signature</h3>
+            <div class="grid2">
+              <label class="field"><span>Fait le</span><input type="date" id="faitLe" value="${esc(d.faitLe)}"></label>
+              <label class="field"><span>À</span><input type="text" id="faitA" value="${esc(d.faitA)}" placeholder="Ville"></label>
+            </div>
+            <div id="sigChecks" style="margin-top:14px;display:grid;gap:8px"></div>
+          </section>
+        </div>
+
+        <aside class="aside"><div class="card recap" id="recap"></div></aside>
+      </div>
+    </div>`;
+
+  // Sélecteurs de personnes
+  const fillSelect = (sel, role, val) => {
+    const list = P.list(role);
+    sel.innerHTML = `<option value="">${list.length ? '— Choisir dans l’annuaire —' : '— Annuaire vide : créez une fiche —'}</option>` +
+      list.map((p) => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(P.label(p))}${p.cdo ? ` — ${esc(p.cdo)}` : ''}</option>`).join('');
+  };
+  fillSelect($('#selT'), 'titulaire', d.titulaireId);
+  fillSelect($('#selR'), 'remplacant', d.remplacantId);
+
+  const choose = (role, id) => {
+    if (role === 'titulaire') d.titulaireId = id; else d.remplacantId = id;
+    autoFill(d);
+    renderContrat(main);
+  };
+  $('#selT').onchange = (e) => choose('titulaire', e.target.value);
+  $('#selR').onchange = (e) => choose('remplacant', e.target.value);
+  $$('[data-new]', main).forEach((b) => b.onclick = () => openPersonEditor(null, b.dataset.new, (p) => p && choose(b.dataset.new, p.id)));
+  $('[data-reset]', main).onclick = async () => {
+    if (d.titulaireId || d.remplacantId || d.debut) {
+      if (!await ask({ title: 'Repartir de zéro ?', message: 'Les informations saisies pour ce contrat seront effacées (l’annuaire n’est pas modifié).', ok: 'Effacer' })) return;
+    }
+    go('contrat', { reset: true });
+  };
+
+  renderPersonCard('T');
+  renderPersonCard('R');
+  renderHabituels();
+
+  // Calendrier
+  S.calendar = new RangeCalendar($('#cal'), {
+    start: d.debut || null, end: d.fin || null,
+    busy: busyPeriods(d.titulaireId),
+    onChange: (a, b) => { setPeriod(a, b || ''); },
+  });
+  $('#debut').onchange = (e) => { const a = e.target.value; setPeriod(a, d.fin && d.fin >= a ? d.fin : ''); S.calendar.set(d.debut || null, d.fin || null); };
+  $('#fin').onchange = (e) => { const b = e.target.value; if (d.debut && b && b < d.debut) { toast('La fin doit être après le début.', 'err'); e.target.value = d.fin; return; } setPeriod(d.debut, b); S.calendar.set(d.debut || null, d.fin || null); };
+
+  // Champs simples
+  for (const k of ['retro', 'dateVersement', 'rayon', 'cdoConciliation', 'penalite', 'faitLe', 'faitA']) {
+    $('#' + k).addEventListener('input', (e) => {
+      d[k] = e.target.value; d.touched[k] = true;
+      // Date saisie à la main : on retient l'écart avec la fin du remplacement
+      if (k === 'dateVersement') { d.versMode = d.fin && d.dateVersement ? `j:${D.diffDays(d.fin, d.dateVersement)}` : d.versMode; markVersChips(); }
+      renderRecap();
+    });
+  }
+  $$('[data-vers]', main).forEach((b) => b.onclick = () => {
+    d.versMode = b.dataset.vers;
+    d.touched.dateVersement = true;
+    d.dateVersement = versementFrom(d.fin, d.versMode);
+    $('#dateVersement').value = d.dateVersement;
+    markVersChips();
+    renderRecap();
+  });
+  markVersChips();
+  renderMemoNotice();
+
+  renderPeriod();
+  renderSigChecks();
+  renderRecap();
+}
+
+function markVersChips() {
+  const mode = S.draft.versMode;
+  $$('[data-vers]').forEach((b) => b.classList.toggle('on', b.dataset.vers === mode));
+}
+
+function renderMemoNotice() {
+  const d = S.draft;
+  const el = $('#memoNotice');
+  if (!el) return;
+  const m = d.memo;
+  if (!m) {
+    el.innerHTML = d.titulaireId
+      ? '<div class="notice info" style="margin:-4px 0 14px">Premier contrat pour ce titulaire : les conditions saisies ici seront mémorisées et proposées au prochain remplacement.</div>'
+      : '';
+    return;
+  }
+  const quand = m.debut && m.fin ? ` (${esc(D.range(m.debut, m.fin))})` : '';
+  const qui = m.source === 'pair'
+    ? `du dernier remplacement de ${esc(m.titulaireNom || '')} par ${esc(m.remplacantNom || '')}`
+    : `du dernier contrat de ${esc(m.titulaireNom || '')}, avec ${esc(m.remplacantNom || '')}`;
+  el.innerHTML = `<div class="notice info" style="margin:-4px 0 14px;display:flex;justify-content:space-between;gap:10px;align-items:center">
+      <span>Conditions reprises ${qui}${quand}.</span>
+      <button class="link-btn" data-memoreset style="white-space:nowrap">Valeurs par défaut</button></div>`;
+  $('[data-memoreset]', el).onclick = () => { resetToDefaults(d); renderContrat($('#main')); toast('Valeurs par défaut appliquées à ce contrat.'); };
+}
+
+function busyPeriods(tId) {
+  if (!tId) return [];
+  return S.data.contrats.filter((c) => c.titulaireId === tId).map((c) => ({ debut: c.debut, fin: c.fin, label: c.remplacantNom }));
+}
+
+function setPeriod(a, b) {
+  const d = S.draft;
+  d.debut = a || ''; d.fin = b || '';
+  $('#debut').value = d.debut; $('#fin').value = d.fin;
+  // La règle de versement (mémorisée ou choisie) suit la nouvelle date de fin
+  d.dateVersement = versementFrom(d.fin, d.versMode);
+  $('#dateVersement').value = d.dateVersement;
+  renderPeriod();
+  renderRecap();
+}
+
+function renderPeriod() {
+  const d = S.draft;
+  const el = $('#periodSummary');
+  if (!d.debut) {
+    el.innerHTML = '<div class="period-summary empty"><span class="ps-main">Cliquez sur le premier jour, puis sur le dernier jour du remplacement.</span></div>';
+  } else if (!d.fin) {
+    el.innerHTML = `<div class="period-summary"><span class="ps-main">${esc(D.range(d.debut))}</span><span class="ps-sub">Cliquez maintenant sur le dernier jour</span></div>`;
+  } else {
+    const n = D.diffDays(d.debut, d.fin) + 1;
+    const sem = n >= 7 ? ` · ${(n / 7).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} semaine${n >= 14 ? 's' : ''}` : '';
+    el.innerHTML = `<div class="period-summary"><span class="ps-main">${esc(D.range(d.debut, d.fin))}</span><span class="ps-sub">${n} jour${n > 1 ? 's' : ''}${sem}</span></div>`;
+  }
+
+  const notes = [];
+  if (d.debut && d.fin) {
+    const hol = D.holidaysBetween(d.debut, d.fin);
+    if (hol.length) notes.push(`<div class="notice terre">Jour${hol.length > 1 ? 's' : ''} férié${hol.length > 1 ? 's' : ''} inclus : ${hol.map((h) => `${esc(h.name)} (${D.dayShort(h.iso)})`).join(', ')}.</div>`);
+    const overlap = busyPeriods(d.titulaireId).filter((b) => b.debut <= d.fin && b.fin >= d.debut);
+    if (overlap.length) notes.push(`<div class="notice warn">Attention : cette période chevauche un contrat déjà établi pour ce titulaire (${overlap.map((o) => `${esc(D.range(o.debut, o.fin))} avec ${esc(o.label)}`).join(' ; ')}).</div>`);
+    if (d.titulaireId && d.remplacantId) {
+      const st = pairStats(d.titulaireId, d.remplacantId);
+      const total = st.jours + D.diffDays(d.debut, d.fin) + 1;
+      if (total >= 90) notes.push(`<div class="notice warn">Cumul de remplacement entre ces deux confrères : <b>${total} jours</b> (≥ 3 mois). La clause de non-installation de l’article 9 s’appliquera à la fin de ce contrat.</div>`);
+      else if (st.n) notes.push(`<div class="notice info">Cumul avec ce titulaire, contrat compris : ${total} jours sur ${st.n + 1} remplacements. L’article 9 (non-installation) ne s’applique qu’à partir de 3 mois cumulés.</div>`);
+    }
+  }
+  $('#periodNotes').innerHTML = notes.join('');
+}
+
+function renderPersonCard(which) {
+  const d = S.draft;
+  const p = P.get(which === 'T' ? d.titulaireId : d.remplacantId);
+  const el = $('#card' + which);
+  if (!p) { el.innerHTML = ''; return; }
+  const miss = missingFields(p);
+  el.innerHTML = `
+    <div class="person-card">
+      <div>
+        <div class="pn">${esc(p.civilite)} ${esc(P.display(p))}</div>
+        <div class="pl">
+          ${p.cdo ? `CDO ${esc(p.cdo)}` : ''}${p.transfert ? ' · <span class="tag terre">transfert en cours</span>' : p.numeroOrdre ? ` · n° ${esc(p.numeroOrdre)}` : ''}<br>
+          ${esc((p.adresse || '').replace(/\n/g, ', '))}${p.email ? ` · ${esc(p.email)}` : ''}
+        </div>
+        ${miss.length ? `<div class="missing">À compléter : ${esc(miss.join(', '))}</div>` : ''}
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+        ${p.signature ? `<img class="sigthumb" src="${p.signature}" title="Signature enregistrée">` : '<span class="tag grey">pas de signature</span>'}
+        <button class="btn sm" data-edit>Modifier la fiche</button>
+      </div>
+    </div>`;
+  $('[data-edit]', el).onclick = () => openPersonEditor(p, p.role, (np) => {
+    if (!np) return;
+    autoFill(d);
+    renderContrat($('#main'));
+  });
+}
+
+function renderHabituels() {
+  const d = S.draft;
+  const el = $('#habituels');
+  if (!d.titulaireId) { el.innerHTML = ''; return; }
+  const list = habituels(d.titulaireId);
+  if (!list.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="row" style="margin-top:10px"><span class="muted small">Remplaçants habituels :</span>
+    <div class="chips">${list.map((p) => `<button class="chip ${p.id === d.remplacantId ? 'on' : ''}" data-hab="${p.id}">${esc(P.display(p))}</button>`).join('')}</div></div>`;
+  $$('[data-hab]', el).forEach((b) => b.onclick = () => { d.remplacantId = b.dataset.hab; autoFill(d); renderContrat($('#main')); });
+}
+
+function renderSigChecks() {
+  const d = S.draft;
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  const line = (p, key, role) => {
+    if (!p) return `<div class="muted small">Signature du ${role} : choisissez d’abord le ${role}.</div>`;
+    if (!p.signature) return `<div class="row small"><span class="muted">${esc(P.display(p))} n’a pas de signature enregistrée — le contrat sera signé à la main.</span><button class="link-btn" data-addsig="${p.id}">Ajouter une signature</button></div>`;
+    return `<label class="check"><input type="checkbox" data-sig="${key}" ${d[key] ? 'checked' : ''}><span>Insérer la signature de <b>${esc(P.display(p))}</b> (${role})</span>
+      <img src="${p.signature}" style="height:26px;margin-left:8px"></label>`;
+  };
+  $('#sigChecks').innerHTML = line(T, 'signT', 'remplacé') + line(R, 'signR', 'remplaçant');
+  $$('[data-sig]').forEach((c) => c.onchange = () => { d[c.dataset.sig] = c.checked; d.touched[c.dataset.sig] = true; renderRecap(); });
+  $$('[data-addsig]').forEach((b) => b.onclick = () => openPersonEditor(P.get(b.dataset.addsig), P.get(b.dataset.addsig).role, () => renderContrat($('#main'))));
+}
+
+function contratData() {
+  const d = S.draft;
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  return {
+    remplace: T, remplacant: R,
+    debut: d.debut, fin: d.fin, retro: d.retro, dateVersement: d.dateVersement, rayon: d.rayon,
+    cdoConciliation: d.cdoConciliation, penalite: d.penalite, faitLe: d.faitLe, faitA: d.faitA,
+    signRemplace: d.signT && T?.signature ? T.signature : '',
+    signRemplacant: d.signR && R?.signature ? R.signature : '',
+  };
+}
+
+function checkDraft() {
+  const d = S.draft;
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  const bloquant = [], manque = [];
+  if (!T) bloquant.push('Choisir le titulaire remplacé');
+  if (!R) bloquant.push('Choisir le remplaçant');
+  if (!d.debut || !d.fin) bloquant.push('Choisir la période (début et fin)');
+  if (T) missingFields(T).forEach((f) => manque.push(`Titulaire : ${f}`));
+  if (R) missingFields(R).forEach((f) => manque.push(`Remplaçant : ${f}`));
+  if (!String(d.retro).trim()) manque.push('Pourcentage de rétrocession');
+  if (!d.dateVersement) manque.push('Date limite de versement');
+  if (!String(d.rayon).trim()) manque.push('Rayon de non-installation');
+  if (!d.cdoConciliation.trim()) manque.push('Conseil départemental de conciliation');
+  if (!d.faitLe) manque.push('Date de signature (« Fait le »)');
+  if (!d.faitA.trim()) manque.push('Lieu de signature (« À »)');
+  const alertes = [];
+  if (d.fin && d.dateVersement && d.dateVersement < d.fin) alertes.push('La date de versement est antérieure à la fin du remplacement.');
+  if (d.debut && d.faitLe && d.faitLe > d.debut) alertes.push('Le contrat est signé après le début du remplacement.');
+  if (d.retro && (Number(d.retro) <= 0 || Number(d.retro) > 100)) alertes.push('Le pourcentage de rétrocession doit être compris entre 0 et 100.');
+  return { bloquant, manque, alertes };
+}
+
+async function targetDir(T) {
+  let base = T.dossier || S.data.settings.rootDir;
+  const sub = T.dossier ? '' : P.folderName(T);
+  if (!base) {
+    const ok = await ask({ title: 'Où ranger les contrats ?', message: 'Choisissez le <b>dossier principal</b> des contrats.<br>Un sous-dossier sera créé automatiquement pour chaque titulaire.<br><span class="muted small">Modifiable ensuite dans Paramètres, ou titulaire par titulaire dans l’annuaire.</span>', ok: 'Choisir le dossier…' });
+    if (!ok) return null;
+    base = await api.chooseDir({ title: 'Dossier principal des contrats', defaultPath: S.info.documents });
+    if (!base) return null;
+    S.data.settings.rootDir = base;
+    await persist();
+  }
+  return (await api.resolvePath({ baseDir: base, subDir: sub, fileName: 'x.pdf' })).dir;
+}
+
+function renderRecap() {
+  const d = S.draft;
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  const chk = checkDraft();
+  const n = d.debut && d.fin ? D.diffDays(d.debut, d.fin) + 1 : 0;
+  const dir = T ? (T.dossier || (S.data.settings.rootDir ? `${S.data.settings.rootDir}\\${P.folderName(T)}` : 'à choisir à la génération')) : '—';
+  $('#recap').innerHTML = `
+    <h2>Récapitulatif</h2>
+    <dl>
+      <dt>Remplacé</dt><dd>${T ? esc(P.display(T)) : '<span class="muted">—</span>'}</dd>
+      <dt>Remplaçant</dt><dd>${R ? esc(P.display(R)) : '<span class="muted">—</span>'}</dd>
+      <dt>Période</dt><dd>${d.debut && d.fin ? `${esc(D.range(d.debut, d.fin))}<br><span class="muted">${n} jour${n > 1 ? 's' : ''}</span>` : '<span class="muted">—</span>'}</dd>
+      <dt>Rétrocession</dt><dd>${d.retro ? `${esc(d.retro)} %` : '<span class="muted">—</span>'}${d.dateVersement ? `<br><span class="muted">avant le ${esc(D.fr(d.dateVersement))}</span>` : ''}</dd>
+      <dt>Non-install.</dt><dd>${d.rayon ? `${esc(d.rayon)} km` : '<span class="muted">—</span>'}${d.penalite ? `<br><span class="muted">clause pénale ${esc(d.penalite)} €</span>` : ''}</dd>
+      <dt>Signé</dt><dd>${d.faitLe ? esc(D.fr(d.faitLe)) : '—'}${d.faitA ? ` à ${esc(d.faitA)}` : ''}</dd>
+    </dl>
+    <div class="fname"><b>Fichier</b>${esc(fileNameFor(d))}</div>
+    <div class="fname"><b>Dossier</b>${esc(dir)}</div>
+    ${chk.bloquant.length ? `<ul class="warnlist" style="color:var(--danger)">${chk.bloquant.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${chk.manque.length ? `<ul class="warnlist">${chk.manque.slice(0, 6).map((x) => `<li>Non renseigné : ${esc(x)}</li>`).join('')}${chk.manque.length > 6 ? `<li>… et ${chk.manque.length - 6} autre(s)</li>` : ''}</ul>` : ''}
+    ${chk.alertes.length ? `<ul class="warnlist">${chk.alertes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <div class="actions">
+      <button class="btn primary big" data-gen ${chk.bloquant.length ? 'disabled' : ''}>Générer le PDF</button>
+      <button class="btn" data-preview ${chk.bloquant.length ? 'disabled' : ''}>Aperçu du contrat</button>
+    </div>`;
+  $('[data-gen]').onclick = generer;
+  $('[data-preview]').onclick = () => {
+    const m = modal({ title: 'Aperçu du contrat', wide: true, body: '<iframe id="pv"></iframe>', footer: '<button class="btn" data-c>Fermer</button><button class="btn primary" data-g>Générer le PDF</button>' });
+    $('.body', m.el).style.cssText = 'flex:1;padding:0;overflow:hidden';
+    $('#pv', m.el).srcdoc = buildContratHTML(contratData()).replace('<body>', '<body style="padding:18mm 19mm;max-width:210mm;margin:0 auto">');
+    $('[data-c]', m.el).onclick = () => m.close();
+    $('[data-g]', m.el).onclick = () => { m.close(); generer(); };
+  };
+}
+
+async function generer() {
+  const d = S.draft;
+  const chk = checkDraft();
+  if (chk.bloquant.length) return toast(chk.bloquant[0], 'err');
+  const avert = [...chk.manque.map((x) => `Non renseigné : ${x}`), ...chk.alertes];
+  if (avert.length) {
+    const ok = await ask({
+      title: 'Contrat incomplet',
+      message: `Les points suivants sont à vérifier :<ul class="warnlist">${avert.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="muted small">Les informations manquantes apparaîtront en pointillés, à compléter à la main.</p>`,
+      ok: 'Générer quand même', cancel: 'Compléter',
+    });
+    if (!ok) return;
+  }
+  const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  const dir = await targetDir(T);
+  if (!dir) return;
+  const fileName = fileNameFor(d);
+  let mode = 'replace';
+  if (await api.exists((await api.resolvePath({ baseDir: dir, subDir: '', fileName })).file)) {
+    mode = await choice({
+      title: 'Fichier existant',
+      message: `« ${esc(fileName)} » existe déjà dans le dossier du titulaire.`,
+      options: [['', 'Annuler'], ['keep', 'Garder les deux'], ['replace', 'Remplacer', true]],
+    });
+    if (!mode) return;
+  }
+  const btn = $('[data-gen]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Génération…'; }
+  try {
+    const res = await api.generatePdf({
+      html: buildContratHTML(contratData()),
+      dir, fileName,
+      footer: `Contrat de remplacement — ${P.display(T)} / ${P.display(R)} — ${D.fr(d.debut)} au ${D.fr(d.fin)}`,
+      open: S.data.settings.ouvrirApres !== false,
+      mode,
+    });
+    if (!res.ok) { if (!res.canceled) toast(res.error || 'La génération a échoué.', 'err'); return; }
+    const c = {
+      id: uid(), createdAt: new Date().toISOString(),
+      titulaireId: T.id, remplacantId: R.id, titulaireNom: P.display(T), remplacantNom: P.display(R),
+      debut: d.debut, fin: d.fin, retro: d.retro, dateVersement: d.dateVersement, rayon: d.rayon,
+      cdoConciliation: d.cdoConciliation, penalite: d.penalite, faitLe: d.faitLe, faitA: d.faitA, fichier: res.path,
+    };
+    // Si le même fichier a été remplacé, on met à jour l'entrée existante
+    const same = S.data.contrats.findIndex((x) => x.fichier === res.path);
+    if (same >= 0) S.data.contrats[same] = c; else S.data.contrats.push(c);
+    rememberConditions(d);
+    await persist();
+    d.done = true;
+    toast('Contrat enregistré.', 'ok', [['Ouvrir', () => api.openPath(res.path)], ['Dossier', () => api.showItem(res.path)]]);
+  } catch (e) {
+    toast('Erreur : ' + e.message, 'err');
+  } finally {
+    if (btn && document.body.contains(btn)) { btn.disabled = false; btn.textContent = 'Générer le PDF'; }
+  }
+}
+
+async function openContratFile(c) {
+  if (!c) return;
+  const r = await api.openPath(c.fichier);
+  if (r) toast(r === 'introuvable' ? 'Le fichier PDF est introuvable (déplacé ou supprimé ?).' : r, 'err');
+}
+
+// ====================================================================
+// ANNUAIRE
+// ====================================================================
+function renderAnnuaire(main) {
+  const role = S.annuaireTab;
+  main.innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Annuaire</h1>
+        <button class="btn primary" data-new>+ ${role === 'titulaire' ? 'Nouveau titulaire' : 'Nouveau remplaçant'}</button></div>
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="${role === 'titulaire' ? 'on' : ''}" data-tab="titulaire">Titulaires (${P.list('titulaire').length})</button>
+          <button class="${role === 'remplacant' ? 'on' : ''}" data-tab="remplacant">Remplaçants (${P.list('remplacant').length})</button>
+        </div>
+        <input type="search" id="q" placeholder="Rechercher…">
+      </div>
+      <div id="alist"></div>
+    </div>`;
+  $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.annuaireTab = b.dataset.tab; render(); });
+  $('[data-new]', main).onclick = () => openPersonEditor(null, role, () => render());
+  const draw = () => {
+    const q = norm($('#q').value);
+    const list = P.list(role).filter((p) => !q || norm(`${p.nom} ${p.prenom} ${p.cdo} ${p.email} ${p.adresse}`).includes(q));
+    const el = $('#alist');
+    if (!list.length) {
+      el.innerHTML = `<div class="empty-state">${P.list(role).length ? 'Aucun résultat.' : `Aucun ${role === 'titulaire' ? 'titulaire' : 'remplaçant'} enregistré pour l’instant.<br>Les fiches créées depuis un contrat apparaissent aussi ici.`}</div>`;
+      return;
+    }
+    el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr>
+        <th>Nom</th><th>Inscription</th><th>Contact</th><th>Contrats</th><th>Signature</th><th></th></tr></thead><tbody>
+      ${list.map((p) => {
+        const n = S.data.contrats.filter((c) => (role === 'titulaire' ? c.titulaireId : c.remplacantId) === p.id).length;
+        const miss = missingFields(p);
+        return `<tr>
+          <td><b>${esc(P.label(p))}</b>${miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
+          <td>${esc(p.cdo || '—')}${p.numeroOrdre ? `<div class="muted small">n° ${esc(p.numeroOrdre)}</div>` : ''}</td>
+          <td class="small">${esc(p.email || '')}<div class="muted">${esc(P.ville(p))}</div></td>
+          <td>${n ? `<span class="tag">${n}</span>` : '<span class="muted">0</span>'}</td>
+          <td>${p.signature ? `<img src="${p.signature}" style="height:24px;max-width:90px;object-fit:contain">` : '<span class="muted small">—</span>'}</td>
+          <td><div class="acts">
+            <button class="btn sm" data-contrat="${p.id}">Nouveau contrat</button>
+            ${role === 'titulaire' ? `<button class="btn sm" data-folder="${p.id}">Dossier</button>` : ''}
+            <button class="btn sm" data-edit="${p.id}">Modifier</button></div></td></tr>`;
+      }).join('')}</tbody></table></div>`;
+    $$('[data-edit]', el).forEach((b) => b.onclick = () => openPersonEditor(P.get(b.dataset.edit), role, () => render()));
+    $$('[data-contrat]', el).forEach((b) => b.onclick = () => go('contrat', { reset: true, [role === 'titulaire' ? 'titulaireId' : 'remplacantId']: b.dataset.contrat }));
+    $$('[data-folder]', el).forEach((b) => b.onclick = async () => {
+      const p = P.get(b.dataset.folder);
+      const dir = p.dossier || (S.data.settings.rootDir ? (await api.resolvePath({ baseDir: S.data.settings.rootDir, subDir: P.folderName(p), fileName: 'x' })).dir : '');
+      if (!dir || !(await api.exists(dir))) return toast('Aucun contrat n’a encore été rangé pour ce titulaire.');
+      api.openPath(dir);
+    });
+  };
+  $('#q').oninput = draw;
+  draw();
+}
+
+// ====================================================================
+// HISTORIQUE
+// ====================================================================
+function renderHistorique(main) {
+  const titus = P.list('titulaire');
+  main.innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Historique des contrats</h1></div>
+      <div class="toolbar">
+        <select id="fT"><option value="">Tous les titulaires</option>${titus.map((p) => `<option value="${p.id}">${esc(P.label(p))}</option>`).join('')}</select>
+        <input type="search" id="q" placeholder="Rechercher un nom…">
+      </div>
+      <div id="hlist"></div>
+    </div>`;
+  const draw = async () => {
+    const fT = $('#fT').value, q = norm($('#q').value);
+    const list = S.data.contrats
+      .filter((c) => (!fT || c.titulaireId === fT) && (!q || norm(c.titulaireNom + ' ' + c.remplacantNom).includes(q)))
+      .sort((a, b) => b.debut.localeCompare(a.debut));
+    const el = $('#hlist');
+    if (!list.length) { el.innerHTML = `<div class="empty-state">${S.data.contrats.length ? 'Aucun résultat.' : 'Aucun contrat généré pour l’instant.'}</div>`; return; }
+    const exists = await Promise.all(list.map((c) => api.exists(c.fichier)));
+    const today = D.today();
+    el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Rétro.</th><th>Fichier</th><th></th></tr></thead><tbody>
+      ${list.map((c, i) => `<tr>
+        <td><b>${esc(D.range(c.debut, c.fin))}</b> <span class="muted small">${D.parse(c.debut).getFullYear()}</span>
+          ${c.debut <= today && c.fin >= today ? ' <span class="tag terre">en cours</span>' : c.debut > today ? ' <span class="tag">à venir</span>' : ''}</td>
+        <td>${esc(c.titulaireNom)}</td><td>${esc(c.remplacantNom)}</td>
+        <td>${c.retro ? esc(c.retro) + ' %' : '—'}</td>
+        <td>${exists[i] ? '<span class="tag">PDF</span>' : '<span class="tag grey" title="Fichier déplacé ou supprimé">introuvable</span>'}</td>
+        <td><div class="acts">
+          ${exists[i] ? `<button class="btn sm" data-open="${c.id}">Ouvrir</button><button class="btn sm" data-show="${c.id}">Dossier</button>` : ''}
+          <button class="btn sm" data-redo="${c.id}" title="Nouveau contrat avec les mêmes personnes et conditions">Refaire</button>
+          <button class="btn sm danger" data-del="${c.id}" title="Retirer de l’historique">×</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    const byId = (id) => S.data.contrats.find((c) => c.id === id);
+    $$('[data-open]', el).forEach((b) => b.onclick = () => openContratFile(byId(b.dataset.open)));
+    $$('[data-show]', el).forEach((b) => b.onclick = () => api.showItem(byId(b.dataset.show).fichier));
+    $$('[data-redo]', el).forEach((b) => b.onclick = () => go('contrat', { from: byId(b.dataset.redo) }));
+    $$('[data-del]', el).forEach((b) => b.onclick = async () => {
+      const c = byId(b.dataset.del);
+      if (!await ask({ title: 'Retirer de l’historique ?', message: `Le contrat ${esc(D.range(c.debut, c.fin))} (${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}) sera retiré de l’historique.<br><br>Le fichier PDF n’est <b>pas</b> supprimé.`, ok: 'Retirer', danger: true })) return;
+      S.data.contrats = S.data.contrats.filter((x) => x.id !== c.id);
+      await persist(); draw();
+    });
+  };
+  $('#fT').onchange = draw;
+  $('#q').oninput = draw;
+  draw();
+}
+
+// ====================================================================
+// PARAMÈTRES
+// ====================================================================
+function renderParametres(main) {
+  const st = S.data.settings;
+  main.innerHTML = `
+    <div class="page" style="max-width:820px">
+      <div class="page-head"><h1>Paramètres</h1></div>
+      <section class="card"><h3>Rangement des contrats</h3>
+        <div class="field"><span>Dossier principal</span>
+          <div class="row"><input type="text" readonly value="${esc(st.rootDir)}" placeholder="Non défini — demandé à la première génération" style="flex:1">
+            <button class="btn" data-root>Choisir…</button>${st.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
+          <span class="hint">Chaque titulaire a son sous-dossier (« NOM Prénom »), sauf si un dossier particulier est choisi dans sa fiche.<br>
+          Nom des fichiers : <b>AAAA-MM-JJ - REMPLA NOM Prénom (titulaire) par NOM Prénom (remplaçant).pdf</b> — la date est celle du début du remplacement.</span></div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="ouvrir" ${st.ouvrirApres !== false ? 'checked' : ''}><span>Ouvrir le PDF automatiquement après sa génération</span></label>
+      </section>
+      <section class="card"><h3>Mises à jour</h3>
+        <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
+          <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="autoUpdate" ${st.autoUpdate !== false ? 'checked' : ''}><span>Vérifier automatiquement au démarrage <span class="muted small">(nécessite Internet ; aucune donnée n’est envoyée)</span></span></label>
+      </section>
+      <section class="card"><h3>Raccourcis</h3>
+        <div class="row"><button class="btn" data-shortcut>Créer les raccourcis (Bureau et menu Démarrer)</button>
+          <span class="muted small">À refaire si le dossier de l’application est déplacé.</span></div>
+      </section>
+      <section class="card"><h3>Valeurs proposées par défaut</h3>
+        <p class="muted small" style="margin-top:-6px">Utilisées pour un titulaire sans contrat précédent. Ensuite, l’application reprend les conditions du dernier contrat du titulaire.</p>
+        <div class="grid3">
+          <label class="field"><span>Rétrocession</span><div class="suffix"><input type="number" id="sRetro" value="${esc(st.retro)}" min="0" max="100" step="0.5"><em>%</em></div></label>
+          <label class="field"><span>Rayon de non-installation</span><div class="suffix"><input type="number" id="sRayon" value="${esc(st.rayon)}" min="0" step="0.5"><em>km</em></div></label>
+          <label class="field"><span>Lieu de signature</span><input type="text" id="sFaitA" value="${esc(st.faitA)}" placeholder="Ville du cabinet"></label>
+        </div>
+      </section>
+      <section class="card"><h3>Sauvegarde de l’annuaire et de l’historique</h3>
+        <p class="muted small" style="margin-top:-6px">Données conservées uniquement sur cet ordinateur :<br><code>${esc(S.info.dataFile)}</code></p>
+        <div class="row"><button class="btn" data-export>Exporter une sauvegarde…</button><button class="btn" data-import>Restaurer une sauvegarde…</button></div>
+      </section>
+      <p class="muted small" style="margin-top:18px">Les Baux Kinés — version ${esc(S.info.version)}. Contrat établi d’après le contrat-type de remplacement (remplaçant libéral) du Conseil national de l’ordre des masseurs-kinésithérapeutes, version du 28/03/2023. Vérifiez que ce modèle est toujours celui en vigueur auprès de l’Ordre.</p>
+    </div>`;
+  const save = async () => { await persist(); };
+  $('[data-root]', main).onclick = async () => {
+    const d = await api.chooseDir({ title: 'Dossier principal des contrats', defaultPath: st.rootDir || S.info.documents });
+    if (d) { st.rootDir = d; await save(); render(); toast('Dossier enregistré.', 'ok'); }
+  };
+  if ($('[data-openroot]', main)) $('[data-openroot]', main).onclick = () => api.openPath(st.rootDir);
+  $('#ouvrir').onchange = (e) => { st.ouvrirApres = e.target.checked; save(); };
+  $('#autoUpdate').onchange = (e) => { st.autoUpdate = e.target.checked; save(); };
+  $('[data-ucheck]', main).onclick = async (e) => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Recherche…';
+    await checkForUpdate(true);
+    b.disabled = false; b.textContent = 'Rechercher une mise à jour';
+  };
+  $('[data-shortcut]', main).onclick = async () => {
+    try { await api.createShortcut(); toast('Raccourcis « Les Baux Kinés » créés sur le Bureau et dans le menu Démarrer.', 'ok'); }
+    catch (e) { toast('Impossible de créer les raccourcis : ' + e.message, 'err'); }
+  };
+  $('#sRetro').onchange = (e) => { st.retro = e.target.value; save(); };
+  $('#sRayon').onchange = (e) => { st.rayon = e.target.value; save(); };
+  $('#sFaitA').onchange = (e) => { st.faitA = e.target.value.trim(); save(); };
+  $('[data-export]', main).onclick = async () => { const p = await api.exportData(S.data); if (p) toast('Sauvegarde exportée.', 'ok', [['Dossier', () => api.showItem(p)]]); };
+  $('[data-import]', main).onclick = async () => {
+    let d;
+    try { d = await api.importData(); } catch (e) { return toast('Fichier illisible.', 'err'); }
+    if (!d) return;
+    if (!Array.isArray(d.personnes) || !Array.isArray(d.contrats)) return toast('Ce fichier n’est pas une sauvegarde Les Baux Kinés.', 'err');
+    if (!await ask({ title: 'Restaurer cette sauvegarde ?', message: `Elle contient ${d.personnes.length} fiche(s) et ${d.contrats.length} contrat(s).<br><br>Les données actuelles seront <b>remplacées</b>.`, ok: 'Restaurer', danger: true })) return;
+    S.data = normalize(d); S.draft = null;
+    await save(); render(); toast('Sauvegarde restaurée.', 'ok');
+  };
+}
+
+// ====================================================================
+// Démarrage
+// ====================================================================
+function normalize(d) {
+  const base = DEFAULT_DATA();
+  if (!d || typeof d !== 'object') return base;
+  return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes: d.personnes || [], contrats: d.contrats || [], memo: d.memo || {} };
+}
+
+// ====================================================================
+// MISES À JOUR (dépôt GitHub)
+// ====================================================================
+async function checkForUpdate(manual) {
+  let r;
+  try { r = await api.checkUpdate(); } catch (e) {
+    if (manual) toast('Impossible de vérifier les mises à jour (pas de connexion Internet ?).', 'err');
+    return null;
+  }
+  S.update = r;
+  if (!r.available) {
+    if (manual) toast(`Vous avez la dernière version (${r.current}).`, 'ok');
+    $('#updateBar').innerHTML = '';
+    return r;
+  }
+  if (manual || r.latest !== S.data.settings.skipVersion) showUpdateBar(r);
+  return r;
+}
+
+function showUpdateBar(r) {
+  const bar = $('#updateBar');
+  bar.innerHTML = `<div class="update-bar">
+      <span>Nouvelle version <b>${esc(r.latest)}</b> disponible (vous avez la ${esc(r.current)}).</span>
+      <button class="link-btn" data-unotes>Voir les nouveautés</button>
+      <span class="sp"></span>
+      <button class="btn primary" data-ugo>${r.installed ? 'Mettre à jour maintenant' : 'Télécharger'}</button>
+      <button class="btn" data-ulater>Plus tard</button>
+      <button class="link-btn" data-uskip>Ignorer cette version</button></div>`;
+  $('[data-unotes]', bar).onclick = () => {
+    const m = modal({
+      title: `Nouveautés de la version ${r.latest}`,
+      body: `<div class="notes">${esc(r.notes || 'Pas de description.')}</div>`,
+      footer: '<button class="btn" data-c>Fermer</button><button class="btn primary" data-g>Mettre à jour</button>',
+    });
+    $('[data-c]', m.el).onclick = () => m.close();
+    $('[data-g]', m.el).onclick = () => { m.close(); installUpdate(r); };
+  };
+  $('[data-ugo]', bar).onclick = () => installUpdate(r);
+  $('[data-ulater]', bar).onclick = () => { bar.innerHTML = ''; };
+  $('[data-uskip]', bar).onclick = async () => {
+    S.data.settings.skipVersion = r.latest; await persist();
+    bar.innerHTML = ''; toast(`La version ${r.latest} ne sera plus proposée automatiquement (Paramètres → Rechercher).`);
+  };
+}
+
+async function installUpdate(r) {
+  if (!r.installed) {
+    // Version portable : on ouvre la page de téléchargement
+    api.openUrl(r.pageUrl);
+    return toast('Version portable : téléchargez le nouveau fichier sur la page qui vient de s’ouvrir.');
+  }
+  if (!r.assetUrl) return toast('Cette version ne contient pas d’installateur. Réessayez plus tard.', 'err');
+  const draftEnCours = S.draft && !S.draft.done && (S.draft.titulaireId || S.draft.debut);
+  const ok = await ask({
+    title: `Mettre à jour vers la version ${r.latest} ?`,
+    message: `L’application va se fermer, installer la nouvelle version puis se rouvrir (quelques secondes).<br><br>
+      Vos données (annuaire, historique, conditions, paramètres) sont conservées, et une copie de sauvegarde est faite juste avant.
+      ${draftEnCours ? '<br><br><b>Le contrat en cours de saisie, pas encore généré, sera perdu.</b>' : ''}`,
+    ok: 'Mettre à jour',
+  });
+  if (!ok) return;
+  const screen = document.createElement('div');
+  screen.className = 'busy-screen';
+  screen.innerHTML = `<div class="spinner"></div><div>Téléchargement de la version ${esc(r.latest)}…</div><div class="muted small">L’application va redémarrer automatiquement.</div>`;
+  document.body.appendChild(screen);
+  try {
+    await api.installUpdate(r);
+    screen.children[1].textContent = 'Installation…';
+  } catch (e) {
+    screen.remove();
+    toast('Mise à jour impossible : ' + e.message, 'err');
+  }
+}
+
+(async function init() {
+  S.info = await api.info();
+  S.data = normalize(await api.loadData());
+  $('#brand').onclick = () => go('home');
+  render();
+  if (S.data.settings.autoUpdate !== false) setTimeout(() => checkForUpdate(false), 2000);
+})();
