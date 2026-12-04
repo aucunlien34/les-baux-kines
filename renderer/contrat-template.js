@@ -14,11 +14,17 @@
   const nom = (p) => [p?.prenom, (p?.nom || '').toUpperCase()].filter(Boolean).join(' ');
   const qui = (p) => `${civ(p)} ${v(nom(p))}`;
   const e = (p) => (isF(p) ? 'e' : '');
+  // « de l’Hérault », « du Gard », « des Landes »… (voir departements.js)
+  const deDep = (s) => {
+    const t = window.DEP ? DEP.de(s) : (s && String(s).trim() ? `de ${String(s).trim()}` : '');
+    const m = t.match(/^(du|des|de) (.+)$/);
+    return m ? `${m[1]} ${v(m[2])}` : `de ${BLANK}`;
+  };
 
   function identite(p, role) {
     const inscription = p.transfert
-      ? `Ayant présenté au Conseil départemental de l’ordre de ${v(p.cdo)} une demande d’inscription dans le cadre d’un transfert de résidence professionnelle et s’engageant à tenir informé son cocontractant de la décision y afférant dès qu’elle sera portée à sa connaissance,`
-      : `Inscrit${e(p)} au tableau du Conseil départemental de l’ordre de ${v(p.cdo)} sous le numéro ${v(p.numeroOrdre)},`;
+      ? `Ayant présenté au Conseil départemental de l’ordre ${deDep(p.cdo)} une demande d’inscription dans le cadre d’un transfert de résidence professionnelle et s’engageant à tenir informé son cocontractant de la décision y afférant dès qu’elle sera portée à sa connaissance,`
+      : `Inscrit${e(p)} au tableau du Conseil départemental de l’ordre ${deDep(p.cdo)} sous le numéro ${v(p.numeroOrdre)},`;
     const adresseLbl = role === 'remplace' ? 'Adresse professionnelle :' : 'Demeurant';
     return `
       <div class="party">
@@ -153,7 +159,7 @@
   </div>
 
   <div class="art"><h2>Article 10 - Conciliation</h2>
-    <p>En cas de difficultés soulevées par l'application ou l'interprétation du présent acte, les parties s'engagent, conformément à l’article R. 4321-99 alinéa 2 du code de la santé publique, préalablement à toute action contentieuse, à soumettre leur différend à une tentative de conciliation confiée au besoin au conseil départemental de l’ordre des masseurs-kinésithérapeutes de ${v(c.cdoConciliation)}.</p>
+    <p>En cas de difficultés soulevées par l'application ou l'interprétation du présent acte, les parties s'engagent, conformément à l’article R. 4321-99 alinéa 2 du code de la santé publique, préalablement à toute action contentieuse, à soumettre leur différend à une tentative de conciliation confiée au besoin au conseil départemental de l’ordre des masseurs-kinésithérapeutes ${deDep(c.cdoConciliation)}.</p>
     <p>La procédure de conciliation ici présentée en application de l’article R.4321-99 alinéa 2 du code de la santé publique se distingue de la conciliation préalable à l’action disciplinaire sur dépôt de plainte.</p>
   </div>
 

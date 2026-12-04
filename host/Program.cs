@@ -311,8 +311,29 @@ namespace LesBauxKines
                 {
                     return new Dictionary<string, object> { { "ok", false }, { "error", "Impossible d'écrire dans ce dossier (droits insuffisants)." } };
                 }
+                // Copies (dossier doublon des Paramètres) : un échec n'annule pas le contrat principal
+                var copies = new List<object>();
+                var copyErrors = new List<object>();
+                var copyDirs = a.ContainsKey("copies") ? a["copies"] as System.Collections.IEnumerable : null;
+                if (copyDirs != null)
+                {
+                    foreach (object o in copyDirs)
+                    {
+                        string cd = o as string;
+                        if (string.IsNullOrEmpty(cd)) continue;
+                        try
+                        {
+                            Directory.CreateDirectory(cd);
+                            string cp = Path.Combine(cd, Path.GetFileName(target));
+                            if (!string.Equals(Path.GetFullPath(cp), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                                File.WriteAllBytes(cp, pdf);
+                            copies.Add(cp);
+                        }
+                        catch (Exception ex) { copyErrors.Add(cd + " : " + ex.Message); }
+                    }
+                }
                 if (open) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-                return new Dictionary<string, object> { { "ok", true }, { "path", target } };
+                return new Dictionary<string, object> { { "ok", true }, { "path", target }, { "copies", copies }, { "copyErrors", copyErrors } };
             }
             finally
             {

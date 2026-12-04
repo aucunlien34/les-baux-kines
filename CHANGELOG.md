@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.3.0
+- Département : tapez le numéro (34) ou le nom, même sans accent (herault, lozere). L'application l'écrit correctement : « de l’Hérault », « de la Lozère », « du Gard », « des Landes ». L'Hérault est proposé par défaut (modifiable dans Paramètres).
+- Majuscules automatiques : prénom (jean-pierre → Jean-Pierre), nom (en majuscules), ville de naissance, ville de l'adresse et lieu de signature.
+- Navigation rapide en haut à droite : Titulaires, Remplaçants, Contrats, Paramètres.
+- Paramètres → Dossier doublon : une copie de chaque contrat est enregistrée dans un second dossier (par exemple un dossier commun aux remplaçants), avec ou sans sous-dossier par remplaçant ou par titulaire.
+- Paramètres : bouton « Enregistrer », avec un avertissement si on quitte l'écran sans enregistrer.
+- La vérification des mises à jour au démarrage réessaie automatiquement si Internet n'est pas encore disponible.
+
 ## 1.2.1
 - Mise à jour : seule l'application installée est fermée pendant l'installation. Une copie portable ouverte en même temps n'est plus fermée.
 

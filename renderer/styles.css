@@ -242,3 +242,24 @@ html, body { min-width: 0; }
 .busy-screen { position: fixed; inset: 0; z-index: 70; background: rgba(246, 243, 238, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 16px; text-align: center; padding: 20px; }
 .spinner { width: 34px; height: 34px; border: 3px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Navigation rapide (en haut à droite) ---------- */
+.topnav { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.topnav button { background: none; border: 1px solid transparent; border-radius: 8px; padding: 6px 12px; cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.topnav button:hover { background: var(--surface-2); color: var(--ink); }
+.topnav button.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+@media (max-width: 900px) {
+  .topbar { padding: 8px 14px; gap: 10px; flex-wrap: wrap; }
+  .brand-name, .crumbs { display: none; }
+  .topnav button { padding: 5px 8px; }
+}
+
+/* ---------- Champ département ---------- */
+.dep-hint { font-size: 12px; margin-top: 4px; color: var(--ink-2); min-height: 16px; }
+.dep-hint.ok b { color: var(--accent); }
+.dep-hint.ko { color: var(--terre, #9a4a1f); }
+
+/* ---------- Barre d'enregistrement (Paramètres) ---------- */
+.save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 16px; margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+.save-bar .state { color: var(--ink-2); font-size: 13px; }
+.save-bar .state.dirty { color: var(--terre, #9a4a1f); font-weight: 600; }

@@ -26,7 +26,11 @@ const ICONS = {
 // ====================================================================
 const DEFAULT_DATA = () => ({
   version: 1,
-  settings: { rootDir: '', retro: '', rayon: '', faitA: '', ouvrirApres: true, autoUpdate: true, skipVersion: '' },
+  settings: {
+    rootDir: '', retro: '', rayon: '', faitA: '', ouvrirApres: true, autoUpdate: true, skipVersion: '',
+    departement: 'l’Hérault', // département proposé par défaut (fiches, conciliation)
+    copieDir: '', copieSub: 'aucun', // dossier doublon : 'aucun' | 'remplacant' | 'titulaire' (sous-dossiers)
+  },
   personnes: [],
   contrats: [],
   memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
@@ -58,6 +62,60 @@ const P = {
 const cleanName = (s) => String(s).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim();
 
 // ====================================================================
+// Majuscules automatiques (prénom, nom, ville) et champ « département »
+// ====================================================================
+const PARTICULES = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'sur', 'sous', 'en', 'et', 'lès', 'aux', 'au', 'd', 'l']);
+const CAP = {
+  // Saisie tout en minuscules ou tout en majuscules : on la remet en forme.
+  // Saisie déjà mixte (« McAllister », « DUPONT-Martin ») : seule la première lettre est forcée.
+  _mot(s, particules) {
+    const t = String(s || '').replace(/\s+/g, ' ').trim();
+    if (!t) return '';
+    const brut = t === t.toLowerCase() || t === t.toUpperCase();
+    if (!brut) return particules ? t[0].toUpperCase() + t.slice(1) : t.replace(/(^|[\s-])(\p{L})/gu, (m, a, l) => a + l.toUpperCase());
+    return t.toLowerCase().replace(/\p{L}+/gu, (w, i) => (particules && i > 0 && PARTICULES.has(w) ? w : w[0].toUpperCase() + w.slice(1)));
+  },
+  prenom: (s) => CAP._mot(s, false), // jean-pierre → Jean-Pierre
+  nom: (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase(), // dupont → DUPONT
+  ville: (s) => CAP._mot(s, true), // saint-jean-de-vedas → Saint-Jean-de-Vedas
+  // Adresse : seule la ville de la ligne « code postal + ville » est mise en forme
+  adresse: (s) => String(s || '').split('\n').map((l) => {
+    const m = l.trim().match(/^(\d{5})\s+(.+)$/);
+    return m ? `${m[1]} ${CAP.ville(m[2])}` : l.trim();
+  }).join('\n').trim(),
+};
+
+// Met en forme un champ quand on le quitte (la correction est visible tout de suite)
+function bindCaps(input, kind) {
+  if (!input) return;
+  input.addEventListener('change', () => {
+    const v = CAP[kind](input.value);
+    if (v !== input.value) { input.value = v; input.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
+}
+
+// Champ département : numéro (« 34 ») ou nom (« herault », « lozere »), corrigé en « l’Hérault », « la Lozère »…
+function depInput(attrs, value) {
+  return `<input type="text" ${attrs} value="${esc(value)}" list="dep-list" autocomplete="off" placeholder="n° ou nom, ex. 34 ou Hérault"><div class="dep-hint"></div>`;
+}
+function bindDep(input) {
+  if (!input) return;
+  const hint = input.nextElementSibling && input.nextElementSibling.classList.contains('dep-hint') ? input.nextElementSibling : null;
+  const show = () => {
+    if (!hint) return;
+    const v = input.value.trim(), f = DEP.trouver(v);
+    hint.className = 'dep-hint ' + (f ? 'ok' : v ? 'ko' : '');
+    hint.innerHTML = f ? `Conseil départemental de l’ordre <b>${esc(DEP.de(f))}</b> (${esc(DEP.code(f))})`
+      : v ? 'Département non reconnu : le texte sera repris tel quel.' : '';
+  };
+  const fix = () => { const f = DEP.trouver(input.value); if (f && f !== input.value) input.value = f; show(); };
+  // Choix dans la liste (« 34 · l’Hérault ») : corrigé immédiatement
+  input.addEventListener('input', () => { if (/ · /.test(input.value)) fix(); else show(); });
+  input.addEventListener('change', () => { fix(); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  show();
+}
+
+// ====================================================================
 // Modules (tuiles de l'accueil) — ajouter ici les futures fonctionnalités
 // ====================================================================
 const MODULES = [
@@ -78,7 +136,11 @@ const VIEWS = {
   parametres: { titre: 'Paramètres', render: renderParametres },
 };
 
-function go(view, opts = {}) {
+async function go(view, opts = {}) {
+  // Écran avec des modifications non enregistrées (Paramètres) : on demande avant de le quitter
+  if (S.leaveGuard && !(await S.leaveGuard())) return;
+  S.leaveGuard = null;
+  if (opts.tab) S.annuaireTab = opts.tab;
   if (view === 'contrat' && (opts.reset || !S.draft || opts.from)) S.draft = newDraft(opts);
   S.view = view;
   render();
@@ -88,6 +150,11 @@ function go(view, opts = {}) {
 function render() {
   const v = VIEWS[S.view] || VIEWS.home;
   $('#crumbs').innerHTML = S.view === 'home' ? '' : `<span>›</span><b>${esc(v.titre)}</b>`;
+  // Navigation rapide en haut à droite : bouton de l'écran courant en surbrillance
+  $$('#topnav [data-nav]').forEach((b) => {
+    const n = b.dataset.nav;
+    b.classList.toggle('on', n === S.view || (S.view === 'annuaire' && n === S.annuaireTab));
+  });
   v.render($('#main'));
 }
 
@@ -210,13 +277,9 @@ function missingFields(p) {
   return PERSON_FIELDS.filter(([k]) => !(k === 'numeroOrdre' && p.transfert) && !String(p[k] || '').trim()).map(([, l]) => l);
 }
 
-function cdoSuggestions() {
-  return [...new Set(S.data.personnes.map((p) => (p.cdo || '').trim()).filter(Boolean))].sort();
-}
-
 function openPersonEditor(person, role, onSaved) {
   const isNew = !person;
-  const p = person ? structuredClone(person) : { id: uid(), role, civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', cdo: '', numeroOrdre: '', adresse: '', email: '', transfert: false, signature: '', dossier: '', notes: '' };
+  const p = person ? structuredClone(person) : { id: uid(), role, civilite: '', prenom: '', nom: '', naissanceDate: '', naissanceLieu: '', cdo: S.data.settings.departement || DEP.DEFAUT, numeroOrdre: '', adresse: '', email: '', transfert: false, signature: '', dossier: '', notes: '' };
   const isT = p.role === 'titulaire';
   const roleLbl = isT ? 'titulaire' : 'remplaçant(e)';
 
@@ -232,9 +295,9 @@ function openPersonEditor(person, role, onSaved) {
         <label class="field"><span>Prénom</span><input type="text" name="prenom" value="${esc(p.prenom)}" required></label>
         <label class="field"><span>Nom</span><input type="text" name="nom" value="${esc(p.nom)}" required></label>
         <label class="field"><span>Date de naissance</span><input type="date" name="naissanceDate" value="${esc(p.naissanceDate)}"></label>
-        <label class="field"><span>Lieu de naissance</span><input type="text" name="naissanceLieu" value="${esc(p.naissanceLieu)}" placeholder="Ville (département)"></label>
+        <label class="field"><span>Lieu de naissance</span><input type="text" name="naissanceLieu" value="${esc(p.naissanceLieu)}" placeholder="Ville"></label>
         <label class="field"><span>Conseil départemental de l’ordre <span class="hint">(département d’inscription)</span></span>
-          <input type="text" name="cdo" value="${esc(p.cdo)}" list="cdo-list" placeholder="ex. l’Hérault"></label>
+          ${depInput('name="cdo"', p.cdo)}</label>
         <label class="field"><span>Numéro d’inscription à l’Ordre</span><input type="text" name="numeroOrdre" value="${esc(p.numeroOrdre)}"></label>
         <label class="check full"><input type="checkbox" name="transfert" ${p.transfert ? 'checked' : ''}>
           <span>Demande d’inscription en cours pour <b>transfert de résidence professionnelle</b> <span class="muted small">(le contrat utilisera la formulation prévue par l’Ordre pour ce cas)</span></span></label>
@@ -263,12 +326,13 @@ function openPersonEditor(person, role, onSaved) {
           </div></div>
         <label class="field full"><span>Notes <span class="hint">(internes, n’apparaissent pas sur le contrat)</span></span>
           <textarea name="notes" rows="2">${esc(p.notes)}</textarea></label>
-        <datalist id="cdo-list">${cdoSuggestions().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
       </form>`,
     footer: `${!isNew ? '<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>' : ''}
       <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
   });
   const f = $('#pf', m.el);
+  bindDep(f.cdo);
+  bindCaps(f.prenom, 'prenom'); bindCaps(f.nom, 'nom'); bindCaps(f.naissanceLieu, 'ville'); bindCaps(f.adresse, 'adresse');
   const drawSig = () => { $('#sigPrev', m.el).innerHTML = p.signature ? `<img src="${p.signature}">` : 'Aucune signature'; };
   drawSig();
 
@@ -330,6 +394,8 @@ function openPersonEditor(person, role, onSaved) {
     for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier']) {
       if (fd.has(k)) p[k] = String(fd.get(k) || '').trim();
     }
+    p.prenom = CAP.prenom(p.prenom); p.nom = CAP.nom(p.nom);
+    p.naissanceLieu = CAP.ville(p.naissanceLieu); p.adresse = CAP.adresse(p.adresse); p.cdo = DEP.canon(p.cdo);
     p.civilite = fd.get('civilite') || '';
     p.transfert = !!fd.get('transfert');
     if (!p.nom || !p.prenom) return toast('Le nom et le prénom sont obligatoires.', 'err');
@@ -467,7 +533,7 @@ function autoFill(d) {
   set('retro', ref?.retro || st.retro);
   set('rayon', ref?.rayon || st.rayon);
   set('penalite', ref?.penalite || '');
-  set('cdoConciliation', ref?.cdoConciliation || T?.cdo || '');
+  set('cdoConciliation', ref?.cdoConciliation || T?.cdo || st.departement || '');
   set('faitA', ref?.faitA || st.faitA || P.ville(T) || '');
   if (!d.touched.signT && ref && typeof ref.signT === 'boolean') d.signT = ref.signT;
   if (!d.touched.signR && ref && typeof ref.signR === 'boolean' && ref.source === 'pair') d.signR = ref.signR;
@@ -482,7 +548,7 @@ function resetToDefaults(d) {
   const T = P.get(d.titulaireId);
   const st = S.data.settings;
   Object.assign(d, {
-    retro: st.retro || '', rayon: st.rayon || '', penalite: '', cdoConciliation: T?.cdo || '',
+    retro: st.retro || '', rayon: st.rayon || '', penalite: '', cdoConciliation: T?.cdo || st.departement || '',
     faitA: st.faitA || P.ville(T) || '', versMode: '1m', signT: true, signR: true, memo: null,
   });
   d.dateVersement = versementFrom(d.fin, d.versMode);
@@ -551,11 +617,10 @@ function renderContrat(main) {
               <label class="field"><span>Rayon de non-installation <span class="hint">(art. 9)</span></span>
                 <div class="suffix"><input type="number" min="0" step="0.5" id="rayon" value="${esc(d.rayon)}"><em>km</em></div></label>
               <label class="field"><span>Conciliation : conseil départemental de <span class="hint">(art. 10)</span></span>
-                <input type="text" id="cdoConciliation" list="cdo-list2" value="${esc(d.cdoConciliation)}" placeholder="ex. l’Hérault"></label>
+                ${depInput('id="cdoConciliation"', d.cdoConciliation)}</label>
               <label class="field"><span>Clause pénale de non-installation <span class="hint">(facultative, art. 9)</span></span>
                 <div class="suffix"><input type="number" min="0" step="1" id="penalite" value="${esc(d.penalite)}" placeholder="aucune"><em>€</em></div></label>
             </div>
-            <datalist id="cdo-list2">${cdoSuggestions().map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
           </section>
 
           <section class="card"><h3><span class="step">5</span>Signature</h3>
@@ -607,6 +672,10 @@ function renderContrat(main) {
   });
   $('#debut').onchange = (e) => { const a = e.target.value; setPeriod(a, d.fin && d.fin >= a ? d.fin : ''); S.calendar.set(d.debut || null, d.fin || null); };
   $('#fin').onchange = (e) => { const b = e.target.value; if (d.debut && b && b < d.debut) { toast('La fin doit être après le début.', 'err'); e.target.value = d.fin; return; } setPeriod(d.debut, b); S.calendar.set(d.debut || null, d.fin || null); };
+
+  // Département (corrigé avant les autres écouteurs) et ville avec majuscules
+  bindDep($('#cdoConciliation'));
+  bindCaps($('#faitA'), 'ville');
 
   // Champs simples
   for (const k of ['retro', 'dateVersement', 'rayon', 'cdoConciliation', 'penalite', 'faitLe', 'faitA']) {
@@ -823,6 +892,7 @@ function renderRecap() {
     </dl>
     <div class="fname"><b>Fichier</b>${esc(fileNameFor(d))}</div>
     <div class="fname"><b>Dossier</b>${esc(dir)}</div>
+    ${S.data.settings.copieDir ? `<div class="fname"><b>Copie</b>${esc(copieLabel(T, R))}</div>` : ''}
     ${chk.bloquant.length ? `<ul class="warnlist" style="color:var(--danger)">${chk.bloquant.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
     ${chk.manque.length ? `<ul class="warnlist">${chk.manque.slice(0, 6).map((x) => `<li>Non renseigné : ${esc(x)}</li>`).join('')}${chk.manque.length > 6 ? `<li>… et ${chk.manque.length - 6} autre(s)</li>` : ''}</ul>` : ''}
     ${chk.alertes.length ? `<ul class="warnlist">${chk.alertes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
@@ -875,6 +945,7 @@ async function generer() {
       footer: `Contrat de remplacement — ${P.display(T)} / ${P.display(R)} — ${D.fr(d.debut)} au ${D.fr(d.fin)}`,
       open: S.data.settings.ouvrirApres !== false,
       mode,
+      copies: await copieDirs(T, R),
     });
     if (!res.ok) { if (!res.canceled) toast(res.error || 'La génération a échoué.', 'err'); return; }
     const c = {
@@ -889,12 +960,30 @@ async function generer() {
     rememberConditions(d);
     await persist();
     d.done = true;
-    toast('Contrat enregistré.', 'ok', [['Ouvrir', () => api.openPath(res.path)], ['Dossier', () => api.showItem(res.path)]]);
+    toast(res.copies && res.copies.length ? 'Contrat enregistré (copie faite dans le dossier doublon).' : 'Contrat enregistré.', 'ok', [['Ouvrir', () => api.openPath(res.path)], ['Dossier', () => api.showItem(res.path)]]);
+    if (res.copyErrors && res.copyErrors.length) toast('La copie dans le dossier doublon a échoué : ' + res.copyErrors.join(' ; '), 'err');
   } catch (e) {
     toast('Erreur : ' + e.message, 'err');
   } finally {
     if (btn && document.body.contains(btn)) { btn.disabled = false; btn.textContent = 'Générer le PDF'; }
   }
+}
+
+// Dossier doublon (Paramètres) : tous les contrats, éventuellement rangés par remplaçant ou par titulaire
+function copieSub(T, R) {
+  const st = S.data.settings;
+  if (st.copieSub === 'remplacant') return R ? P.folderName(R) : '[Remplaçant]';
+  if (st.copieSub === 'titulaire') return T ? P.folderName(T) : '[Titulaire]';
+  return '';
+}
+async function copieDirs(T, R) {
+  const st = S.data.settings;
+  if (!st.copieDir) return [];
+  return [(await api.resolvePath({ baseDir: st.copieDir, subDir: copieSub(T, R), fileName: 'x.pdf' })).dir];
+}
+function copieLabel(T, R) {
+  const sub = copieSub(T, R);
+  return sub ? `${S.data.settings.copieDir}\\${sub}` : S.data.settings.copieDir;
 }
 
 async function openContratFile(c) {
@@ -1015,48 +1104,118 @@ function renderHistorique(main) {
 // ====================================================================
 function renderParametres(main) {
   const st = S.data.settings;
+  // Les réglages sont modifiés sur une copie, puis enregistrés avec le bouton « Enregistrer »
+  const w = S.paramDraft || (S.paramDraft = structuredClone(st));
+  const KEYS = ['rootDir', 'ouvrirApres', 'copieDir', 'copieSub', 'departement', 'retro', 'rayon', 'faitA', 'autoUpdate'];
+  const dirty = () => KEYS.some((k) => String(w[k] ?? '') !== String(st[k] ?? ''));
+  const exemple = { nom: 'DUPONT', prenom: 'Marie' };
   main.innerHTML = `
     <div class="page" style="max-width:820px">
       <div class="page-head"><h1>Paramètres</h1></div>
       <section class="card"><h3>Rangement des contrats</h3>
         <div class="field"><span>Dossier principal</span>
-          <div class="row"><input type="text" readonly value="${esc(st.rootDir)}" placeholder="Non défini — demandé à la première génération" style="flex:1">
-            <button class="btn" data-root>Choisir…</button>${st.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
+          <div class="row"><input type="text" readonly value="${esc(w.rootDir)}" placeholder="Non défini — demandé à la première génération" style="flex:1">
+            <button class="btn" data-root>Choisir…</button>${w.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
           <span class="hint">Chaque titulaire a son sous-dossier (« NOM Prénom »), sauf si un dossier particulier est choisi dans sa fiche.<br>
           Nom des fichiers : <b>AAAA-MM-JJ - REMPLA NOM Prénom (titulaire) par NOM Prénom (remplaçant).pdf</b> — la date est celle du début du remplacement.</span></div>
-        <label class="check" style="margin-top:12px"><input type="checkbox" id="ouvrir" ${st.ouvrirApres !== false ? 'checked' : ''}><span>Ouvrir le PDF automatiquement après sa génération</span></label>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="ouvrir" ${w.ouvrirApres !== false ? 'checked' : ''}><span>Ouvrir le PDF automatiquement après sa génération</span></label>
       </section>
-      <section class="card"><h3>Mises à jour</h3>
-        <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
-          <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
-        <label class="check" style="margin-top:12px"><input type="checkbox" id="autoUpdate" ${st.autoUpdate !== false ? 'checked' : ''}><span>Vérifier automatiquement au démarrage <span class="muted small">(nécessite Internet ; aucune donnée n’est envoyée)</span></span></label>
-      </section>
-      <section class="card"><h3>Raccourcis</h3>
-        <div class="row"><button class="btn" data-shortcut>Créer les raccourcis (Bureau et menu Démarrer)</button>
-          <span class="muted small">À refaire si le dossier de l’application est déplacé.</span></div>
+      <section class="card"><h3>Dossier doublon <span class="muted small" style="font-weight:400">(facultatif)</span></h3>
+        <p class="muted small" style="margin-top:-6px">Une copie de chaque contrat généré y est enregistrée, en plus du dossier du titulaire. Par exemple un dossier commun à tous les remplaçants.</p>
+        <div class="field"><span>Dossier de copie</span>
+          <div class="row"><input type="text" readonly value="${esc(w.copieDir)}" placeholder="Aucun — pas de copie" style="flex:1">
+            <button class="btn" data-copie>Choisir…</button>
+            ${w.copieDir ? '<button class="btn" data-opencopie>Ouvrir</button><button class="btn" data-nocopie>Ne plus copier</button>' : ''}</div></div>
+        ${w.copieDir ? `<div class="field" style="margin-top:12px"><span>Rangement dans ce dossier</span>
+          <div class="seg">
+            <label><input type="radio" name="copieSub" value="aucun" ${w.copieSub === 'aucun' ? 'checked' : ''}>Tous les contrats ensemble</label>
+            <label><input type="radio" name="copieSub" value="remplacant" ${w.copieSub === 'remplacant' ? 'checked' : ''}>Un sous-dossier par remplaçant</label>
+            <label><input type="radio" name="copieSub" value="titulaire" ${w.copieSub === 'titulaire' ? 'checked' : ''}>Un sous-dossier par titulaire</label>
+          </div>
+          <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\AAAA-MM-JJ - REMPLA … .pdf</b></span></div>` : ''}
       </section>
       <section class="card"><h3>Valeurs proposées par défaut</h3>
         <p class="muted small" style="margin-top:-6px">Utilisées pour un titulaire sans contrat précédent. Ensuite, l’application reprend les conditions du dernier contrat du titulaire.</p>
         <div class="grid3">
-          <label class="field"><span>Rétrocession</span><div class="suffix"><input type="number" id="sRetro" value="${esc(st.retro)}" min="0" max="100" step="0.5"><em>%</em></div></label>
-          <label class="field"><span>Rayon de non-installation</span><div class="suffix"><input type="number" id="sRayon" value="${esc(st.rayon)}" min="0" step="0.5"><em>km</em></div></label>
-          <label class="field"><span>Lieu de signature</span><input type="text" id="sFaitA" value="${esc(st.faitA)}" placeholder="Ville du cabinet"></label>
+          <label class="field"><span>Rétrocession</span><div class="suffix"><input type="number" id="sRetro" value="${esc(w.retro)}" min="0" max="100" step="0.5"><em>%</em></div></label>
+          <label class="field"><span>Rayon de non-installation</span><div class="suffix"><input type="number" id="sRayon" value="${esc(w.rayon)}" min="0" step="0.5"><em>km</em></div></label>
+          <label class="field"><span>Lieu de signature</span><input type="text" id="sFaitA" value="${esc(w.faitA)}" placeholder="Ville du cabinet"></label>
+          <label class="field" style="grid-column:1 / -1"><span>Département <span class="hint">(nouvelles fiches et conciliation ; numéro ou nom)</span></span>
+            ${depInput('id="sDep"', w.departement)}</label>
         </div>
+      </section>
+      <section class="card"><h3>Mises à jour</h3>
+        <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
+          <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="autoUpdate" ${w.autoUpdate !== false ? 'checked' : ''}><span>Vérifier automatiquement au démarrage <span class="muted small">(nécessite Internet ; aucune donnée n’est envoyée)</span></span></label>
+      </section>
+      <section class="card"><h3>Raccourcis</h3>
+        <div class="row"><button class="btn" data-shortcut>Créer les raccourcis (Bureau et menu Démarrer)</button>
+          <span class="muted small">À refaire si le dossier de l’application est déplacé.</span></div>
       </section>
       <section class="card"><h3>Sauvegarde de l’annuaire et de l’historique</h3>
         <p class="muted small" style="margin-top:-6px">Données conservées uniquement sur cet ordinateur :<br><code>${esc(S.info.dataFile)}</code></p>
         <div class="row"><button class="btn" data-export>Exporter une sauvegarde…</button><button class="btn" data-import>Restaurer une sauvegarde…</button></div>
       </section>
       <p class="muted small" style="margin-top:18px">Les Baux Kinés — version ${esc(S.info.version)}. Contrat établi d’après le contrat-type de remplacement (remplaçant libéral) du Conseil national de l’ordre des masseurs-kinésithérapeutes, version du 28/03/2023. Vérifiez que ce modèle est toujours celui en vigueur auprès de l’Ordre.</p>
+      <div class="save-bar">
+        <span class="state" id="saveState"></span>
+        <button class="btn" data-cancel>Annuler les modifications</button>
+        <button class="btn primary" data-save>Enregistrer</button>
+      </div>
     </div>`;
-  const save = async () => { await persist(); };
-  $('[data-root]', main).onclick = async () => {
-    const d = await api.chooseDir({ title: 'Dossier principal des contrats', defaultPath: st.rootDir || S.info.documents });
-    if (d) { st.rootDir = d; await save(); render(); toast('Dossier enregistré.', 'ok'); }
+
+  const refresh = () => {
+    const d = dirty();
+    const el = $('#saveState', main);
+    el.className = 'state' + (d ? ' dirty' : '');
+    el.textContent = d ? 'Modifications non enregistrées' : 'Paramètres enregistrés';
+    $('[data-save]', main).disabled = !d;
+    $('[data-cancel]', main).disabled = !d;
   };
-  if ($('[data-openroot]', main)) $('[data-openroot]', main).onclick = () => api.openPath(st.rootDir);
-  $('#ouvrir').onchange = (e) => { st.ouvrirApres = e.target.checked; save(); };
-  $('#autoUpdate').onchange = (e) => { st.autoUpdate = e.target.checked; save(); };
+  const enregistrer = async () => {
+    w.faitA = CAP.ville(w.faitA);
+    w.departement = DEP.canon(w.departement) || DEP.DEFAUT;
+    KEYS.forEach((k) => { st[k] = w[k]; });
+    await persist();
+    S.paramDraft = null;
+    toast('Paramètres enregistrés.', 'ok');
+  };
+  // Quitter l'écran avec des modifications en attente : enregistrer, abandonner ou rester
+  S.leaveGuard = async () => {
+    if (!dirty()) { S.paramDraft = null; return true; }
+    const r = await choice({
+      title: 'Modifications non enregistrées',
+      message: 'Voulez-vous enregistrer les modifications des paramètres ?',
+      options: [['', 'Rester'], ['non', 'Ne pas enregistrer'], ['oui', 'Enregistrer', true]],
+    });
+    if (!r) return false;
+    if (r === 'oui') await enregistrer(); else S.paramDraft = null;
+    return true;
+  };
+
+  $('[data-save]', main).onclick = async () => { await enregistrer(); render(); };
+  $('[data-cancel]', main).onclick = () => { S.paramDraft = null; render(); };
+  $('[data-root]', main).onclick = async () => {
+    const d = await api.chooseDir({ title: 'Dossier principal des contrats', defaultPath: w.rootDir || S.info.documents });
+    if (d) { w.rootDir = d; render(); }
+  };
+  if ($('[data-openroot]', main)) $('[data-openroot]', main).onclick = () => api.openPath(w.rootDir);
+  $('[data-copie]', main).onclick = async () => {
+    const d = await api.chooseDir({ title: 'Dossier doublon des contrats', defaultPath: w.copieDir || w.rootDir || S.info.documents });
+    if (d) { w.copieDir = d; render(); }
+  };
+  if ($('[data-opencopie]', main)) $('[data-opencopie]', main).onclick = () => api.openPath(w.copieDir);
+  if ($('[data-nocopie]', main)) $('[data-nocopie]', main).onclick = () => { w.copieDir = ''; render(); };
+  $$('[name="copieSub"]', main).forEach((r) => r.onchange = () => { w.copieSub = r.value; render(); });
+  $('#ouvrir').onchange = (e) => { w.ouvrirApres = e.target.checked; refresh(); };
+  $('#autoUpdate').onchange = (e) => { w.autoUpdate = e.target.checked; refresh(); };
+  bindDep($('#sDep'));
+  bindCaps($('#sFaitA'), 'ville');
+  $('#sRetro').oninput = (e) => { w.retro = e.target.value; refresh(); };
+  $('#sRayon').oninput = (e) => { w.rayon = e.target.value; refresh(); };
+  $('#sFaitA').oninput = (e) => { w.faitA = e.target.value.trim(); refresh(); };
+  $('#sDep').oninput = (e) => { w.departement = e.target.value.trim(); refresh(); };
   $('[data-ucheck]', main).onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Recherche…';
     await checkForUpdate(true);
@@ -1066,9 +1225,6 @@ function renderParametres(main) {
     try { await api.createShortcut(); toast('Raccourcis « Les Baux Kinés » créés sur le Bureau et dans le menu Démarrer.', 'ok'); }
     catch (e) { toast('Impossible de créer les raccourcis : ' + e.message, 'err'); }
   };
-  $('#sRetro').onchange = (e) => { st.retro = e.target.value; save(); };
-  $('#sRayon').onchange = (e) => { st.rayon = e.target.value; save(); };
-  $('#sFaitA').onchange = (e) => { st.faitA = e.target.value.trim(); save(); };
   $('[data-export]', main).onclick = async () => { const p = await api.exportData(S.data); if (p) toast('Sauvegarde exportée.', 'ok', [['Dossier', () => api.showItem(p)]]); };
   $('[data-import]', main).onclick = async () => {
     let d;
@@ -1076,9 +1232,10 @@ function renderParametres(main) {
     if (!d) return;
     if (!Array.isArray(d.personnes) || !Array.isArray(d.contrats)) return toast('Ce fichier n’est pas une sauvegarde Les Baux Kinés.', 'err');
     if (!await ask({ title: 'Restaurer cette sauvegarde ?', message: `Elle contient ${d.personnes.length} fiche(s) et ${d.contrats.length} contrat(s).<br><br>Les données actuelles seront <b>remplacées</b>.`, ok: 'Restaurer', danger: true })) return;
-    S.data = normalize(d); S.draft = null;
-    await save(); render(); toast('Sauvegarde restaurée.', 'ok');
+    S.data = normalize(d); S.draft = null; S.paramDraft = null;
+    await persist(); render(); toast('Sauvegarde restaurée.', 'ok');
   };
+  refresh();
 }
 
 // ====================================================================
@@ -1087,7 +1244,8 @@ function renderParametres(main) {
 function normalize(d) {
   const base = DEFAULT_DATA();
   if (!d || typeof d !== 'object') return base;
-  return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes: d.personnes || [], contrats: d.contrats || [], memo: d.memo || {} };
+  const personnes = (d.personnes || []).map((p) => (p.cdo ? { ...p, cdo: DEP.canon(p.cdo) } : p));
+  return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes, contrats: d.contrats || [], memo: d.memo || {} };
 }
 
 // ====================================================================
@@ -1168,6 +1326,11 @@ async function installUpdate(r) {
   S.info = await api.info();
   S.data = normalize(await api.loadData());
   $('#brand').onclick = () => go('home');
+  document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
+  $$('#topnav [data-nav]').forEach((b) => b.onclick = () => {
+    const n = b.dataset.nav;
+    if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n }); else go(n);
+  });
   render();
   // Vérification au démarrage ; en cas d'échec réseau, nouvelles tentatives après 20 s, 1 min, 5 min
   const delays = [20000, 60000, 300000];
