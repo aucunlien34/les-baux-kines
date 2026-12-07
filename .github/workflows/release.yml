@@ -28,7 +28,7 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File host\build.ps1
 
       - name: Publier la release
-        shell: powershell
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
