@@ -2,7 +2,9 @@
 # Aucun outil à installer : utilise le compilateur C# fourni avec Windows (.NET Framework 4.8).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$out  = Join-Path $root 'dist\Les Baux Kinés'
+# Dossier de sortie : dist\ (ou $env:LBK_DIST, par ex. si un fichier de dist\ est verrouillé par l'antivirus)
+$distName = if ($env:LBK_DIST) { $env:LBK_DIST } else { 'dist' }
+$out  = Join-Path $root "$distName\Les Baux Kinés"
 $csc  = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 
 # Icône .ico (16 à 256 px) générée depuis build\icon.png
@@ -44,7 +46,7 @@ $versionCs = Join-Path $obj 'Version.cs'
 namespace LesBauxKines { static class AppVersion { public const string Value = "$version"; } }
 "@ | Set-Content $versionCs -Encoding UTF8
 
-$dist = Join-Path $root 'dist'
+$dist = Join-Path $root $distName
 New-Item -ItemType Directory -Force $dist | Out-Null
 Get-ChildItem $dist -File -Filter 'LesBauxKines-*' | Remove-Item -Force
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }

@@ -17,8 +17,9 @@ git fetch --tags --quiet
 if (git tag --list "v$version") { throw "La version $version existe déjà : changez host\VERSION." }
 
 & (Join-Path $PSScriptRoot 'build.ps1')
-$setup = Join-Path $root "dist\LesBauxKines-Installation-$version.exe"
-$zip = Join-Path $root "dist\LesBauxKines-portable-$version.zip"
+$distName = if ($env:LBK_DIST) { $env:LBK_DIST } else { 'dist' }
+$setup = Join-Path $root "$distName\LesBauxKines-Installation-$version.exe"
+$zip = Join-Path $root "$distName\LesBauxKines-portable-$version.zip"
 
 git tag "v$version"
 git push origin HEAD --tags --quiet

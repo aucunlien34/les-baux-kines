@@ -1,4 +1,4 @@
-dist/
+dist*/
 host/obj/
 host/icon.ico
 *.tmp
