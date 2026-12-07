@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.5.1
+- Les mises à jour sont téléchargées dans un dossier fixe (`AppData\Local\Les Baux Kines\MisesAJour`) au lieu du dossier temporaire de Windows. Un antivirus (Bitdefender…) peut ainsi être réglé avec deux exceptions de dossier : `AppData\Local\Programs\Les Baux Kinés` et `AppData\Local\Les Baux Kines`.
+
 ## 1.5.0
 - Synchronisation directe entre les PC du cabinet, sans dossier partagé ni identifiants Windows : dans Paramètres → Synchronisation, cliquez sur « Associer un PC » sur les deux PC, puis choisissez l'autre PC et tapez son code à 5 chiffres. Les données sont échangées directement sur le réseau local, chiffrées, au démarrage puis après chaque modification.
 - À la première ouverture, Windows demande d'autoriser Les Baux Kinés sur le réseau privé : cliquez sur « Autoriser ».

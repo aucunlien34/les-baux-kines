@@ -548,7 +548,11 @@ namespace LesBauxKines
             string url = Str(a, "assetUrl");
             if (string.IsNullOrEmpty(url) || !url.StartsWith("https://github.com/" + UpdateRepo + "/releases/download/"))
                 throw new Exception("Adresse de mise à jour invalide.");
-            string file = Path.Combine(Path.GetTempPath(), "LesBauxKines-mise-a-jour-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+            // Dossier fixe (et non %TEMP%) : un antivirus peut l'exclure en une seule exception de dossier
+            string updDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Les Baux Kines", "MisesAJour");
+            Directory.CreateDirectory(updDir);
+            foreach (string old in Directory.GetFiles(updDir, "*.exe")) { try { File.Delete(old); } catch { } }
+            string file = Path.Combine(updDir, "LesBauxKines-mise-a-jour-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
             using (var wc = NewClient())
             {
                 wc.Headers[HttpRequestHeader.Accept] = "application/octet-stream";
