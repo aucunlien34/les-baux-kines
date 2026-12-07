@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.4.0
+- Planning des absences : saisie des absences des titulaires (congés, formation…), agenda à l'écran et liste chronologique par mois. Export PDF de l'agenda (2 mois par page, ou 1 mois par page en paysage si trop chargé) et de la liste, pour un ou plusieurs titulaires.
+- Contrat : quand on choisit le titulaire, la prochaine absence prévue au planning est proposée comme période de remplacement.
+- Nouveau module « Soins à domicile » : date d'appel, début des soins, motif, étiquette rouge « Post-op », fréquence par semaine. Chaque titulaire coche les jours qu'il prend (lundi → vendredi) jusqu'à la fréquence prévue.
+- Synchronisation entre les PC du cabinet par un dossier partagé du réseau local : au démarrage, puis après chaque modification (Paramètres → Synchronisation).
+- Retrait des tuiles « Relevé de rétrocession » et « Attestation de remplacement ».
+
 ## 1.3.0
 - Département : tapez le numéro (34) ou le nom, même sans accent (herault, lozere). L'application l'écrit correctement : « de l’Hérault », « de la Lozère », « du Gard », « des Landes ». L'Hérault est proposé par défaut (modifiable dans Paramètres).
 - Majuscules automatiques : prénom (jean-pierre → Jean-Pierre), nom (en majuscules), ville de naissance, ville de l'adresse et lieu de signature.

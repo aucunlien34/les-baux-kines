@@ -263,3 +263,44 @@ html, body { min-width: 0; }
 .save-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 16px; margin-top: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
 .save-bar .state { color: var(--ink-2); font-size: 13px; }
 .save-bar .state.dirty { color: var(--terre, #9a4a1f); font-weight: 600; }
+
+/* ---------- Synchronisation ---------- */
+.sync-badge { margin-left: auto; background: none; border: 1px solid var(--line); border-radius: 99px; padding: 4px 11px; font-size: 12px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.sync-badge[hidden] { display: none; }
+.sync-badge:not([hidden]) + .topnav { margin-left: 0; }
+.sync-badge:hover { border-color: var(--accent); color: var(--accent); }
+.sync-badge.busy { color: var(--accent); }
+.sync-badge.ko { color: var(--danger); border-color: #e7c3bd; background: #fbecea; }
+
+/* ---------- Tuiles : pastille d'alerte ---------- */
+.badge.alert { background: var(--terre-soft); color: var(--terre); }
+.tile.primary .badge.alert { background: rgba(255, 255, 255, .2); color: #fff; }
+
+/* ---------- Planning ---------- */
+.pl-ecran { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 540px), 1fr)); gap: 18px; }
+.pl-ecran .pl-mois { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); }
+.pl-ecran .pl-c { min-height: 78px; cursor: pointer; background: #fff; }
+.pl-ecran .pl-c.pl-we { background: #f6f3ee; }
+.pl-ecran .pl-c.pl-hol { background: #f9ece3; }
+.pl-ecran .pl-c.pl-out { cursor: default; background: #fbfaf8; }
+.pl-ecran .pl-c:not(.pl-out):hover { background: var(--accent-soft); }
+.pl-ecran .pl-today .pl-n { color: var(--accent); text-decoration: underline; }
+.pl-ecran .pl-ev { cursor: pointer; }
+.pl-ecran .pl-ev:hover { filter: brightness(1.08); }
+.pl-ecran-liste .pl-lm:first-child h2 { margin-top: 0; }
+.chip .pl-dot { margin-right: 6px; }
+
+/* ---------- Soins à domicile ---------- */
+.tag.postop { background: var(--danger); color: #fff; font-weight: 700; letter-spacing: .02em; }
+.tag.ok { background: #e4f0e6; color: var(--ok); }
+.dom-moi { margin-left: auto; gap: 8px; }
+.dom-table td { vertical-align: middle; }
+.dom-table tr.dom-postop td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.dj-th, .dj-td { text-align: center; width: 52px; }
+.dj { --c: var(--accent); width: 38px; height: 34px; border-radius: 8px; border: 1.5px dashed #cfc6b8; background: var(--surface-2); cursor: pointer; font-weight: 700; font-size: 13px; color: #fff; }
+.dj:hover:not(.on):not(.off):not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.dj:hover:not(.on):not(.off):not(:disabled)::after { content: '+'; color: var(--accent); font-size: 17px; }
+.dj.on { background: var(--c); border: 1.5px solid var(--c); }
+.dj.off { opacity: .35; cursor: not-allowed; }
+.dj:disabled { cursor: default; }
+.dom-postop-check .tag { vertical-align: 1px; }

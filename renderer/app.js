@@ -18,6 +18,7 @@ const ICONS = {
   euro: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7a7 7 0 1 0 0 10M4 10h10M4 14h10"/></svg>',
   award: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg>',
   calendar: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+  house: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
 };
 
@@ -30,16 +31,23 @@ const DEFAULT_DATA = () => ({
     rootDir: '', retro: '', rayon: '', faitA: '', ouvrirApres: true, autoUpdate: true, skipVersion: '',
     departement: 'l’Hérault', // département proposé par défaut (fiches, conciliation)
     copieDir: '', copieSub: 'aucun', // dossier doublon : 'aucun' | 'remplacant' | 'titulaire' (sous-dossiers)
+    syncDir: '', // dossier partagé du réseau pour la synchronisation entre PC (propre à chaque PC)
+    moi: '', // soins à domicile : titulaire pour lequel on coche sur ce PC
   },
   personnes: [],
   contrats: [],
   memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
+  absences: [], // planning : { id, titulaireId, debut, fin, motif, note }
+  domiciles: [], // soins à domicile : { id, patient, dateAppel, dateDebut, motif, postOp, frequence, jours: {1..5: idTitulaire}, termine }
+  supprimes: {}, // synchronisation : id → date de suppression
+  settingsMaj: '',
 });
 
 const S = { data: null, info: null, view: 'home', draft: null, annuaireTab: 'titulaire', calendar: null };
 
 async function persist() {
-  try { await api.saveData(S.data); } catch (e) { toast('Erreur d’enregistrement : ' + e.message, 'err'); }
+  try { syncStamp(); await api.saveData(S.data); } catch (e) { toast('Erreur d’enregistrement : ' + e.message, 'err'); }
+  planSync();
 }
 
 const P = {
@@ -123,9 +131,10 @@ const MODULES = [
   { id: 'annuaire', titre: 'Annuaire', desc: 'Titulaires et remplaçants enregistrés, avec leurs signatures.', icon: ICONS.people, view: 'annuaire' },
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
   { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
-  { id: 'retro', titre: 'Relevé de rétrocession', desc: 'Calcul du montant à reverser au remplaçant.', icon: ICONS.euro, soon: true },
-  { id: 'attestation', titre: 'Attestation de remplacement', desc: 'Attestation de fin de remplacement à remettre.', icon: ICONS.award, soon: true },
-  { id: 'planning', titre: 'Planning des absences', desc: 'Vue annuelle des remplacements par titulaire.', icon: ICONS.calendar, soon: true },
+  { id: 'planning', titre: 'Planning des absences', desc: 'Absences des titulaires, agenda et liste par mois imprimables en PDF.', icon: ICONS.calendar, view: 'planning',
+    badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && p.couvert !== 'total').length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
+  { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
+    badge: () => { const n = domAPourvoir(); return n ? `${n} patient${n > 1 ? 's' : ''} à pourvoir` : ''; } },
 ];
 
 const VIEWS = {
@@ -134,6 +143,8 @@ const VIEWS = {
   annuaire: { titre: 'Annuaire', render: renderAnnuaire },
   historique: { titre: 'Historique', render: renderHistorique },
   parametres: { titre: 'Paramètres', render: renderParametres },
+  planning: { titre: 'Planning des absences', render: renderPlanning },
+  domicile: { titre: 'Soins à domicile', render: renderDomiciles },
 };
 
 async function go(view, opts = {}) {
@@ -244,6 +255,7 @@ function renderHome(main) {
             <span class="tt">${esc(m.titre)}</span>
             <span class="td">${esc(m.desc)}</span>
             ${m.soon ? '<span class="badge">Bientôt</span>' : ''}
+            ${m.badge && m.badge() ? `<span class="badge alert">${esc(m.badge())}</span>` : ''}
           </button>`).join('')}
       </div>
       ${aVenir.length ? `
@@ -469,6 +481,8 @@ function newDraft(opts = {}) {
   };
   if (opts.titulaireId) d.titulaireId = opts.titulaireId;
   if (opts.remplacantId) d.remplacantId = opts.remplacantId;
+  if (opts.debut) { d.debut = opts.debut; d.fin = opts.fin || ''; }
+  else if (!opts.from) proposerAbsence(d);
   if (opts.from) { // « Refaire » depuis l'historique : mêmes parties et conditions, nouvelles dates
     const c = opts.from;
     if (P.get(c.titulaireId)) d.titulaireId = c.titulaireId;
@@ -481,6 +495,13 @@ function newDraft(opts = {}) {
   }
   autoFill(d);
   return d;
+}
+
+// Titulaire choisi sans période : première absence à venir du planning (pas encore remplacée)
+function proposerAbsence(d) {
+  if (!d.titulaireId || d.debut) return;
+  const a = absencesAVenir(d.titulaireId)[0];
+  if (a) { d.debut = a.debut; d.fin = a.fin; d.periodeProposee = true; }
 }
 
 function lastContrat(pred) {
@@ -646,7 +667,11 @@ function renderContrat(main) {
   fillSelect($('#selR'), 'remplacant', d.remplacantId);
 
   const choose = (role, id) => {
-    if (role === 'titulaire') d.titulaireId = id; else d.remplacantId = id;
+    if (role === 'titulaire') {
+      d.titulaireId = id;
+      if (d.periodeProposee) { d.debut = ''; d.fin = ''; d.periodeProposee = false; }
+      proposerAbsence(d);
+    } else d.remplacantId = id;
     autoFill(d);
     renderContrat(main);
   };
@@ -735,7 +760,7 @@ function busyPeriods(tId) {
 
 function setPeriod(a, b) {
   const d = S.draft;
-  d.debut = a || ''; d.fin = b || '';
+  d.debut = a || ''; d.fin = b || ''; d.periodeProposee = false;
   $('#debut').value = d.debut; $('#fin').value = d.fin;
   // La règle de versement (mémorisée ou choisie) suit la nouvelle date de fin
   d.dateVersement = versementFrom(d.fin, d.versMode);
@@ -758,6 +783,11 @@ function renderPeriod() {
   }
 
   const notes = [];
+  const abs = d.titulaireId ? absencesAVenir(d.titulaireId) : [];
+  if (abs.length) {
+    notes.push(`<div class="notice info"><div>${d.periodeProposee ? 'Période proposée d’après le <b>planning des absences</b>. Autres absences prévues :' : 'Absences prévues au planning pour ce titulaire :'}</div>
+      <div class="chips" style="margin-top:6px">${abs.slice(0, 6).map((a) => `<button type="button" class="chip ${a.debut === d.debut && a.fin === d.fin ? 'on' : ''}" data-abs="${a.debut}|${a.fin}">${esc(D.range(a.debut, a.fin))}${a.motif ? ' · ' + esc(a.motif) : ''}</button>`).join('')}</div></div>`);
+  }
   if (d.debut && d.fin) {
     const hol = D.holidaysBetween(d.debut, d.fin);
     if (hol.length) notes.push(`<div class="notice terre">Jour${hol.length > 1 ? 's' : ''} férié${hol.length > 1 ? 's' : ''} inclus : ${hol.map((h) => `${esc(h.name)} (${D.dayShort(h.iso)})`).join(', ')}.</div>`);
@@ -771,6 +801,10 @@ function renderPeriod() {
     }
   }
   $('#periodNotes').innerHTML = notes.join('');
+  $$('#periodNotes [data-abs]').forEach((b) => b.onclick = () => {
+    const [x, y] = b.dataset.abs.split('|');
+    setPeriod(x, y); S.calendar.set(x, y);
+  });
 }
 
 function renderPersonCard(which) {
@@ -1106,7 +1140,7 @@ function renderParametres(main) {
   const st = S.data.settings;
   // Les réglages sont modifiés sur une copie, puis enregistrés avec le bouton « Enregistrer »
   const w = S.paramDraft || (S.paramDraft = structuredClone(st));
-  const KEYS = ['rootDir', 'ouvrirApres', 'copieDir', 'copieSub', 'departement', 'retro', 'rayon', 'faitA', 'autoUpdate'];
+  const KEYS = ['rootDir', 'ouvrirApres', 'copieDir', 'copieSub', 'departement', 'retro', 'rayon', 'faitA', 'autoUpdate', 'syncDir'];
   const dirty = () => KEYS.some((k) => String(w[k] ?? '') !== String(st[k] ?? ''));
   const exemple = { nom: 'DUPONT', prenom: 'Marie' };
   main.innerHTML = `
@@ -1144,6 +1178,18 @@ function renderParametres(main) {
             ${depInput('id="sDep"', w.departement)}</label>
         </div>
       </section>
+      <section class="card"><h3>Synchronisation entre les PC du cabinet</h3>
+        <p class="muted small" style="margin-top:-6px">L’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut sont partagés grâce à un <b>dossier commun du réseau local</b> (dossier partagé d’un des PC, ou NAS). Choisissez le même dossier sur chaque PC.<br>
+          La synchronisation se fait au démarrage, puis automatiquement après chaque modification.</p>
+        <div class="field"><span>Dossier partagé</span>
+          <div class="row"><input type="text" readonly value="${esc(w.syncDir)}" placeholder="Aucun — pas de synchronisation" style="flex:1">
+            <button class="btn" data-sync>Choisir…</button>
+            ${w.syncDir ? '<button class="btn" data-nosync>Ne plus synchroniser</button>' : ''}</div>
+          <span class="hint">Exemple : <b>\\\\PC-ACCUEIL\\LesBauxKines</b> sur l’autre PC ; sur le PC qui partage le dossier, choisissez-le directement (C:\\…).<br>
+            Pour ouvrir les PDF depuis les deux PC, placez aussi le <b>dossier principal des contrats</b> dans un dossier partagé.</span></div>
+        <div class="row" style="margin-top:10px"><span id="syncState">${syncStatusHTML()}</span>
+          <button class="btn" data-syncnow ${st.syncDir ? '' : 'disabled'}>Synchroniser maintenant</button></div>
+      </section>
       <section class="card"><h3>Mises à jour</h3>
         <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
           <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
@@ -1176,9 +1222,12 @@ function renderParametres(main) {
   const enregistrer = async () => {
     w.faitA = CAP.ville(w.faitA);
     w.departement = DEP.canon(w.departement) || DEP.DEFAUT;
+    const syncChange = w.syncDir !== st.syncDir;
     KEYS.forEach((k) => { st[k] = w[k]; });
     await persist();
     S.paramDraft = null;
+    renderSyncBadge();
+    if (syncChange && st.syncDir) synchroniser({ manuel: true });
     toast('Paramètres enregistrés.', 'ok');
   };
   // Quitter l'écran avec des modifications en attente : enregistrer, abandonner ou rester
@@ -1207,6 +1256,12 @@ function renderParametres(main) {
   };
   if ($('[data-opencopie]', main)) $('[data-opencopie]', main).onclick = () => api.openPath(w.copieDir);
   if ($('[data-nocopie]', main)) $('[data-nocopie]', main).onclick = () => { w.copieDir = ''; render(); };
+  $('[data-sync]', main).onclick = async () => {
+    const d = await api.chooseDir({ title: 'Dossier partagé pour la synchronisation', defaultPath: w.syncDir || undefined });
+    if (d) { w.syncDir = d; render(); }
+  };
+  if ($('[data-nosync]', main)) $('[data-nosync]', main).onclick = () => { w.syncDir = ''; render(); };
+  $('[data-syncnow]', main).onclick = () => synchroniser({ manuel: true });
   $$('[name="copieSub"]', main).forEach((r) => r.onchange = () => { w.copieSub = r.value; render(); });
   $('#ouvrir').onchange = (e) => { w.ouvrirApres = e.target.checked; refresh(); };
   $('#autoUpdate').onchange = (e) => { w.autoUpdate = e.target.checked; refresh(); };
@@ -1233,6 +1288,7 @@ function renderParametres(main) {
     if (!Array.isArray(d.personnes) || !Array.isArray(d.contrats)) return toast('Ce fichier n’est pas une sauvegarde Les Baux Kinés.', 'err');
     if (!await ask({ title: 'Restaurer cette sauvegarde ?', message: `Elle contient ${d.personnes.length} fiche(s) et ${d.contrats.length} contrat(s).<br><br>Les données actuelles seront <b>remplacées</b>.`, ok: 'Restaurer', danger: true })) return;
     S.data = normalize(d); S.draft = null; S.paramDraft = null;
+    syncSnapshot(); // une restauration ne supprime rien sur l'autre PC
     await persist(); render(); toast('Sauvegarde restaurée.', 'ok');
   };
   refresh();
@@ -1245,7 +1301,10 @@ function normalize(d) {
   const base = DEFAULT_DATA();
   if (!d || typeof d !== 'object') return base;
   const personnes = (d.personnes || []).map((p) => (p.cdo ? { ...p, cdo: DEP.canon(p.cdo) } : p));
-  return { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes, contrats: d.contrats || [], memo: d.memo || {} };
+  return {
+    ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes, contrats: d.contrats || [], memo: d.memo || {},
+    absences: d.absences || [], domiciles: d.domiciles || [], supprimes: d.supprimes || {},
+  };
 }
 
 // ====================================================================
@@ -1325,6 +1384,7 @@ async function installUpdate(r) {
 (async function init() {
   S.info = await api.info();
   S.data = normalize(await api.loadData());
+  syncSnapshot();
   $('#brand').onclick = () => go('home');
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
   $$('#topnav [data-nav]').forEach((b) => b.onclick = () => {
@@ -1332,6 +1392,7 @@ async function installUpdate(r) {
     if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n }); else go(n);
   });
   render();
+  demarrerSync();
   // Vérification au démarrage ; en cas d'échec réseau, nouvelles tentatives après 20 s, 1 min, 5 min
   const delays = [20000, 60000, 300000];
   const autoCheck = async (attempt) => {

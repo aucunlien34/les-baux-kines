@@ -1,0 +1,402 @@
+// Planning des absences des titulaires : saisie, agenda (écran et PDF), liste chronologique par mois.
+// Une absence saisie ici est proposée comme période quand on fait le contrat de remplacement.
+// Les contrats générés comptent aussi comme absences (titulaire remplacé).
+'use strict';
+
+const PLAN_COULEURS = ['#2f6f73', '#b8673d', '#5b4e9c', '#3f7d4e', '#a63d6a', '#1f5f99', '#8a6d1d', '#c0392b', '#556b2f', '#7a4a2a'];
+const MOTIFS_ABSENCE = ['Congés', 'Formation', 'Congrès', 'Maladie', 'Congé maternité', 'Congé paternité', 'Autre'];
+
+function couleurTitulaire(id) {
+  const i = P.list('titulaire').findIndex((p) => p.id === id);
+  return PLAN_COULEURS[(i < 0 ? 0 : i) % PLAN_COULEURS.length];
+}
+// « DUPONT A. »
+const nomCourt = (p) => (p ? `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const estOuvre = (iso) => { const j = D.parse(iso).getDay(); return j >= 1 && j <= 5 && !D.holidayName(iso); };
+
+function joursOuvres(a, b) {
+  let n = 0;
+  for (let d = a; d <= b; d = D.addDays(d, 1)) if (estOuvre(d)) n++;
+  return n;
+}
+
+// 'total' : tous les jours ouvrés sont couverts par un contrat ; 'partiel' ; 'aucun'
+function couverture(a, contrats) {
+  if (!contrats.length) return 'aucun';
+  for (let d = a.debut; d <= a.fin; d = D.addDays(d, 1)) {
+    if (estOuvre(d) && !contrats.some((c) => d >= c.debut && d <= c.fin)) return 'partiel';
+  }
+  return 'total';
+}
+
+// Périodes d'absence : absences saisies (avec les contrats qui les couvrent) + contrats sans absence saisie
+function periodesAbsence(tIds, from, to) {
+  const garde = (tId) => P.get(tId) && (!tIds || !tIds.length || tIds.includes(tId));
+  const croise = (a, b) => a.debut <= b.fin && a.fin >= b.debut;
+  const contrats = S.data.contrats.filter((c) => garde(c.titulaireId));
+  const utilises = new Set();
+  const out = [];
+  for (const a of S.data.absences.filter((x) => garde(x.titulaireId) && x.debut && x.fin)) {
+    const cs = contrats.filter((c) => c.titulaireId === a.titulaireId && croise(a, c));
+    cs.forEach((c) => utilises.add(c.id));
+    out.push({ key: 'a' + a.id, absenceId: a.id, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin, motif: a.motif || '', note: a.note || '', contrats: cs, couvert: couverture(a, cs) });
+  }
+  for (const c of contrats.filter((x) => !utilises.has(x.id))) {
+    out.push({ key: 'c' + c.id, contratId: c.id, titulaireId: c.titulaireId, debut: c.debut, fin: c.fin, motif: '', note: '', contrats: [c], couvert: 'total' });
+  }
+  const nomT = (p) => norm(P.label(P.get(p.titulaireId)));
+  return out.filter((x) => (!from || x.fin >= from) && (!to || x.debut <= to))
+    .sort((a, b) => a.debut.localeCompare(b.debut) || nomT(a).localeCompare(nomT(b)));
+}
+
+// Absences à venir d'un titulaire qui ne sont pas encore entièrement remplacées (pour le contrat)
+function absencesAVenir(tId) {
+  const today = D.today();
+  return periodesAbsence([tId], today, null).filter((p) => p.absenceId && p.couvert !== 'total');
+}
+
+function nomRemplacant(c) {
+  const R = P.get(c.remplacantId);
+  return R ? nomCourt(R) : c.remplacantNom || '';
+}
+
+// Liste des mois [année, mois] à partir de 'AAAA-MM'
+function listeMois(debut, nb) {
+  const [y, m] = debut.split('-').map(Number);
+  return Array.from({ length: nb }, (_, i) => { const d = new Date(y, m - 1 + i, 1); return [d.getFullYear(), d.getMonth()]; });
+}
+const bornesMois = (mois) => {
+  const [y0, m0] = mois[0], [y1, m1] = mois[mois.length - 1];
+  return [D.iso(new Date(y0, m0, 1)), D.iso(new Date(y1, m1 + 1, 0))];
+};
+
+// Nombre maximal d'absences le même jour ouvré (choix automatique de la mise en page PDF)
+function maxSimultane(periodes, from, to) {
+  let max = 0;
+  for (let d = from; d <= to; d = D.addDays(d, 1)) {
+    if (!estOuvre(d)) continue;
+    const n = periodes.filter((p) => d >= p.debut && d <= p.fin).length;
+    if (n > max) max = n;
+  }
+  return max;
+}
+
+// --------------------------------------------------------------------
+// Rendu HTML commun à l'écran et au PDF
+// --------------------------------------------------------------------
+const PLAN_CSS = `
+.pl-mois { display: flex; flex-direction: column; min-height: 0; }
+.pl-titre { font-family: Georgia, serif; font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.pl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, .5fr) minmax(0, .5fr); border-top: 1px solid #d9d2c6; border-left: 1px solid #d9d2c6; }
+.pl-h { font-size: 11px; font-weight: 600; color: #6b655c; text-align: center; padding: 3px 0; background: #f3efe8; border-right: 1px solid #d9d2c6; border-bottom: 1px solid #d9d2c6; }
+.pl-c { border-right: 1px solid #d9d2c6; border-bottom: 1px solid #d9d2c6; padding: 2px 3px; overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+.pl-c.pl-we { background: #f6f3ee; }
+.pl-c.pl-hol { background: #f9ece3; }
+.pl-c.pl-out { background: #fbfaf8; }
+.pl-n { font-size: 11px; font-weight: 600; color: #4a453f; display: flex; gap: 4px; align-items: baseline; white-space: nowrap; overflow: hidden; }
+.pl-f { font-size: 9px; font-weight: 400; color: #b8673d; overflow: hidden; text-overflow: ellipsis; }
+.pl-ev { --c: #2f6f73; background: var(--c); color: #fff; border: 1px solid var(--c); border-radius: 3px; font-size: 10px; line-height: 1.25; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-ev span { opacity: .9; font-weight: 400; }
+.pl-ev.pl-nr { background: color-mix(in srgb, var(--c) 13%, white); color: var(--c); border-style: dashed; }
+.pl-more { font-size: 9px; color: #6b655c; }
+.pl-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: #4a453f; align-items: center; }
+.pl-leg i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: var(--c); border: 1px solid var(--c); vertical-align: -1px; margin-right: 4px; }
+.pl-leg i.pl-nr { background: color-mix(in srgb, var(--c) 13%, white); border-style: dashed; }
+.pl-lm h2 { font-family: Georgia, serif; font-size: 17px; margin: 16px 0 6px; }
+.pl-lt { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pl-lt th { text-align: left; font-size: 11px; color: #6b655c; font-weight: 600; border-bottom: 1px solid #d9d2c6; padding: 4px 6px; }
+.pl-lt td { border-bottom: 1px solid #ebe5db; padding: 5px 6px; vertical-align: top; }
+.pl-lt tr { break-inside: avoid; }
+.pl-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 6px; }
+.pl-nonr { color: #a63d32; font-weight: 600; }
+.pl-part { color: #a86a12; font-weight: 600; }
+.pl-vide { color: #6b655c; font-style: italic; margin: 4px 0; font-size: 12px; }
+`;
+(function () { const s = document.createElement('style'); s.textContent = PLAN_CSS; document.head.appendChild(s); })();
+
+function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
+  const premier = new Date(y, m, 1), nbJ = new Date(y, m + 1, 0).getDate();
+  const decal = (premier.getDay() + 6) % 7;
+  const semaines = Math.ceil((decal + nbJ) / 7);
+  const today = D.today(), feries = D.holidays(y);
+  const vide = (i) => `<div class="pl-c pl-out ${i % 7 >= 5 ? 'pl-we' : ''}"></div>`;
+  let cells = '';
+  for (let i = 0; i < decal; i++) cells += vide(i);
+  for (let d = 1; d <= nbJ; d++) {
+    const iso = D.iso(new Date(y, m, d)), col = (decal + d - 1) % 7;
+    const evs = periodes.filter((p) => iso >= p.debut && iso <= p.fin);
+    const montres = evs.length > maxParJour ? evs.slice(0, maxParJour - 1) : evs;
+    cells += `<div class="pl-c ${col >= 5 ? 'pl-we' : ''} ${feries[iso] ? 'pl-hol' : ''} ${ecran && iso === today ? 'pl-today' : ''}" data-day="${iso}">
+      <div class="pl-n">${d}${feries[iso] ? `<span class="pl-f">${esc(feries[iso])}</span>` : ''}</div>
+      ${montres.map((p) => {
+        const T = P.get(p.titulaireId);
+        const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
+        const titre = `${P.display(T)}${p.motif ? ' — ' + p.motif : ''} — ${D.range(p.debut, p.fin)} — ${c ? 'remplacé par ' + c.remplacantNom : 'non remplacé'}`;
+        return `<div class="pl-ev ${c ? '' : 'pl-nr'}" style="--c:${couleurTitulaire(p.titulaireId)}" data-key="${p.key}" title="${esc(titre)}"><b>${esc(nomCourt(T))}</b>${c ? ` <span>› ${esc(nomRemplacant(c))}</span>` : ''}</div>`;
+      }).join('')}
+      ${evs.length > montres.length ? `<div class="pl-more">+ ${evs.length - montres.length} autre${evs.length - montres.length > 1 ? 's' : ''}</div>` : ''}
+    </div>`;
+  }
+  for (let i = decal + nbJ; i < semaines * 7; i++) cells += vide(i);
+  return `<div class="pl-mois">
+      <div class="pl-titre">${capFirst(MOIS[m])} ${y}</div>
+      <div class="pl-grid" style="grid-template-rows:auto repeat(${semaines}, minmax(0, 1fr))">
+        ${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((j) => `<div class="pl-h">${j}</div>`).join('')}
+        ${cells}
+      </div></div>`;
+}
+
+function legendeHTML(tIds) {
+  const titus = P.list('titulaire').filter((t) => !tIds.length || tIds.includes(t.id));
+  return `<div class="pl-leg">
+    ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</span>`).join('')}
+    <span><i style="--c:#6b655c"></i>remplacé (› remplaçant)</span>
+    <span><i class="pl-nr" style="--c:#6b655c"></i>non remplacé</span></div>`;
+}
+
+function etatRemplacement(p) {
+  if (p.couvert === 'aucun') return '<span class="pl-nonr">Non remplacé</span>';
+  const noms = [...new Set(p.contrats.map((c) => c.remplacantNom))].map(esc).join(', ');
+  return p.couvert === 'partiel' ? `<span class="pl-part">En partie</span> : ${noms}` : noms;
+}
+
+function listeHTML(mois, periodes, { ecran = false } = {}) {
+  return mois.map(([y, m]) => {
+    const a = D.iso(new Date(y, m, 1)), b = D.iso(new Date(y, m + 1, 0));
+    const ps = periodes.filter((p) => p.debut <= b && p.fin >= a);
+    return `<div class="pl-lm"><h2>${capFirst(MOIS[m])} ${y}</h2>
+      ${ps.length ? `<table class="pl-lt"><thead><tr><th>Titulaire</th><th>Période</th><th>Durée</th><th>Motif</th><th>Remplacement</th>${ecran ? '<th></th>' : ''}</tr></thead><tbody>
+        ${ps.map((p) => {
+          const T = P.get(p.titulaireId), n = joursOuvres(p.debut, p.fin);
+          return `<tr>
+            <td><i class="pl-dot" style="--c:${couleurTitulaire(p.titulaireId)}"></i><b>${esc(P.label(T))}</b></td>
+            <td>${esc(D.range(p.debut, p.fin))}${p.debut < a ? ' <i class="muted">(suite)</i>' : ''}</td>
+            <td>${n} jour${n > 1 ? 's' : ''} ouvré${n > 1 ? 's' : ''}</td>
+            <td>${esc(p.motif || '—')}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}</td>
+            <td>${etatRemplacement(p)}</td>
+            ${ecran ? `<td><div class="acts">
+              ${p.absenceId ? `<button class="btn sm" data-absedit="${p.absenceId}">Modifier</button>` : ''}
+              ${p.absenceId && p.couvert !== 'total' ? `<button class="btn sm" data-abscontrat="${p.absenceId}">Faire le contrat</button>` : ''}
+              ${p.contrats.length === 1 ? `<button class="btn sm" data-abspdf="${p.contrats[0].id}">Contrat PDF</button>` : ''}
+            </div></td>` : ''}</tr>`;
+        }).join('')}</tbody></table>` : '<p class="pl-vide">Aucune absence.</p>'}</div>`;
+  }).join('');
+}
+
+// --------------------------------------------------------------------
+// PDF
+// --------------------------------------------------------------------
+function docPDF(corps, extraCss = '') {
+  return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; font-family: 'Segoe UI', Arial, sans-serif; color: #2a2825; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    ${PLAN_CSS}
+    .pl-entete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+    .pl-entete b { font-family: Georgia, serif; font-size: 15px; }
+    .pl-entete span { font-size: 10px; color: #6b655c; }
+    ${extraCss}
+  </style></head><body>${corps}</body></html>`;
+}
+
+function agendaPDFHTML({ mois, periodes, parPage, titre, sousTitre, tIds }) {
+  // Hauteur utile d'une page A4 (marges réduites) : portrait 2 mois, paysage 1 mois
+  const hauteur = parPage === 2 ? 268 : 180;
+  const pages = [];
+  for (let i = 0; i < mois.length; i += parPage) pages.push(mois.slice(i, i + parPage));
+  const corps = pages.map((ms) => `
+    <section class="pl-page" style="height:${hauteur}mm">
+      <div class="pl-entete"><b>${esc(titre)}</b><span>${esc(sousTitre)}</span></div>
+      ${legendeHTML(tIds)}
+      ${ms.map(([y, m]) => moisHTML(y, m, periodes, { maxParJour: parPage === 2 ? 4 : 7 })).join('')}
+    </section>`).join('');
+  return docPDF(corps, `
+    .pl-page { display: flex; flex-direction: column; gap: 6px; overflow: hidden; break-after: page; }
+    .pl-page:last-child { break-after: auto; }
+    .pl-mois { flex: 1 1 0; }
+    .pl-grid { flex: 1 1 0; min-height: 0; }
+    .pl-titre { font-size: 14px; margin: 4px 0 3px; }
+    .pl-ev { font-size: ${parPage === 2 ? 8 : 9.5}px; }
+    .pl-n { font-size: 9px; }
+    .pl-h { font-size: 9px; padding: 2px 0; }
+    .pl-leg { font-size: 9px; }`);
+}
+
+function listePDFHTML({ mois, periodes, titre, sousTitre, tIds }) {
+  return docPDF(`<div class="pl-entete"><b>${esc(titre)}</b><span>${esc(sousTitre)}</span></div>${legendeHTML(tIds)}${listeHTML(mois, periodes)}`,
+    '.pl-lm { break-inside: auto; } .pl-lm h2 { break-after: avoid; } .pl-lt { font-size: 11px; }');
+}
+
+async function planningPDF(type) {
+  const st = S.plan;
+  const mois = listeMois(st.debut, st.nb);
+  const [from, to] = bornesMois(mois);
+  const periodes = periodesAbsence(st.tIds, from, to);
+  const parPage = st.format === 'auto' ? (mois.length > 1 && maxSimultane(periodes, from, to) <= 4 ? 2 : 1) : Number(st.format);
+  const [y0, m0] = mois[0], [y1, m1] = mois[mois.length - 1];
+  const periodeTxt = mois.length > 1 ? `${MOIS[m0]} ${y0} à ${MOIS[m1]} ${y1}` : `${MOIS[m0]} ${y0}`;
+  const qui = st.tIds.length ? st.tIds.map((id) => P.display(P.get(id))).join(', ') : 'tous les titulaires';
+  const titre = `${type === 'agenda' ? 'Planning des absences' : 'Absences par mois'} — ${periodeTxt}`;
+  const sousTitre = `${capFirst(qui)} · édité le ${D.fr(D.today())}`;
+  const html = type === 'agenda'
+    ? agendaPDFHTML({ mois, periodes, parPage, titre, sousTitre, tIds: st.tIds })
+    : listePDFHTML({ mois, periodes, titre, sousTitre, tIds: st.tIds });
+  const base = S.data.settings.rootDir || `${S.info.documents}\\Les Baux Kinés`;
+  const dir = (await api.resolvePath({ baseDir: base, subDir: 'Planning', fileName: 'x.pdf' })).dir;
+  const fileName = cleanName(`${type === 'agenda' ? 'Planning des absences' : 'Absences par mois'} - ${periodeTxt}${st.tIds.length === 1 ? ' - ' + P.label(P.get(st.tIds[0])) : ''}`) + '.pdf';
+  try {
+    const res = await api.generatePdf({
+      html, dir, fileName, mode: 'replace', open: true, compact: true,
+      landscape: type === 'agenda' && parPage === 1,
+      footer: `Les Baux Kinés — ${titre}`,
+    });
+    if (!res.ok) { if (!res.canceled) toast(res.error || 'La génération a échoué.', 'err'); return; }
+    toast(`PDF enregistré${type === 'agenda' ? ` (${parPage === 2 ? '2 mois' : '1 mois'} par page)` : ''}.`, 'ok', [['Ouvrir', () => api.openPath(res.path)], ['Dossier', () => api.showItem(res.path)]]);
+  } catch (e) { toast('Erreur : ' + e.message, 'err'); }
+}
+
+// --------------------------------------------------------------------
+// Écran
+// --------------------------------------------------------------------
+function renderPlanning(main) {
+  const st = S.plan || (S.plan = { tIds: [], debut: D.today().slice(0, 7), nb: 4, vue: 'agenda', format: 'auto' });
+  const titus = P.list('titulaire');
+  st.tIds = st.tIds.filter((id) => P.get(id));
+  const mois = listeMois(st.debut, st.nb);
+  const [from, to] = bornesMois(mois);
+  const periodes = periodesAbsence(st.tIds, from, to);
+  main.innerHTML = `
+    <div class="page">
+      <div class="page-head">
+        <div><h1>Planning des absences</h1>
+          <div class="muted" style="margin-top:4px">Les absences saisies ici sont proposées au moment de faire le contrat de remplacement. Cliquez sur un jour pour ajouter une absence.</div></div>
+        <button class="btn primary" data-addabs ${titus.length ? '' : 'disabled'}>+ Nouvelle absence</button>
+      </div>
+      ${titus.length ? '' : '<div class="notice info" style="margin-bottom:14px">Ajoutez d’abord des titulaires dans l’annuaire.</div>'}
+      <div class="card" style="margin-bottom:14px">
+        <div class="row" style="flex-wrap:wrap"><span class="muted small">Titulaires :</span>
+          <div class="chips">
+            <button class="chip ${st.tIds.length ? '' : 'on'}" data-t="">Tous</button>
+            ${titus.map((t) => `<button class="chip ${st.tIds.includes(t.id) ? 'on' : ''}" data-t="${t.id}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('')}
+          </div></div>
+        <div class="row" style="flex-wrap:wrap;margin-top:12px;gap:10px">
+          <div class="row" style="gap:4px"><button class="icon-btn" data-mshift="-1" title="Mois précédent">‹</button>
+            <input type="month" id="plDebut" value="${st.debut}" style="width:auto">
+            <button class="icon-btn" data-mshift="1" title="Mois suivant">›</button></div>
+          <select id="plNb" style="width:auto">${[1, 2, 3, 4, 6, 12].map((n) => `<option value="${n}" ${n === st.nb ? 'selected' : ''}>sur ${n} mois</option>`).join('')}</select>
+          <div class="tabs"><button class="${st.vue === 'agenda' ? 'on' : ''}" data-vue="agenda">Agenda</button><button class="${st.vue === 'liste' ? 'on' : ''}" data-vue="liste">Liste par mois</button></div>
+          <span style="flex:1"></span>
+          <select id="plFormat" style="width:auto" title="Mise en page de l’agenda PDF">
+            <option value="auto" ${st.format === 'auto' ? 'selected' : ''}>Agenda PDF : mise en page auto</option>
+            <option value="2" ${st.format === '2' ? 'selected' : ''}>2 mois par page</option>
+            <option value="1" ${st.format === '1' ? 'selected' : ''}>1 mois par page</option></select>
+          <button class="btn" data-pdf="agenda">Agenda PDF</button>
+          <button class="btn" data-pdf="liste">Liste PDF</button>
+        </div>
+      </div>
+      ${st.vue === 'agenda' ? `<div style="margin-bottom:10px">${legendeHTML(st.tIds)}</div>
+        <div class="pl-ecran">${mois.map(([y, m]) => moisHTML(y, m, periodes, { ecran: true, maxParJour: 6 })).join('')}</div>`
+      : `<div class="card pl-ecran-liste">${listeHTML(mois, periodes, { ecran: true })}</div>`}
+    </div>`;
+
+  $$('[data-t]', main).forEach((b) => b.onclick = () => {
+    const id = b.dataset.t;
+    if (!id) st.tIds = [];
+    else st.tIds = st.tIds.includes(id) ? st.tIds.filter((x) => x !== id) : [...st.tIds, id];
+    render();
+  });
+  $$('[data-mshift]', main).forEach((b) => b.onclick = () => {
+    const [y, m] = st.debut.split('-').map(Number);
+    st.debut = D.iso(new Date(y, m - 1 + Number(b.dataset.mshift), 1)).slice(0, 7);
+    render();
+  });
+  $('#plDebut').onchange = (e) => { if (e.target.value) { st.debut = e.target.value; render(); } };
+  $('#plNb').onchange = (e) => { st.nb = Number(e.target.value); render(); };
+  $('#plFormat').onchange = (e) => { st.format = e.target.value; };
+  $$('[data-vue]', main).forEach((b) => b.onclick = () => { st.vue = b.dataset.vue; render(); });
+  $$('[data-pdf]', main).forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await planningPDF(b.dataset.pdf); } finally { b.disabled = false; }
+  });
+  $('[data-addabs]', main).onclick = () => openAbsenceEditor(null, { titulaireId: st.tIds.length === 1 ? st.tIds[0] : '' });
+
+  // Agenda : clic sur un jour = nouvelle absence ; clic sur une absence = modifier
+  $$('.pl-ecran [data-day]', main).forEach((c) => c.onclick = (e) => {
+    if (!titus.length) return;
+    const ev = e.target.closest('[data-key]');
+    if (ev) {
+      const p = periodes.find((x) => x.key === ev.dataset.key);
+      if (p && p.absenceId) return openAbsenceEditor(S.data.absences.find((a) => a.id === p.absenceId));
+      if (p && p.contratId) return openContratFile(S.data.contrats.find((x) => x.id === p.contratId));
+      return;
+    }
+    openAbsenceEditor(null, { debut: c.dataset.day, titulaireId: st.tIds.length === 1 ? st.tIds[0] : '' });
+  });
+  $$('[data-absedit]', main).forEach((b) => b.onclick = () => openAbsenceEditor(S.data.absences.find((a) => a.id === b.dataset.absedit)));
+  $$('[data-abscontrat]', main).forEach((b) => b.onclick = () => {
+    const a = S.data.absences.find((x) => x.id === b.dataset.abscontrat);
+    go('contrat', { reset: true, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin });
+  });
+  $$('[data-abspdf]', main).forEach((b) => b.onclick = () => openContratFile(S.data.contrats.find((x) => x.id === b.dataset.abspdf)));
+}
+
+function openAbsenceEditor(abs, defaults = {}) {
+  const isNew = !abs;
+  const a = abs ? { ...abs } : { id: uid(), titulaireId: defaults.titulaireId || '', debut: defaults.debut || '', fin: defaults.fin || defaults.debut || '', motif: 'Congés', note: '' };
+  const titus = P.list('titulaire');
+  const m = modal({
+    title: isNew ? 'Nouvelle absence' : 'Absence',
+    body: `
+      <div class="grid2">
+        <label class="field full"><span>Titulaire absent</span>
+          <select id="abT"><option value="">— Choisir —</option>${titus.map((t) => `<option value="${t.id}" ${t.id === a.titulaireId ? 'selected' : ''}>${esc(P.label(t))}</option>`).join('')}</select></label>
+        <div class="field full"><span>Période</span><div id="abSum" class="muted"></div><div id="abCal"></div></div>
+        <label class="field"><span>Début</span><input type="date" id="abDebut" value="${esc(a.debut)}"></label>
+        <label class="field"><span>Fin</span><input type="date" id="abFin" value="${esc(a.fin)}"></label>
+        <label class="field"><span>Motif</span><input type="text" id="abMotif" list="motifs-abs" value="${esc(a.motif)}"></label>
+        <label class="field"><span>Note <span class="hint">(facultative)</span></span><input type="text" id="abNote" value="${esc(a.note)}"></label>
+        <datalist id="motifs-abs">${MOTIFS_ABSENCE.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      </div>`,
+    footer: `${isNew ? '' : '<button class="btn danger" data-del style="margin-right:auto">Supprimer</button><button class="btn" data-contrat>Faire le contrat</button>'}
+      <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
+  });
+  const sum = () => { $('#abSum', m.el).textContent = a.debut ? `${capFirst(D.range(a.debut, a.fin || null))}${a.fin ? ` — ${joursOuvres(a.debut, a.fin)} jour(s) ouvré(s)` : ''}` : 'Cliquez sur le premier puis sur le dernier jour d’absence.'; };
+  const busy = () => (a.titulaireId ? S.data.contrats.filter((c) => c.titulaireId === a.titulaireId).map((c) => ({ debut: c.debut, fin: c.fin, label: c.remplacantNom })) : []);
+  const cal = new RangeCalendar($('#abCal', m.el), {
+    start: a.debut || null, end: a.fin || null, busy: busy(),
+    onChange: (d1, d2) => { a.debut = d1 || ''; a.fin = d2 || ''; $('#abDebut', m.el).value = a.debut; $('#abFin', m.el).value = a.fin; sum(); },
+  });
+  sum();
+  $('#abT', m.el).onchange = (e) => { a.titulaireId = e.target.value; cal.setBusy(busy()); };
+  $('#abDebut', m.el).onchange = (e) => { a.debut = e.target.value; if (a.fin && a.fin < a.debut) a.fin = a.debut; $('#abFin', m.el).value = a.fin; cal.set(a.debut || null, a.fin || null); sum(); };
+  $('#abFin', m.el).onchange = (e) => { a.fin = e.target.value; cal.set(a.debut || null, a.fin || null); sum(); };
+  const lire = () => { a.motif = $('#abMotif', m.el).value.trim(); a.note = $('#abNote', m.el).value.trim(); };
+  const valider = async () => {
+    lire();
+    if (!a.titulaireId) { toast('Choisissez le titulaire absent.', 'err'); return false; }
+    if (!a.debut || !a.fin) { toast('Choisissez le début et la fin de l’absence.', 'err'); return false; }
+    if (a.fin < a.debut) { toast('La fin doit être après le début.', 'err'); return false; }
+    const chev = S.data.absences.filter((x) => x.id !== a.id && x.titulaireId === a.titulaireId && x.debut <= a.fin && x.fin >= a.debut);
+    if (chev.length && !await ask({ title: 'Absences qui se chevauchent', message: `Ce titulaire a déjà une absence ${chev.map((x) => esc(D.range(x.debut, x.fin))).join(', ')}.<br>Enregistrer quand même ?`, ok: 'Enregistrer' })) return false;
+    const i = S.data.absences.findIndex((x) => x.id === a.id);
+    if (i >= 0) S.data.absences[i] = a; else S.data.absences.push(a);
+    await persist();
+    return true;
+  };
+  $('[data-cancel]', m.el).onclick = () => m.close();
+  $('[data-save]', m.el).onclick = async () => {
+    if (!await valider()) return;
+    m.close(); toast(isNew ? 'Absence ajoutée au planning.' : 'Absence enregistrée.', 'ok'); render();
+  };
+  if (!isNew) {
+    $('[data-contrat]', m.el).onclick = async () => {
+      if (!await valider()) return;
+      m.close(); go('contrat', { reset: true, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin });
+    };
+    $('[data-del]', m.el).onclick = async () => {
+      if (!await ask({ title: 'Supprimer cette absence ?', message: `Absence ${esc(D.range(a.debut, a.fin))} de ${esc(P.display(P.get(a.titulaireId)))}.<br>Les contrats éventuels ne sont pas supprimés.`, ok: 'Supprimer', danger: true })) return;
+      S.data.absences = S.data.absences.filter((x) => x.id !== a.id);
+      await persist(); m.close(); render();
+    };
+  }
+}

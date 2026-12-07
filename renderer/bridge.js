@@ -34,5 +34,7 @@
     checkUpdate: () => call('update:check'),
     installUpdate: (u) => call('update:install', u),
     openUrl: (u) => call('app:openUrl', u),
+    syncRead: (dir) => call('sync:read', { dir }),
+    syncWrite: (dir, content) => call('sync:write', { dir, content }),
   };
 })();

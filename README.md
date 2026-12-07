@@ -19,6 +19,13 @@ Conditions (rétrocession, délai de versement, rayon, clause pénale, conciliat
 Contrats : `<dossier principal>\<NOM Prénom du titulaire>\AAAA-MM-JJ - REMPLA <titulaire> par <remplaçant>.pdf`
 (la date est celle du début du remplacement ; un dossier particulier peut être choisi dans la fiche du titulaire).
 
+## Modules
+- **Planning des absences** () : absences des titulaires () + contrats ; agenda et liste par mois, PDF (2 mois par page en portrait, ou 1 mois par page en paysage si plus de 4 absences le même jour). La prochaine absence non remplacée est proposée dans le contrat.
+- **Soins à domicile** () : demandes (), jours lundi → vendredi pris par les titulaires jusqu'à la fréquence ; « Je coche pour » est propre à chaque PC.
+
+## Synchronisation entre PC ()
+Dossier partagé du réseau (Paramètres → Synchronisation), fichier  (+ ). Fusion fiche par fiche (champ  posé automatiquement à l'enregistrement, la plus récente l'emporte), suppressions propagées via . Au démarrage, après chaque modification, toutes les 2 min et au retour sur la fenêtre. Les réglages de chaque PC (dossiers, ouverture PDF, mises à jour, « Je coche pour ») ne sont pas partagés ; seules les valeurs par défaut le sont (). Toute nouvelle liste de données doit être ajoutée à .
+
 ## Mises à jour automatiques
 Au démarrage, l'application installée interroge l'API GitHub (`releases/latest` de ce dépôt, rien n'est envoyé). Si une version plus récente existe, elle affiche un bandeau avec les nouveautés. « Mettre à jour » télécharge l'installateur, vérifie sa taille et son empreinte SHA-256, puis le lance en `/silent /relaunch` : l'installateur ferme l'application, sauvegarde les données, installe et relance. La version portable ouvre seulement la page de téléchargement.
 Désactivable dans Paramètres → Mises à jour.

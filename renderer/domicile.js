@@ -1,0 +1,169 @@
+// Soins à domicile : demandes de patients (appel, début des soins, motif, post-opératoire, fréquence)
+// et répartition des jours (lundi → vendredi) entre les titulaires, jusqu'à la fréquence prévue.
+'use strict';
+
+const JOURS_DOM = [['1', 'Lun', 'lundi'], ['2', 'Mar', 'mardi'], ['3', 'Mer', 'mercredi'], ['4', 'Jeu', 'jeudi'], ['5', 'Ven', 'vendredi']];
+const domFreq = (x) => Math.max(1, Math.min(5, Number(x.frequence) || 1));
+const domPris = (x) => JOURS_DOM.filter(([j]) => x.jours && x.jours[j] && P.get(x.jours[j])).length;
+const domAPourvoir = () => S.data.domiciles.filter((x) => !x.termine && domPris(x) < domFreq(x)).length;
+const initiales = (p) => (p ? `${(p.prenom || '').charAt(0)}${(p.nom || '').charAt(0)}`.toUpperCase() : '?');
+
+function renderDomiciles(main) {
+  const tab = S.domTab || 'cours';
+  const titus = P.list('titulaire');
+  const moi = P.get(S.data.settings.moi) ? S.data.settings.moi : '';
+  const enCours = S.data.domiciles.filter((x) => !x.termine), termines = S.data.domiciles.filter((x) => x.termine);
+  const list = (tab === 'cours' ? enCours : termines).slice().sort((a, b) => {
+    if (tab === 'termines') return (b.termine || '').localeCompare(a.termine || '');
+    const pa = domPris(a) >= domFreq(a), pb = domPris(b) >= domFreq(b);
+    return (pa - pb) || (a.dateDebut || '9999').localeCompare(b.dateDebut || '9999');
+  });
+  main.innerHTML = `
+    <div class="page">
+      <div class="page-head">
+        <div><h1>Soins à domicile</h1>
+          <div class="muted" style="margin-top:4px">Chaque titulaire coche les jours qu’il prend, jusqu’à la fréquence prévue pour le patient.</div></div>
+        <button class="btn primary" data-new>+ Nouvelle demande</button>
+      </div>
+      <div class="toolbar">
+        <div class="tabs">
+          <button class="${tab === 'cours' ? 'on' : ''}" data-tab="cours">En cours (${enCours.length})</button>
+          <button class="${tab === 'termines' ? 'on' : ''}" data-tab="termines">Terminés (${termines.length})</button>
+        </div>
+        <label class="row dom-moi"><span class="small" style="font-weight:600">Je coche pour :</span>
+          <select id="domMoi" style="width:auto">${titus.length ? `<option value="">— Choisir le titulaire —</option>${titus.map((t) => `<option value="${t.id}" ${t.id === moi ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}` : '<option value="">Aucun titulaire dans l’annuaire</option>'}</select></label>
+      </div>
+      <div id="dlist"></div>
+    </div>`;
+
+  const el = $('#dlist', main);
+  if (!list.length) {
+    el.innerHTML = `<div class="empty-state">${tab === 'cours' ? 'Aucune demande de soins à domicile en cours.<br>Cliquez sur « Nouvelle demande » à chaque appel de patient.' : 'Aucun patient terminé.'}</div>`;
+  } else {
+    el.innerHTML = `<div class="table-wrap"><table class="list dom-table"><thead><tr>
+        <th>Patient</th><th>Appel</th><th>Début des soins</th><th>Fréquence</th>
+        ${JOURS_DOM.map(([, c]) => `<th class="dj-th">${c}</th>`).join('')}
+        <th>Prise en charge</th><th></th></tr></thead><tbody>
+      ${list.map((x) => {
+        const f = domFreq(x), n = domPris(x), complet = n >= f;
+        return `<tr class="${x.postOp ? 'dom-postop' : ''}">
+          <td><b>${esc(x.patient)}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}
+            ${x.motif ? `<div class="small">${esc(x.motif)}</div>` : ''}
+            ${x.adresse || x.telephone ? `<div class="muted small">${esc((x.adresse || '').replace(/\n/g, ', '))}${x.adresse && x.telephone ? ' · ' : ''}${esc(x.telephone || '')}</div>` : ''}</td>
+          <td class="small">${x.dateAppel ? esc(D.fr(x.dateAppel)) : '—'}</td>
+          <td class="small">${x.dateDebut ? esc(D.dayShort(x.dateDebut)) + '/' + D.parse(x.dateDebut).getFullYear() : '—'}</td>
+          <td><b>${f}</b> × / sem.</td>
+          ${JOURS_DOM.map(([j, , long]) => {
+            const t = x.jours && P.get(x.jours[j]);
+            const bloque = !t && (complet || !!x.termine);
+            return `<td class="dj-td"><button class="dj ${t ? 'on' : ''} ${bloque ? 'off' : ''}" data-dom="${x.id}" data-j="${j}"
+              ${t ? `style="--c:${couleurTitulaire(t.id)}" title="${esc(long)} : ${esc(P.display(t))}"` : `title="${bloque ? 'Fréquence atteinte' : esc(long) + ' : libre — cliquer pour le prendre'}"`}
+              ${x.termine ? 'disabled' : ''}>${t ? esc(initiales(t)) : ''}</button></td>`;
+          }).join('')}
+          <td>${x.termine ? `<span class="tag grey">Terminé le ${esc(D.fr(x.termine))}</span>` : complet ? '<span class="tag ok">Complet</span>' : `<span class="tag terre">${f - n} jour${f - n > 1 ? 's' : ''} à pourvoir</span>`}</td>
+          <td><div class="acts"><button class="btn sm" data-edit="${x.id}">Modifier</button></div></td></tr>`;
+      }).join('')}</tbody></table></div>
+      ${tab === 'cours' ? `<div class="pl-leg" style="margin-top:10px">${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(initiales(t))} = ${esc(P.display(t))}</span>`).join('')}</div>` : ''}`;
+  }
+
+  $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.domTab = b.dataset.tab; render(); });
+  $('[data-new]', main).onclick = () => openDomicileEditor(null);
+  $('#domMoi').onchange = async (e) => { S.data.settings.moi = e.target.value; await persist(); };
+  $$('[data-edit]', el).forEach((b) => b.onclick = () => openDomicileEditor(S.data.domiciles.find((x) => x.id === b.dataset.edit)));
+  $$('[data-dom]', el).forEach((b) => b.onclick = () => basculerJour(b.dataset.dom, b.dataset.j));
+}
+
+async function basculerJour(id, j) {
+  const x = S.data.domiciles.find((d) => d.id === id);
+  if (!x || x.termine) return;
+  const moi = S.data.settings.moi;
+  const jour = JOURS_DOM.find(([k]) => k === j)[2];
+  if (!P.get(moi)) {
+    toast('Choisissez d’abord pour quel titulaire vous cochez (« Je coche pour »).', 'err');
+    $('#domMoi') && $('#domMoi').focus();
+    return;
+  }
+  x.jours = x.jours || {};
+  const cur = P.get(x.jours[j]);
+  if (cur) {
+    if (cur.id === moi) delete x.jours[j];
+    else {
+      if (!await ask({ title: 'Jour déjà pris', message: `Le ${jour} est pris par <b>${esc(P.display(cur))}</b>.<br>Le prendre à sa place ?`, ok: 'Prendre ce jour' })) return;
+      x.jours[j] = moi;
+    }
+  } else {
+    const f = domFreq(x);
+    if (domPris(x) >= f) return toast(`Fréquence atteinte (${f} fois par semaine). Décochez un jour ou modifiez la fréquence.`);
+    x.jours[j] = moi;
+  }
+  await persist();
+  render();
+}
+
+function openDomicileEditor(item) {
+  const isNew = !item;
+  const x = item ? structuredClone(item) : { id: uid(), patient: '', telephone: '', adresse: '', dateAppel: D.today(), dateDebut: '', motif: '', postOp: false, frequence: 2, jours: {}, termine: '', notes: '' };
+  const m = modal({
+    title: isNew ? 'Nouvelle demande de soins à domicile' : x.patient,
+    body: `
+      <form class="grid2" id="df" autocomplete="off">
+        <label class="field full"><span>Patient <span class="hint">(nom et prénom)</span></span><input type="text" name="patient" value="${esc(x.patient)}" required></label>
+        <label class="field"><span>Date d’appel</span><input type="date" name="dateAppel" value="${esc(x.dateAppel)}"></label>
+        <label class="field"><span>Date de début des soins</span><input type="date" name="dateDebut" value="${esc(x.dateDebut)}"></label>
+        <label class="field full"><span>Motif</span><input type="text" name="motif" value="${esc(x.motif)}" placeholder="ex. rééducation après prothèse de hanche"></label>
+        <label class="check full dom-postop-check"><input type="checkbox" name="postOp" ${x.postOp ? 'checked' : ''}>
+          <span><b>Post-opératoire</b> <span class="muted small">(le patient sera signalé par l’étiquette</span> <span class="tag postop">Post-op</span><span class="muted small">)</span></span></label>
+        <label class="field"><span>Fréquence <span class="hint">(nombre de fois par semaine, du lundi au vendredi)</span></span>
+          <select name="frequence">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === domFreq(x) ? 'selected' : ''}>${n} fois par semaine</option>`).join('')}</select></label>
+        <label class="field"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(x.telephone)}"></label>
+        <label class="field full"><span>Adresse</span><textarea name="adresse" rows="2" placeholder="N° et rue&#10;Code postal Ville">${esc(x.adresse)}</textarea></label>
+        <label class="field full"><span>Notes</span><textarea name="notes" rows="2">${esc(x.notes)}</textarea></label>
+      </form>`,
+    footer: `${isNew ? '' : `<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>
+        <button class="btn" data-fin>${x.termine ? 'Reprendre les soins' : 'Soins terminés'}</button>`}
+      <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
+  });
+  const f = $('#df', m.el);
+  bindCaps(f.adresse, 'adresse');
+  const lire = () => {
+    const fd = new FormData(f);
+    for (const k of ['patient', 'telephone', 'adresse', 'dateAppel', 'dateDebut', 'motif', 'notes']) x[k] = String(fd.get(k) || '').trim();
+    x.adresse = CAP.adresse(x.adresse);
+    x.postOp = !!fd.get('postOp');
+    x.frequence = Number(fd.get('frequence')) || 1;
+  };
+  const enregistrer = async () => {
+    lire();
+    if (!x.patient) { toast('Indiquez le nom du patient.', 'err'); return false; }
+    // Fréquence réduite : les derniers jours cochés (vendredi → lundi) sont libérés
+    const pris = JOURS_DOM.filter(([j]) => x.jours && x.jours[j]).map(([j]) => j);
+    if (pris.length > x.frequence) {
+      const enTrop = pris.slice(x.frequence);
+      const noms = enTrop.map((j) => JOURS_DOM.find(([k]) => k === j)[2]).join(', ');
+      if (!await ask({ title: 'Fréquence réduite', message: `${pris.length} jours sont déjà pris. Les jours suivants seront libérés : <b>${esc(noms)}</b>.`, ok: 'Continuer' })) return false;
+      enTrop.forEach((j) => delete x.jours[j]);
+    }
+    const i = S.data.domiciles.findIndex((d) => d.id === x.id);
+    if (i >= 0) S.data.domiciles[i] = x; else S.data.domiciles.push(x);
+    await persist();
+    return true;
+  };
+  $('[data-cancel]', m.el).onclick = () => m.close();
+  $('[data-save]', m.el).onclick = async () => {
+    if (!await enregistrer()) return;
+    m.close(); toast(isNew ? 'Demande ajoutée.' : 'Demande enregistrée.', 'ok'); render();
+  };
+  if (!isNew) {
+    $('[data-fin]', m.el).onclick = async () => {
+      x.termine = x.termine ? '' : D.today();
+      if (!await enregistrer()) { x.termine = item.termine; return; }
+      m.close(); toast(x.termine ? 'Patient classé dans « Terminés ».' : 'Soins repris.', 'ok'); render();
+    };
+    $('[data-del]', m.el).onclick = async () => {
+      if (!await ask({ title: 'Supprimer cette demande ?', message: `La demande de <b>${esc(x.patient)}</b> sera supprimée définitivement.`, ok: 'Supprimer', danger: true })) return;
+      S.data.domiciles = S.data.domiciles.filter((d) => d.id !== x.id);
+      await persist(); m.close(); render();
+    };
+  }
+  setTimeout(() => f.patient.focus(), 30);
+}

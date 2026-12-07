@@ -172,7 +172,20 @@ namespace LesBauxKines
                         { "version", AppVersion.Value },
                         { "dataFile", DataFile },
                         { "documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
+                        { "machine", Environment.MachineName },
                     };
+                // Synchronisation entre PC : fichier partagé dans un dossier réseau (lu/écrit hors du fil de l'interface)
+                case "sync:read":
+                {
+                    string dir = Str(args, "dir");
+                    return await Task.Run(() => SyncRead(dir));
+                }
+                case "sync:write":
+                {
+                    string dir = Str(args, "dir"), content = Str(args, "content");
+                    await Task.Run(() => SyncWrite(dir, content));
+                    return true;
+                }
                 case "data:export": return ExportData((string)args);
                 case "data:import": return ImportData();
                 case "dialog:chooseDir": return FolderPicker.Pick(Handle, Str(args, "title") ?? "Choisir un dossier", Str(args, "defaultPath"));
@@ -237,6 +250,45 @@ namespace LesBauxKines
             else File.Move(tmp, DataFile);
         }
 
+        const string SyncFileName = "les-baux-kines-partage.json";
+
+        static T Retry<T>(Func<T> f)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { return f(); }
+                catch (IOException) { if (i >= 4) throw; Thread.Sleep(250 * (i + 1)); }
+            }
+        }
+
+        string SyncRead(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                throw new Exception("Dossier de synchronisation inaccessible : " + dir + " (l'autre PC est-il allumé et le partage accessible ?)");
+            string file = Path.Combine(dir, SyncFileName);
+            if (!File.Exists(file)) return null;
+            return Retry(() => {
+                using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var rd = new StreamReader(fs, Encoding.UTF8))
+                    return rd.ReadToEnd();
+            });
+        }
+
+        void SyncWrite(string dir, string content)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
+                throw new Exception("Dossier de synchronisation inaccessible : " + dir);
+            string file = Path.Combine(dir, SyncFileName);
+            string tmp = file + "." + Environment.MachineName + ".tmp";
+            File.WriteAllText(tmp, content, utf8);
+            Retry(() => {
+                if (File.Exists(file)) File.Copy(file, file + ".bak", true);
+                File.Copy(tmp, file, true);
+                return true;
+            });
+            try { File.Delete(tmp); } catch { }
+        }
+
         string ExportData(string s)
         {
             using (var dlg = new SaveFileDialog())
@@ -290,13 +342,17 @@ namespace LesBauxKines
                 if (!await tcs.Task) throw new Exception("Le contrat n'a pas pu être mis en page.");
 
                 string safeFooter = footer.Replace("<", "").Replace(">", "").Replace("&", "et");
+                // « compact » (planning) : marges réduites ; « landscape » : A4 à l'italienne
+                bool landscape = a.ContainsKey("landscape") && a["landscape"] is bool && (bool)a["landscape"];
+                bool compact = a.ContainsKey("compact") && a["compact"] is bool && (bool)a["compact"];
+                double side = compact ? 0.4 : 0.75;
                 var p = new Dictionary<string, object> {
-                    { "landscape", false }, { "printBackground", true }, { "displayHeaderFooter", true },
+                    { "landscape", landscape }, { "printBackground", true }, { "displayHeaderFooter", true },
                     { "paperWidth", 8.27 }, { "paperHeight", 11.69 },
-                    { "marginTop", 0.55 }, { "marginBottom", 0.75 }, { "marginLeft", 0.75 }, { "marginRight", 0.75 },
+                    { "marginTop", compact ? 0.4 : 0.55 }, { "marginBottom", compact ? 0.5 : 0.75 }, { "marginLeft", side }, { "marginRight", side },
                     { "headerTemplate", "<div></div>" },
                     { "footerTemplate",
-                        "<div style=\"width:100%;font-family:Arial,sans-serif;font-size:7.5px;color:#666;padding:0 0.75in;display:flex;justify-content:space-between\">" +
+                        "<div style=\"width:100%;font-family:Arial,sans-serif;font-size:7.5px;color:#666;padding:0 " + (compact ? "0.4in" : "0.75in") + ";display:flex;justify-content:space-between\">" +
                         "<span>" + safeFooter + "</span><span>Page <span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div>" },
                 };
                 string res = await pdfWeb.CoreWebView2.CallDevToolsProtocolMethodAsync("Page.printToPDF", json.Serialize(p));
