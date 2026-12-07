@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.5.2
+- Mise à jour sans installateur : l’application télécharge la nouvelle version (archive vérifiée), remplace elle-même ses fichiers et redémarre en quelques secondes. Les antivirus (Bitdefender…) ne bloquent plus la mise à jour. Vos données sont sauvegardées juste avant, comme d’habitude.
+
 ## 1.5.1
 - Les mises à jour sont téléchargées dans un dossier fixe (`AppData\Local\Les Baux Kines\MisesAJour`) au lieu du dossier temporaire de Windows. Un antivirus (Bitdefender…) peut ainsi être réglé avec deux exceptions de dossier : `AppData\Local\Programs\Les Baux Kinés` et `AppData\Local\Les Baux Kines`.
 

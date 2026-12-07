@@ -57,7 +57,7 @@ $lib = Join-Path $PSScriptRoot 'lib'
 $exe = Join-Path $out 'Les Baux Kinés.exe'
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 `
   "/out:$exe" "/win32icon:$ico" "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')" `
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll `
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
   "/r:$lib\Microsoft.Web.WebView2.Core.dll" "/r:$lib\Microsoft.Web.WebView2.WinForms.dll" `
   (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'Reseau.cs') $versionCs
 if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation de l''application' }

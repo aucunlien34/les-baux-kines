@@ -33,15 +33,28 @@ namespace LesBauxKines
             // Instance de test (dossier de données séparé) : verrou distinct pour ne pas gêner l’application réelle
             string testDir = Environment.GetEnvironmentVariable("LBK_DATA_DIR");
             string lockName = "LesBauxKines-instance-unique" + (testDir != null ? "-test-" + ((uint)testDir.ToLowerInvariant().GetHashCode()).ToString("x") : "");
+            string relaunch = null;
+            int browserPid = 0;
             using (var mutex = new Mutex(true, lockName, out created))
             {
                 if (!created) { Native.FocusExisting(); return; }
                 // Dossier courant hors du dossier d'installation : les processus WebView2 en héritent,
                 // et ils ne doivent pas bloquer le remplacement des fichiers lors d'une mise à jour
                 try { Directory.SetCurrentDirectory(Path.GetTempPath()); } catch { }
+                MainForm.CleanupOldFiles();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());
+                relaunch = MainForm.RelaunchExe;
+                browserPid = MainForm.BrowserPid;
+                mutex.ReleaseMutex();
+            }
+            // Après une mise à jour : on attend la fin du moteur WebView2 puis on relance la nouvelle version
+            if (relaunch != null)
+            {
+                if (browserPid > 0) { try { Process.GetProcessById(browserPid).WaitForExit(10000); } catch { } }
+                Thread.Sleep(300);
+                try { Process.Start(new ProcessStartInfo(relaunch) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(relaunch) }); } catch { }
             }
         }
     }
@@ -534,25 +547,36 @@ namespace LesBauxKines
                 foreach (Dictionary<string, object> a in assets)
                 {
                     string name = Convert.ToString(a["name"]);
-                    if (!name.StartsWith("LesBauxKines-Installation-") || !name.EndsWith(".exe")) continue;
-                    result["assetUrl"] = Convert.ToString(a["browser_download_url"]);
-                    result["assetSize"] = a["size"];
-                    if (a.ContainsKey("digest") && a["digest"] != null) result["digest"] = Convert.ToString(a["digest"]);
+                    string digest = a.ContainsKey("digest") && a["digest"] != null ? Convert.ToString(a["digest"]) : null;
+                    if (name.StartsWith("LesBauxKines-Installation-") && name.EndsWith(".exe"))
+                    {
+                        result["assetUrl"] = Convert.ToString(a["browser_download_url"]);
+                        result["assetSize"] = a["size"];
+                        if (digest != null) result["digest"] = digest;
+                    }
+                    // Depuis 1.5.2 : mise à jour par l'archive portable (pas d'installateur, que les antivirus bloquent)
+                    else if (name.StartsWith("LesBauxKines-portable-") && name.EndsWith(".zip"))
+                    {
+                        result["zipUrl"] = Convert.ToString(a["browser_download_url"]);
+                        result["zipSize"] = a["size"];
+                        if (digest != null) result["zipDigest"] = digest;
+                    }
                 }
             }
             return result;
         }
 
-        async Task<object> InstallUpdate(Dictionary<string, object> a)
+        // Dossier fixe (et non %TEMP%) : un antivirus peut l'exclure en une seule exception de dossier
+        static string UpdateDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Les Baux Kines", "MisesAJour"); } }
+
+        // Renseignés quand une mise à jour est appliquée : Main relance la nouvelle version après la fermeture
+        public static string RelaunchExe;
+        public static int BrowserPid;
+
+        async Task<string> Download(string url, string file, string expectedSize, string digest)
         {
-            string url = Str(a, "assetUrl");
             if (string.IsNullOrEmpty(url) || !url.StartsWith("https://github.com/" + UpdateRepo + "/releases/download/"))
                 throw new Exception("Adresse de mise à jour invalide.");
-            // Dossier fixe (et non %TEMP%) : un antivirus peut l'exclure en une seule exception de dossier
-            string updDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Les Baux Kines", "MisesAJour");
-            Directory.CreateDirectory(updDir);
-            foreach (string old in Directory.GetFiles(updDir, "*.exe")) { try { File.Delete(old); } catch { } }
-            string file = Path.Combine(updDir, "LesBauxKines-mise-a-jour-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
             using (var wc = NewClient())
             {
                 wc.Headers[HttpRequestHeader.Accept] = "application/octet-stream";
@@ -560,9 +584,7 @@ namespace LesBauxKines
             }
             // Contrôle d'intégrité : taille et empreinte SHA-256 publiées par GitHub
             long size = new FileInfo(file).Length;
-            string expectedSize = Str(a, "assetSize");
             if (expectedSize != null && size.ToString() != expectedSize) { File.Delete(file); throw new Exception("Téléchargement incomplet, réessayez."); }
-            string digest = Str(a, "digest");
             if (digest != null && digest.StartsWith("sha256:"))
             {
                 string actual;
@@ -571,10 +593,147 @@ namespace LesBauxKines
                     actual = BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
                 if (actual != digest.Substring(7).ToLowerInvariant()) { File.Delete(file); throw new Exception("Le fichier téléchargé est altéré : mise à jour annulée."); }
             }
+            return file;
+        }
+
+        async Task<object> InstallUpdate(Dictionary<string, object> a)
+        {
+            string updDir = UpdateDir;
+            Directory.CreateDirectory(updDir);
+            foreach (string old in Directory.GetFiles(updDir)) { try { File.Delete(old); } catch { } }
+
+            if (Str(a, "zipUrl") != null)
+            {
+                // Mise à jour sans installateur : l'application remplace elle-même ses fichiers puis redémarre
+                string zip = Path.Combine(updDir, "LesBauxKines-" + (Str(a, "latest") ?? "nouvelle") + ".zip");
+                await Download(Str(a, "zipUrl"), zip, Str(a, "zipSize"), Str(a, "zipDigest"));
+                await Task.Run(() => ApplyZip(zip));
+                try { File.Delete(zip); } catch { }
+                try { BrowserPid = (int)web.CoreWebView2.BrowserProcessId; } catch { }
+                RelaunchExe = Application.ExecutablePath;
+                BeginInvoke((Action)(async () => { await Task.Delay(300); Close(); }));
+                return true;
+            }
+
+            // Ancien mode (release sans archive portable) : installateur
+            string file = Path.Combine(updDir, "LesBauxKines-mise-a-jour-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+            await Download(Str(a, "assetUrl"), file, Str(a, "assetSize"), Str(a, "digest"));
             // L'installateur ferme l'application, sauvegarde les données, installe puis relance
             Process.Start(new ProcessStartInfo(file, "/silent /relaunch") { UseShellExecute = false });
             BeginInvoke((Action)(async () => { await Task.Delay(800); Close(); }));
             return true;
+        }
+
+        // Extrait l'archive portable et remplace les fichiers de l'application en place.
+        // Un fichier en cours d'utilisation (l'exe, les DLL) peut être renommé : l'ancien devient « .old »,
+        // supprimé au démarrage suivant. En cas d'erreur, tout est remis en place.
+        void ApplyZip(string zip)
+        {
+            string root = appDir.TrimEnd('\\');
+            string exeName = Path.GetFileName(Application.ExecutablePath);
+            var files = new List<KeyValuePair<string, byte[]>>();
+            using (var arc = System.IO.Compression.ZipFile.OpenRead(zip))
+            {
+                var entries = arc.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+                // L'archive contient un dossier « Les Baux Kinés\… » : on retire ce premier niveau
+                string prefix = null;
+                var firsts = entries.Select(e => e.FullName.Replace('/', '\\')).Select(n => n.IndexOf('\\') > 0 ? n.Substring(0, n.IndexOf('\\') + 1) : "").Distinct().ToList();
+                if (firsts.Count == 1 && firsts[0] != "") prefix = firsts[0];
+                foreach (var e in entries)
+                {
+                    string rel = e.FullName.Replace('/', '\\');
+                    if (prefix != null) rel = rel.Substring(prefix.Length);
+                    if (rel.Contains("..") || Path.IsPathRooted(rel)) throw new Exception("Archive de mise à jour invalide.");
+                    using (var s = e.Open())
+                    using (var ms = new MemoryStream())
+                    {
+                        s.CopyTo(ms);
+                        files.Add(new KeyValuePair<string, byte[]>(rel, ms.ToArray()));
+                    }
+                }
+            }
+            if (!files.Any(f => f.Key.Equals(exeName, StringComparison.OrdinalIgnoreCase)) || !files.Any(f => f.Key.StartsWith("renderer\\", StringComparison.OrdinalIgnoreCase)))
+                throw new Exception("Archive de mise à jour incomplète : mise à jour annulée.");
+
+            BackupData();
+
+            var done = new List<string[]>(); // { cible, ancien renommé ou null }
+            try
+            {
+                foreach (var f in files)
+                {
+                    string target = Path.Combine(root, f.Key);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    string tmp = target + ".new";
+                    File.WriteAllBytes(tmp, f.Value);
+                    string moved = null;
+                    if (File.Exists(target))
+                    {
+                        moved = target + ".old";
+                        if (File.Exists(moved)) { try { File.Delete(moved); } catch { moved = target + "." + Guid.NewGuid().ToString("N").Substring(0, 6) + ".old"; } }
+                        File.Move(target, moved);
+                    }
+                    done.Add(new[] { target, moved });
+                    File.Move(tmp, target);
+                }
+            }
+            catch
+            {
+                for (int i = done.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        string target = done[i][0], moved = done[i][1];
+                        if (File.Exists(target)) File.Delete(target);
+                        if (moved != null) File.Move(moved, target);
+                    }
+                    catch { }
+                }
+                foreach (var f in files) { try { File.Delete(Path.Combine(root, f.Key) + ".new"); } catch { } }
+                throw;
+            }
+
+            // Version affichée dans « Applications » de Windows
+            try
+            {
+                string key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LesBauxKines" + (Environment.GetEnvironmentVariable("LBK_SETUP_TEST") != null ? "_TEST" : "");
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(key, true))
+                {
+                    if (k != null)
+                    {
+                        var v = FileVersionInfo.GetVersionInfo(Path.Combine(root, exeName));
+                        k.SetValue("DisplayVersion", v.FileMajorPart + "." + v.FileMinorPart + "." + v.FileBuildPart);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // Copie de sécurité des données avant mise à jour (10 dernières conservées, comme l'installateur)
+        void BackupData()
+        {
+            if (!File.Exists(DataFile)) return;
+            string dir = Path.Combine(dataDir, "Sauvegardes");
+            Directory.CreateDirectory(dir);
+            File.Copy(DataFile, Path.Combine(dir, "avant mise à jour " + AppVersion.Value + " - " + DateTime.Now.ToString("yyyy-MM-dd HH'h'mm'm'ss") + ".json"), true);
+            foreach (var old in new DirectoryInfo(dir).GetFiles("avant mise à jour *.json").OrderByDescending(f => f.LastWriteTimeUtc).Skip(10))
+            {
+                try { old.Delete(); } catch { }
+            }
+        }
+
+        // Au démarrage : suppression des fichiers remplacés lors de la dernière mise à jour
+        public static void CleanupOldFiles()
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    foreach (string f in Directory.GetFiles(AppDomain.CurrentDomain.BaseDirectory, "*.old", SearchOption.AllDirectories)) { try { File.Delete(f); } catch { } }
+                    foreach (string f in Directory.GetFiles(AppDomain.CurrentDomain.BaseDirectory, "*.new", SearchOption.AllDirectories)) { try { File.Delete(f); } catch { } }
+                }
+                catch { }
+            });
         }
 
         static void OpenExternal(string url)

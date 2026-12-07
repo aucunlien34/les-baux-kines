@@ -1347,7 +1347,7 @@ async function installUpdate(r) {
     api.openUrl(r.pageUrl);
     return toast('Version portable : téléchargez le nouveau fichier sur la page qui vient de s’ouvrir.');
   }
-  if (!r.assetUrl) return toast('Cette version ne contient pas d’installateur. Réessayez plus tard.', 'err');
+  if (!r.assetUrl && !r.zipUrl) return toast('Cette version ne contient pas de fichier de mise à jour. Réessayez plus tard.', 'err');
   const draftEnCours = S.draft && !S.draft.done && (S.draft.titulaireId || S.draft.debut);
   const ok = await ask({
     title: `Mettre à jour vers la version ${r.latest} ?`,
@@ -1363,7 +1363,7 @@ async function installUpdate(r) {
   document.body.appendChild(screen);
   try {
     await api.installUpdate(r);
-    screen.children[1].textContent = 'Installation…';
+    screen.children[1].textContent = 'Redémarrage…';
   } catch (e) {
     screen.remove();
     toast('Mise à jour impossible : ' + e.message, 'err');
