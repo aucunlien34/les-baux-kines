@@ -1,10 +1,11 @@
-// Synchronisation entre les PC du cabinet, via un dossier partagé du réseau local
-// (dossier partagé d'un des PC, ou NAS). Chaque PC garde ses données en local et les fusionne
-// avec le fichier commun « les-baux-kines-partage.json » :
-//  - au démarrage, après chaque modification (quelques secondes après), toutes les 2 minutes
-//    et quand on revient sur la fenêtre ;
-//  - fusion fiche par fiche : la modification la plus récente l'emporte (champ « maj ») ;
-//  - les suppressions sont notées (« supprimes ») pour être reportées sur l'autre PC.
+// Synchronisation entre les PC du cabinet.
+//  1) Méthode principale : PC associés (code à 5 chiffres), échanges directs et chiffrés sur le réseau local
+//     (host/Reseau.cs). Aucun identifiant Windows, rien ne passe par Internet.
+//  2) Autre méthode : dossier partagé (NAS…) contenant « les-baux-kines-partage.json ».
+// Quand : au démarrage, quand un PC associé apparaît sur le réseau, après chaque modification,
+// toutes les 2 minutes et au retour sur la fenêtre.
+// Fusion fiche par fiche : la modification la plus récente l'emporte (champ « maj ») ;
+// les suppressions sont notées (« supprimes ») pour être reportées sur l'autre PC.
 // Les réglages propres à chaque PC (dossiers, ouverture du PDF, mises à jour…) ne sont pas partagés.
 'use strict';
 
@@ -85,78 +86,288 @@ function syncMerge(local, remote) {
   return out;
 }
 
+// Intègre des données reçues ; renvoie true si quelque chose a changé ici
+async function fusionner(remote) {
+  const merged = syncMerge(S.data, remote);
+  if (syncCanon(syncPart(merged)) === syncCanon(syncPart(S.data))) return false;
+  S.data = merged;
+  syncSnapshot();
+  await api.saveData(S.data);
+  // Affichage mis à jour, sauf si une fenêtre de saisie est ouverte
+  if (!document.querySelector('.overlay')) render();
+  return true;
+}
+
+const lanPeers = () => (S.lan && S.lan.peers) || [];
+const syncActive = () => !!(S.data && (S.data.settings.syncDir || lanPeers().length));
+
+async function majLanStatus() {
+  try { S.lan = await api.lanStatus(); } catch (e) { S.lan = null; }
+  return S.lan;
+}
+
+// Dossier partagé (autre méthode)
+async function syncDossier(dir) {
+  syncStamp();
+  const txt = await api.syncRead(dir);
+  const remote = txt ? JSON.parse(txt) : {};
+  if (txt && remote.format !== 'les-baux-kines-partage') throw new Error('Le fichier du dossier partagé n’est pas un fichier Les Baux Kinés.');
+  const recu = await fusionner(remote);
+  const part = syncPart(S.data);
+  if (!txt || syncCanon(part) !== syncCanon(syncPart(remote))) {
+    const shared = { ...remote, format: 'les-baux-kines-partage', version: 1, ...part, majPar: S.info.machine || '', majLe: new Date().toISOString() };
+    await api.syncWrite(dir, JSON.stringify(shared));
+  }
+  return recu;
+}
+
+// PC associé : on envoie nos données, il fusionne et renvoie le résultat, qu'on fusionne à notre tour
+async function syncPC(peer) {
+  syncStamp();
+  const rep = await api.lanSync(peer.id, JSON.stringify(syncPart(S.data)));
+  return fusionner(JSON.parse(rep));
+}
+
 async function synchroniser({ manuel = false } = {}) {
-  const dir = S.data && S.data.settings.syncDir;
-  if (!dir) { if (manuel) toast('Choisissez d’abord le dossier partagé (Paramètres → Synchronisation).'); return; }
+  if (!S.data) return;
+  await majLanStatus();
+  const dir = S.data.settings.syncDir, peers = lanPeers();
+  if (!dir && !peers.length) {
+    if (manuel) toast('Associez d’abord l’autre PC (Paramètres → Synchronisation → Associer un PC).');
+    renderSyncBadge();
+    return;
+  }
   if (SYNC.busy) { SYNC.again = true; return; }
   SYNC.busy = true;
   S.sync = { ...(S.sync || {}), busy: true };
+  S.syncPeers = S.syncPeers || {};
   renderSyncBadge();
-  try {
-    syncStamp();
-    const txt = await api.syncRead(dir);
-    const remote = txt ? JSON.parse(txt) : {};
-    if (txt && remote.format !== 'les-baux-kines-partage') throw new Error('Le fichier du dossier partagé n’est pas un fichier Les Baux Kinés.');
-    const merged = syncMerge(S.data, remote);
-    const partMerged = syncCanon(syncPart(merged));
-    const localChange = partMerged !== syncCanon(syncPart(S.data));
-    // Fichier commun : réécrit seulement s'il manque des informations
-    if (!txt || partMerged !== syncCanon(syncPart(remote))) {
-      const shared = { ...remote, format: 'les-baux-kines-partage', version: 1, ...syncPart(merged), majPar: S.info.machine || '', majLe: new Date().toISOString() };
-      await api.syncWrite(dir, JSON.stringify(shared));
-    }
-    if (localChange) {
-      S.data = merged;
-      await api.saveData(S.data);
-      syncSnapshot();
-      // Affichage mis à jour, sauf si une fenêtre de saisie est ouverte
-      if (!document.querySelector('.overlay')) render();
-    }
-    S.sync = { ok: true, at: new Date(), error: '', recu: localChange };
-    if (manuel) toast(localChange ? 'Synchronisation faite : données de l’autre PC reçues.' : 'Synchronisation faite : tout est à jour.', 'ok');
-  } catch (e) {
-    S.sync = { ok: false, at: new Date(), error: e.message };
-    if (manuel) toast('Synchronisation impossible : ' + e.message, 'err');
-  } finally {
-    SYNC.busy = false;
-    renderSyncBadge();
-    if (S.view === 'parametres' && $('#syncState')) $('#syncState').innerHTML = syncStatusHTML();
-    if (SYNC.again) { SYNC.again = false; setTimeout(() => synchroniser(), 500); }
+  let reussis = 0, recu = false;
+  const erreurs = [], horsLigne = [];
+  if (dir) {
+    try { recu = (await syncDossier(dir)) || recu; reussis++; }
+    catch (e) { erreurs.push('Dossier partagé : ' + e.message); }
   }
+  for (const peer of peers) {
+    try {
+      recu = (await syncPC(peer)) || recu; reussis++;
+      S.syncPeers[peer.id] = { ok: true, at: new Date() };
+    } catch (e) {
+      S.syncPeers[peer.id] = { ok: false, at: new Date(), error: e.message };
+      if (!peer.online) horsLigne.push(peer.name); else erreurs.push(`${peer.name} : ${e.message}`);
+    }
+  }
+  S.sync = { ok: reussis > 0 && !erreurs.length, at: new Date(), error: erreurs.join(' ; '), recu, horsLigne, reussis };
+  if (!reussis && !erreurs.length) S.sync.ok = null; // seulement des PC éteints : ce n'est pas une erreur
+  if (manuel) {
+    if (erreurs.length) toast('Synchronisation incomplète : ' + erreurs.join(' ; '), 'err');
+    else if (!reussis) toast(`${horsLigne.join(', ')} hors ligne (éteint ?) : la synchronisation se fera dès son retour sur le réseau.`);
+    else toast(recu ? 'Synchronisation faite : données de l’autre PC reçues.' : 'Synchronisation faite : tout est à jour.', 'ok');
+  }
+  SYNC.busy = false;
+  renderSyncBadge();
+  if (S.view === 'parametres') renderSyncSection();
+  if (SYNC.again) { SYNC.again = false; setTimeout(() => synchroniser(), 500); }
 }
 
 // Après une modification : synchronisation quelques secondes plus tard (regroupe les saisies rapprochées)
 function planSync() {
-  if (!S.data || !S.data.settings.syncDir) return;
+  if (!syncActive()) return;
   clearTimeout(SYNC.timer);
   SYNC.timer = setTimeout(() => synchroniser(), 1500);
 }
 
+const heure = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
 function syncStatusHTML() {
-  const st = S.data.settings, s = S.sync;
-  if (!st.syncDir) return '<span class="muted">Pas de synchronisation.</span>';
-  if (!s || s.busy && !s.at) return '<span class="muted">Synchronisation en cours…</span>';
-  const h = s.at ? s.at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '';
-  return s.ok ? `<span style="color:var(--ok)">✓ Synchronisé à ${esc(h)}</span>`
-    : `<span style="color:var(--danger)">Échec à ${esc(h)} : ${esc(s.error)}</span>`;
+  const s = S.sync;
+  if (!syncActive()) return '<span class="muted">Pas de synchronisation : aucun PC associé.</span>';
+  if (!s || !s.at) return '<span class="muted">Synchronisation en cours…</span>';
+  if (s.ok === null) return `<span class="muted">Dernière tentative à ${esc(heure(s.at))} : ${esc(s.horsLigne.join(', '))} hors ligne.</span>`;
+  return s.ok ? `<span style="color:var(--ok)">✓ Synchronisé à ${esc(heure(s.at))}</span>`
+    : `<span style="color:var(--danger)">Échec à ${esc(heure(s.at))} : ${esc(s.error)}</span>`;
 }
 
 function renderSyncBadge() {
   const b = $('#syncBadge');
   if (!b) return;
-  const st = S.data && S.data.settings;
-  b.hidden = !st || !st.syncDir;
+  b.hidden = !syncActive();
   if (b.hidden) return;
   const s = S.sync || {};
   b.className = 'sync-badge' + (s.busy ? ' busy' : s.ok === false ? ' ko' : '');
-  b.textContent = s.busy ? '⟳ Synchro…' : s.ok === false ? '⚠ Synchro impossible' : s.at ? `⟳ Synchro ${s.at.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '⟳ Synchro';
-  b.title = s.ok === false ? `${s.error}\nCliquez pour réessayer.` : `Dossier partagé : ${st.syncDir}\nCliquez pour synchroniser maintenant.`;
+  b.textContent = s.busy ? '⟳ Synchro…' : s.ok === false ? '⚠ Synchro impossible' : s.ok === null ? '⟳ Autre PC hors ligne' : s.at ? `⟳ Synchro ${heure(s.at)}` : '⟳ Synchro';
+  b.title = s.ok === false ? `${s.error}\nCliquez pour réessayer.` : 'Cliquez pour synchroniser maintenant.';
 }
 
+// --------------------------------------------------------------------
+// Paramètres : PC associés, association par code
+// --------------------------------------------------------------------
+function syncSectionHTML(w) {
+  return `
+    <section class="card"><h3>Synchronisation entre les PC du cabinet</h3>
+      <p class="muted small" style="margin-top:-6px">L’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut sont échangés <b>directement entre les PC associés</b>, sur le réseau local et chiffrés (rien ne passe par Internet).
+        La synchronisation se fait au démarrage, puis automatiquement après chaque modification.</p>
+      <div id="lanBox"><span class="muted">Chargement…</span></div>
+      <div class="row" style="margin-top:12px;flex-wrap:wrap">
+        <button class="btn primary" data-pair>Associer un PC…</button>
+        <button class="btn" data-syncnow>Synchroniser maintenant</button>
+        <span id="syncState">${syncStatusHTML()}</span></div>
+      <details style="margin-top:16px" ${w.syncDir ? 'open' : ''}><summary class="muted small" style="cursor:pointer">Autre méthode : dossier partagé (NAS, partage Windows)</summary>
+        <div class="field" style="margin-top:10px"><span>Dossier partagé</span>
+          <div class="row"><input type="text" readonly value="${esc(w.syncDir)}" placeholder="Aucun" style="flex:1">
+            <button class="btn" data-sync>Choisir…</button>
+            ${w.syncDir ? '<button class="btn" data-nosync>Ne plus utiliser</button>' : ''}</div>
+          <span class="hint">Facultatif, en plus ou à la place des PC associés. Choisissez le même dossier sur chaque PC.</span></div>
+      </details>
+      <p class="hint" style="margin-top:10px">Pour ouvrir les PDF des contrats depuis les deux PC, placez le <b>dossier principal des contrats</b> dans un dossier commun (sinon chaque PC garde ses propres PDF).</p>
+    </section>`;
+}
+
+async function renderSyncSection() {
+  const box = $('#lanBox');
+  if (!box) return;
+  const st = await majLanStatus();
+  if (!$('#lanBox')) return;
+  if (!st) { box.innerHTML = '<div class="notice warn">Module réseau indisponible.</div>'; return; }
+  const ici = `<div class="muted small" style="margin-bottom:8px">Ce PC : <b>${esc(st.name)}</b>${st.addresses.length ? ` (${esc(st.addresses.join(', '))})` : ''}</div>`;
+  const err = st.listenError ? `<div class="notice warn" style="margin-bottom:8px">${esc(st.listenError)}. Ce PC peut envoyer ses données mais pas en recevoir : autorisez « Les Baux Kinés » dans le pare-feu.</div>` : '';
+  const sp = S.syncPeers || {};
+  box.innerHTML = ici + err + (st.peers.length ? `<div class="table-wrap"><table class="list" style="min-width:0"><tbody>
+      ${st.peers.map((p) => {
+        const r = sp[p.id];
+        return `<tr><td><b>${esc(p.name)}</b> <span class="tag ${p.online ? 'ok' : 'grey'}">${p.online ? 'en ligne' : 'hors ligne'}</span>
+            <div class="muted small">${esc(p.addr || '')}${p.pairedAt ? ` · associé le ${esc(D.fr(p.pairedAt.slice(0, 10)))}` : ''}</div></td>
+          <td class="small">${r ? (r.ok ? `<span style="color:var(--ok)">✓ synchronisé à ${esc(heure(r.at))}</span>` : `<span class="muted">${esc(r.error)}</span>`) : ''}</td>
+          <td><div class="acts"><button class="btn sm danger" data-unpair="${esc(p.id)}">Dissocier</button></div></td></tr>`;
+      }).join('')}</tbody></table></div>` : '<div class="notice info">Aucun PC associé. Cliquez sur « Associer un PC… » sur les deux PC.</div>');
+  $$('[data-unpair]', box).forEach((b) => b.onclick = async () => {
+    const p = st.peers.find((x) => x.id === b.dataset.unpair);
+    if (!await ask({ title: 'Dissocier ce PC ?', message: `<b>${esc(p.name)}</b> ne sera plus synchronisé avec ce PC. Les données déjà reçues sont conservées.<br>Faites aussi « Dissocier » sur l’autre PC.`, ok: 'Dissocier', danger: true })) return;
+    await api.lanUnpair(p.id);
+    renderSyncSection(); renderSyncBadge();
+  });
+  const st2 = $('#syncState'); if (st2) st2.innerHTML = syncStatusHTML();
+}
+
+function bindSyncSection(main) {
+  $('[data-pair]', main).onclick = () => ouvrirAssociation();
+  $('[data-syncnow]', main).onclick = () => synchroniser({ manuel: true });
+  renderSyncSection();
+}
+
+async function ouvrirAssociation() {
+  let pin;
+  try { pin = await api.lanStartPairing(); } catch (e) { return toast('Association impossible : ' + e.message, 'err'); }
+  let timer = null, fini = false;
+  const m = modal({
+    title: 'Associer un PC',
+    body: `
+      <div class="pair-grid">
+        <div class="pair-pin"><div class="muted small">Code de ce PC</div><div class="pin">${esc(pin.slice(0, 2))} ${esc(pin.slice(2))}</div>
+          <div class="muted small">À taper sur l’autre PC.<br>Valable 10 minutes, tant que cette fenêtre est ouverte.</div></div>
+        <div>
+          <p style="margin-top:0">Sur l’autre PC, ouvrez aussi <b>Paramètres → Associer un PC</b>. Puis, sur <b>un seul</b> des deux PC, choisissez l’autre dans la liste et tapez <b>son</b> code.</p>
+          <div class="muted small" style="font-weight:600;margin-bottom:6px">PC détectés sur le réseau</div>
+          <div id="pairList"><span class="muted small">Recherche…</span></div>
+          <details style="margin-top:10px"><summary class="muted small" style="cursor:pointer">L’autre PC n’apparaît pas ?</summary>
+            <p class="small muted">Vérifiez qu’il est allumé, sur le même réseau, avec cette fenêtre ouverte et Les Baux Kinés autorisé dans le pare-feu. Vous pouvez aussi saisir son adresse IP (affichée dans ses Paramètres) :</p>
+            <div class="row"><input type="text" id="pairAddr" placeholder="ex. 192.168.1.20" style="flex:1"><button class="btn" data-manual>Associer…</button></div>
+          </details>
+        </div>
+      </div>`,
+    footer: '<button class="btn" data-c>Fermer</button>',
+    onClose: () => { fini = true; clearInterval(timer); window.removeEventListener('lbk:lan:paired', onPaired); api.lanStopPairing().catch(() => {}); },
+  });
+  const onPaired = (e) => { if (fini) return; m.close(); toast(`Associé avec ${e.detail.name}.`, 'ok'); apresAssociation(); };
+  window.addEventListener('lbk:lan:paired', onPaired);
+  $('[data-c]', m.el).onclick = () => m.close();
+
+  const associer = async (addr, port, nom) => {
+    const code = await demanderCode(nom);
+    if (!code) return;
+    try {
+      const r = await api.lanPair(addr, port, code);
+      if (fini) return;
+      m.close();
+      toast(`Associé avec ${r.name}.`, 'ok');
+      apresAssociation();
+    } catch (e) { toast('Association refusée : ' + e.message, 'err'); }
+  };
+  $('[data-manual]', m.el).onclick = () => {
+    const v = $('#pairAddr', m.el).value.trim();
+    if (!v) return toast('Saisissez l’adresse IP de l’autre PC.', 'err');
+    const [addr, port] = v.split(':');
+    associer(addr, Number(port) || 47812, addr);
+  };
+  const liste = async () => {
+    const st = await majLanStatus();
+    if (fini || !st) return;
+    const el = $('#pairList', m.el);
+    el.innerHTML = st.others.length
+      ? st.others.map((o) => `<div class="row pair-row"><span><b>${esc(o.name)}</b> <span class="muted small">${esc(o.addr)}</span></span>
+          <button class="btn sm primary" data-pairto="${esc(o.id)}">Associer…</button></div>`).join('')
+      : '<span class="muted small">Aucun autre PC détecté pour l’instant…</span>';
+    $$('[data-pairto]', el).forEach((b) => b.onclick = () => {
+      const o = st.others.find((x) => x.id === b.dataset.pairto);
+      associer(o.addr, o.port, o.name);
+    });
+  };
+  liste();
+  let n = 0;
+  timer = setInterval(() => { if (++n % 3 === 0) api.lanAnnounce().catch(() => {}); liste(); }, 1500);
+}
+
+function demanderCode(nom) {
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({
+      title: `Code de ${nom}`,
+      body: `<p style="margin-top:0">Tapez le code à 5 chiffres affiché sur <b>${esc(nom)}</b> :</p>
+        <input type="text" id="pairCode" inputmode="numeric" maxlength="5" autocomplete="off" class="pin-input" placeholder="•••••">`,
+      footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Associer</button>',
+      onClose: () => { if (!done) resolve(null); },
+    });
+    const inp = $('#pairCode', m.el);
+    inp.oninput = () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 5); };
+    const ok = () => {
+      if (inp.value.length !== 5) return toast('Le code comporte 5 chiffres.', 'err');
+      done = true; const v = inp.value; m.close(); resolve(v);
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+    $('[data-ok]', m.el).onclick = ok;
+    $('[data-c]', m.el).onclick = () => m.close();
+    setTimeout(() => inp.focus(), 30);
+  });
+}
+
+async function apresAssociation() {
+  await majLanStatus();
+  if (S.view === 'parametres') renderSyncSection();
+  renderSyncBadge();
+  synchroniser({ manuel: true });
+}
+
+// --------------------------------------------------------------------
+// Démarrage et évènements de l'hôte
+// --------------------------------------------------------------------
 function demarrerSync() {
   $('#syncBadge').onclick = () => synchroniser({ manuel: true });
-  renderSyncBadge();
-  synchroniser();
+  // Un PC associé nous envoie ses données : on fusionne et on renvoie le résultat
+  window.addEventListener('lbk:lan:incoming', async (e) => {
+    const { req, payload } = e.detail;
+    try {
+      syncStamp();
+      const recu = await fusionner(JSON.parse(payload));
+      await api.lanReply(req, JSON.stringify(syncPart(S.data)));
+      S.sync = { ok: true, at: new Date(), error: '', recu, horsLigne: [], reussis: 1 };
+      renderSyncBadge();
+      if (S.view === 'parametres') renderSyncSection();
+    } catch (err) { api.lanReply(req, null, err.message).catch(() => {}); }
+  });
+  // Un PC associé vient d'apparaître sur le réseau
+  window.addEventListener('lbk:lan:hello', () => synchroniser());
+  window.addEventListener('lbk:lan:pairfail', (e) => toast('Association annulée : ' + e.detail.reason, 'err'));
+  majLanStatus().then(() => { renderSyncBadge(); synchroniser(); });
   setInterval(() => synchroniser(), 120000);
   window.addEventListener('focus', () => {
     if (Date.now() - SYNC.lastFocus < 20000) return;

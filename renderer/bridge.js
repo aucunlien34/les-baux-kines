@@ -6,6 +6,8 @@
   if (wv) {
     wv.addEventListener('message', (e) => {
       const m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      // Évènement de l'hôte (synchronisation réseau…) : « lbk:<nom> » sur window
+      if (m.event) { window.dispatchEvent(new CustomEvent('lbk:' + m.event, { detail: m.data })); return; }
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
@@ -36,5 +38,13 @@
     openUrl: (u) => call('app:openUrl', u),
     syncRead: (dir) => call('sync:read', { dir }),
     syncWrite: (dir, content) => call('sync:write', { dir, content }),
+    lanStatus: () => call('lan:status'),
+    lanStartPairing: () => call('lan:startPairing'),
+    lanStopPairing: () => call('lan:stopPairing'),
+    lanAnnounce: () => call('lan:announce'),
+    lanPair: (addr, port, pin) => call('lan:pair', { addr, port: String(port || ''), pin }),
+    lanUnpair: (id) => call('lan:unpair', { id }),
+    lanSync: (id, payload) => call('lan:sync', { id, payload }),
+    lanReply: (req, payload, error) => call('lan:reply', { req, payload, error: error || '' }),
   };
 })();

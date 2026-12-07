@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.5.0
+- Synchronisation directe entre les PC du cabinet, sans dossier partagé ni identifiants Windows : dans Paramètres → Synchronisation, cliquez sur « Associer un PC » sur les deux PC, puis choisissez l'autre PC et tapez son code à 5 chiffres. Les données sont échangées directement sur le réseau local, chiffrées, au démarrage puis après chaque modification.
+- À la première ouverture, Windows demande d'autoriser Les Baux Kinés sur le réseau privé : cliquez sur « Autoriser ».
+- Le dossier partagé reste possible (NAS…), dans « Autre méthode ».
+
 ## 1.4.1
 - Correction de la mise à jour : elle ne s'arrête plus sur « le fichier est utilisé par un autre processus ». L'installateur attend la fermeture complète de l'application et, si un fichier reste occupé (antivirus…), remplace les fichiers un par un.
 - Rappel des nouveautés de la 1.4 : planning des absences (agenda et liste PDF), soins à domicile, synchronisation entre les PC du cabinet, départements écrits correctement, majuscules automatiques, navigation rapide, dossier doublon.

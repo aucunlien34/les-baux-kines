@@ -304,3 +304,11 @@ html, body { min-width: 0; }
 .dj.off { opacity: .35; cursor: not-allowed; }
 .dj:disabled { cursor: default; }
 .dom-postop-check .tag { vertical-align: 1px; }
+
+/* ---------- Association de PC ---------- */
+.pair-grid { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 22px; align-items: start; }
+.pair-pin { background: var(--accent-soft); border-radius: var(--radius); padding: 16px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.pair-pin .pin { font-family: 'Segoe UI', system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; font-size: 40px; font-weight: 700; letter-spacing: .12em; color: var(--accent-2); }
+.pair-row { justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.pin-input { font-size: 30px !important; letter-spacing: .4em; text-align: center; font-variant-numeric: lining-nums tabular-nums; max-width: 240px; }
+@media (max-width: 720px) { .pair-grid { grid-template-columns: 1fr; } }

@@ -31,7 +31,8 @@ namespace LesBauxKines
         {
             bool created;
             // Instance de test (dossier de données séparé) : verrou distinct pour ne pas gêner l’application réelle
-            string lockName = "LesBauxKines-instance-unique" + (Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? "-test" : "");
+            string testDir = Environment.GetEnvironmentVariable("LBK_DATA_DIR");
+            string lockName = "LesBauxKines-instance-unique" + (testDir != null ? "-test-" + ((uint)testDir.ToLowerInvariant().GetHashCode()).ToString("x") : "");
             using (var mutex = new Mutex(true, lockName, out created))
             {
                 if (!created) { Native.FocusExisting(); return; }
@@ -124,7 +125,39 @@ namespace LesBauxKines
                 }
             };
             cw.DocumentTitleChanged += (s, e) => { Text = AppName; };
+            StartLan();
             web.Source = new Uri("https://" + AppHost + "/index.html");
+        }
+
+        // ---------------- Synchronisation directe entre PC (Reseau.cs) ----------------
+        Lan lan;
+        int lanSeq;
+        readonly Dictionary<int, TaskCompletionSource<string>> lanWait = new Dictionary<int, TaskCompletionSource<string>>();
+
+        void StartLan()
+        {
+            lan = new Lan(dataDir, Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null);
+            lan.Emit = PostEvent;
+            lan.OnIncoming = async (payload) =>
+            {
+                var tcs = new TaskCompletionSource<string>();
+                int id;
+                lock (lanWait) { id = ++lanSeq; lanWait[id] = tcs; }
+                PostEvent("lan:incoming", new Dictionary<string, object> { { "req", id }, { "payload", payload } });
+                var done = await Task.WhenAny(tcs.Task, Task.Delay(45000));
+                lock (lanWait) lanWait.Remove(id);
+                if (done != tcs.Task) throw new Exception("L'autre PC n'a pas répondu à temps.");
+                return await tcs.Task;
+            };
+            lan.Start();
+        }
+
+        // Évènement envoyé à l'interface (depuis n'importe quel fil)
+        void PostEvent(string ev, object data)
+        {
+            if (!IsHandleCreated || IsDisposed) return;
+            string msg = json.Serialize(new Dictionary<string, object> { { "event", ev }, { "data", data } });
+            try { BeginInvoke((Action)(() => { if (web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsString(msg); })); } catch { }
         }
 
         // ---------------- Pont JavaScript <-> hôte ----------------
@@ -223,6 +256,30 @@ namespace LesBauxKines
                 case "update:check": return await CheckUpdate();
                 case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
                 case "app:openUrl": OpenExternal(args as string); return true;
+                case "lan:status": return lan.Status();
+                case "lan:startPairing": return lan.StartPairing();
+                case "lan:stopPairing": lan.StopPairing(); return true;
+                case "lan:announce": lan.Announce(true); return true;
+                case "lan:pair":
+                {
+                    int port;
+                    if (!int.TryParse(Str(args, "port"), out port)) port = 47812;
+                    return await lan.Pair(Str(args, "addr"), port, Str(args, "pin"));
+                }
+                case "lan:unpair": lan.Unpair(Str(args, "id")); return true;
+                case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));
+                case "lan:reply":
+                {
+                    int req = Convert.ToInt32(((Dictionary<string, object>)args)["req"]);
+                    TaskCompletionSource<string> tcs;
+                    lock (lanWait) { if (!lanWait.TryGetValue(req, out tcs)) tcs = null; }
+                    if (tcs != null)
+                    {
+                        string err = Str(args, "error");
+                        if (!string.IsNullOrEmpty(err)) tcs.TrySetException(new Exception(err)); else tcs.TrySetResult(Str(args, "payload"));
+                    }
+                    return true;
+                }
                 default: throw new Exception("Commande inconnue : " + cmd);
             }
         }

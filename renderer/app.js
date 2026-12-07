@@ -1178,18 +1178,7 @@ function renderParametres(main) {
             ${depInput('id="sDep"', w.departement)}</label>
         </div>
       </section>
-      <section class="card"><h3>Synchronisation entre les PC du cabinet</h3>
-        <p class="muted small" style="margin-top:-6px">L’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut sont partagés grâce à un <b>dossier commun du réseau local</b> (dossier partagé d’un des PC, ou NAS). Choisissez le même dossier sur chaque PC.<br>
-          La synchronisation se fait au démarrage, puis automatiquement après chaque modification.</p>
-        <div class="field"><span>Dossier partagé</span>
-          <div class="row"><input type="text" readonly value="${esc(w.syncDir)}" placeholder="Aucun — pas de synchronisation" style="flex:1">
-            <button class="btn" data-sync>Choisir…</button>
-            ${w.syncDir ? '<button class="btn" data-nosync>Ne plus synchroniser</button>' : ''}</div>
-          <span class="hint">Exemple : <b>\\\\PC-ACCUEIL\\LesBauxKines</b> sur l’autre PC ; sur le PC qui partage le dossier, choisissez-le directement (C:\\…).<br>
-            Pour ouvrir les PDF depuis les deux PC, placez aussi le <b>dossier principal des contrats</b> dans un dossier partagé.</span></div>
-        <div class="row" style="margin-top:10px"><span id="syncState">${syncStatusHTML()}</span>
-          <button class="btn" data-syncnow ${st.syncDir ? '' : 'disabled'}>Synchroniser maintenant</button></div>
-      </section>
+      ${syncSectionHTML(w)}
       <section class="card"><h3>Mises à jour</h3>
         <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
           <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
@@ -1261,7 +1250,7 @@ function renderParametres(main) {
     if (d) { w.syncDir = d; render(); }
   };
   if ($('[data-nosync]', main)) $('[data-nosync]', main).onclick = () => { w.syncDir = ''; render(); };
-  $('[data-syncnow]', main).onclick = () => synchroniser({ manuel: true });
+  bindSyncSection(main);
   $$('[name="copieSub"]', main).forEach((r) => r.onchange = () => { w.copieSub = r.value; render(); });
   $('#ouvrir').onchange = (e) => { w.ouvrirApres = e.target.checked; refresh(); };
   $('#autoUpdate').onchange = (e) => { w.autoUpdate = e.target.checked; refresh(); };
