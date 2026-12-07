@@ -35,6 +35,9 @@ namespace LesBauxKines
             using (var mutex = new Mutex(true, lockName, out created))
             {
                 if (!created) { Native.FocusExisting(); return; }
+                // Dossier courant hors du dossier d'installation : les processus WebView2 en héritent,
+                // et ils ne doivent pas bloquer le remplacement des fichiers lors d'une mise à jour
+                try { Directory.SetCurrentDirectory(Path.GetTempPath()); } catch { }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new MainForm());

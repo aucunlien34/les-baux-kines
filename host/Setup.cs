@@ -136,6 +136,44 @@ namespace LesBauxKinesSetup
                 }
                 catch { }
             }
+            WaitWebView2Processes();
+        }
+
+        // Les processus WebView2 de l'application (msedgewebview2.exe) survivent quelques secondes à sa fermeture
+        // et peuvent garder le dossier d'installation occupé : on attend leur fin, sinon on les arrête.
+        static void WaitWebView2Processes()
+        {
+            string marker = @"Les Baux Kines\WebView2";
+            if (TestRoot != null) marker = Path.Combine(TestRoot, "AppData");
+            for (int i = 0; i < 40; i++)
+            {
+                var ids = WebView2Ids(marker);
+                if (ids.Count == 0) return;
+                if (i >= 20) // toujours là après 5 s : arrêt forcé
+                {
+                    foreach (int id in ids) { try { Process.GetProcessById(id).Kill(); } catch { } }
+                }
+                Thread.Sleep(250);
+            }
+        }
+
+        static List<int> WebView2Ids(string marker)
+        {
+            var ids = new List<int>();
+            try
+            {
+                using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name = 'msedgewebview2.exe'"))
+                using (var res = q.Get())
+                {
+                    foreach (System.Management.ManagementObject o in res)
+                    {
+                        string cmd = o["CommandLine"] as string;
+                        if (cmd != null && cmd.IndexOf(marker, StringComparison.OrdinalIgnoreCase) >= 0) ids.Add(Convert.ToInt32(o["ProcessId"]));
+                    }
+                }
+            }
+            catch { }
+            return ids;
         }
 
         // Copie de sécurité des données avant mise à jour (10 dernières conservées)
@@ -153,14 +191,28 @@ namespace LesBauxKinesSetup
             return target;
         }
 
-        static void Retry(Action a)
+        // Réessaie pendant ~30 s : un fichier peut rester occupé un moment (antivirus, processus qui se termine)
+        static void Retry(Action a) { Retry(a, 120); }
+        static void Retry(Action a, int tries)
         {
             for (int i = 0; ; i++)
             {
                 try { a(); return; }
-                catch (IOException) { if (i >= 20) throw; Thread.Sleep(250); }
-                catch (UnauthorizedAccessException) { if (i >= 20) throw; Thread.Sleep(250); }
+                catch (IOException) { if (i >= tries) throw; Thread.Sleep(250); }
+                catch (UnauthorizedAccessException) { if (i >= tries) throw; Thread.Sleep(250); }
             }
+        }
+
+        // Solution de secours si le dossier ne peut pas être renommé : remplacement fichier par fichier
+        static void CopyOver(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (string f in Directory.GetFiles(from))
+            {
+                string target = Path.Combine(to, Path.GetFileName(f));
+                Retry(() => File.Copy(f, target, true), 40);
+            }
+            foreach (string d in Directory.GetDirectories(from)) CopyOver(d, Path.Combine(to, Path.GetFileName(d)));
         }
 
         public static void Install(bool desktopShortcut, Action<int, string> progress)
@@ -190,14 +242,30 @@ namespace LesBauxKinesSetup
             step(70, "Remplacement de l'ancienne version…");
             // Échange de dossiers : en cas d'échec, l'ancienne version est remise en place
             bool hadOld = Directory.Exists(dir);
-            if (hadOld) Retry(() => Directory.Move(dir, previous));
-            try { Retry(() => Directory.Move(fresh, dir)); }
-            catch
+            bool moved = true;
+            if (hadOld)
             {
-                if (hadOld && !Directory.Exists(dir)) Directory.Move(previous, dir);
-                throw;
+                try { Retry(() => Directory.Move(dir, previous)); }
+                catch (IOException) { moved = false; }
+                catch (UnauthorizedAccessException) { moved = false; }
             }
-            if (hadOld) { try { Directory.Delete(previous, true); } catch { } }
+            if (!moved)
+            {
+                // Dossier encore occupé (ex. fenêtre de l'Explorateur ouverte dessus) : on remplace les fichiers en place
+                step(75, "Remplacement des fichiers…");
+                CopyOver(fresh, dir);
+                try { Directory.Delete(fresh, true); } catch { }
+            }
+            else
+            {
+                try { Retry(() => Directory.Move(fresh, dir)); }
+                catch
+                {
+                    if (hadOld && !Directory.Exists(dir)) Directory.Move(previous, dir);
+                    throw;
+                }
+                if (hadOld) { try { Directory.Delete(previous, true); } catch { } }
+            }
 
             step(85, "Raccourcis…");
             string exe = Path.Combine(dir, ExeName);

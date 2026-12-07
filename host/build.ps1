@@ -73,7 +73,7 @@ $setup = Join-Path $dist "LesBauxKines-Installation-$version.exe"
 & $csc /nologo /target:winexe /platform:anycpu /optimize+ /codepage:65001 `
   "/out:$setup" "/win32icon:$ico" "/win32manifest:$(Join-Path $PSScriptRoot 'setup.manifest')" `
   "/resource:$payload,payload.zip" "/resource:$(Join-Path $root 'build\icon.png'),icon.png" `
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Management.dll `
   (Join-Path $PSScriptRoot 'Setup.cs') $versionCs
 if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation de l''installateur' }
 

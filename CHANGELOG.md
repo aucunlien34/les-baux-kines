@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.4.1
+- Correction de la mise à jour : elle ne s'arrête plus sur « le fichier est utilisé par un autre processus ». L'installateur attend la fermeture complète de l'application et, si un fichier reste occupé (antivirus…), remplace les fichiers un par un.
+- Rappel des nouveautés de la 1.4 : planning des absences (agenda et liste PDF), soins à domicile, synchronisation entre les PC du cabinet, départements écrits correctement, majuscules automatiques, navigation rapide, dossier doublon.
+
 ## 1.4.0
 - Planning des absences : saisie des absences des titulaires (congés, formation…), agenda à l'écran et liste chronologique par mois. Export PDF de l'agenda (2 mois par page, ou 1 mois par page en paysage si trop chargé) et de la liste, pour un ou plusieurs titulaires.
 - Contrat : quand on choisit le titulaire, la prochaine absence prévue au planning est proposée comme période de remplacement.
