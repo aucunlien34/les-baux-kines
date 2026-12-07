@@ -16,15 +16,10 @@ if (git status --porcelain) { throw 'Des modifications ne sont pas commitées : 
 git fetch --tags --quiet
 if (git tag --list "v$version") { throw "La version $version existe déjà : changez host\VERSION." }
 
-& (Join-Path $PSScriptRoot 'build.ps1')
-$distName = if ($env:LBK_DIST) { $env:LBK_DIST } else { 'dist' }
-$setup = Join-Path $root "$distName\LesBauxKines-Installation-$version.exe"
-$zip = Join-Path $root "$distName\LesBauxKines-portable-$version.zip"
-
+# La construction et la publication se font sur GitHub (.github\workflows\release.yml) :
+# rien n'est compilé sur ce PC (l'antivirus local bloquait l'installateur fraîchement compilé).
 git tag "v$version"
 git push origin HEAD --tags --quiet
-$nf = Join-Path $env:TEMP "lbk-notes-$version.md"
-[IO.File]::WriteAllText($nf, $notes, (New-Object Text.UTF8Encoding $false))
-gh release create "v$version" $setup $zip --title "Les Baux Kinés $version" --notes-file $nf
-Remove-Item $nf
-"Version $version publiée."
+if ($LASTEXITCODE -ne 0) { throw 'Échec de l''envoi vers GitHub' }
+"Tag v$version envoyé : GitHub construit et publie la version (quelques minutes)."
+"Suivi : gh run watch   ou   https://github.com/aucunlien34/les-baux-kines/actions"
