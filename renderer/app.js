@@ -341,6 +341,10 @@ function openPersonEditor(person, role, onSaved) {
               <button type="button" class="btn sm" data-padclear>Effacer</button>
               <button type="button" class="btn sm primary" data-padok>Utiliser ce tracé</button></div>
           </div></div>
+        ${isT ? `<div class="field full"><span>Paraphe <span class="hint">(initiales en bas de chaque page du contrat, si coché à la génération)</span></span>
+          <div class="row"><input type="text" name="paraphe" maxlength="8" value="${esc(p.paraphe || '')}" placeholder="${esc(initiales(p))}" style="width:110px">
+            <button type="button" class="btn sm" data-paraph-auto>Mes initiales</button>
+            <span class="paraphe-apercu" id="paraphPrev"></span></div></div>` : ''}
         <label class="field full"><span>Notes <span class="hint">(internes, n’apparaissent pas sur le contrat)</span></span>
           <textarea name="notes" rows="2">${esc(p.notes)}</textarea></label>
       </form>`,
@@ -352,6 +356,12 @@ function openPersonEditor(person, role, onSaved) {
   bindCaps(f.prenom, 'prenom'); bindCaps(f.nom, 'nom'); bindCaps(f.naissanceLieu, 'ville'); bindCaps(f.adresse, 'adresse');
   const drawSig = () => { $('#sigPrev', m.el).innerHTML = p.signature ? `<img src="${p.signature}">` : 'Aucune signature'; };
   drawSig();
+  if (isT) {
+    const apercu = () => { const v = f.paraphe.value.trim(); $('#paraphPrev', m.el).textContent = v; $('#paraphPrev', m.el).hidden = !v; };
+    f.paraphe.oninput = apercu;
+    $('[data-paraph-auto]', m.el).onclick = () => { f.paraphe.value = initiales({ prenom: f.prenom.value, nom: f.nom.value }); apercu(); };
+    apercu();
+  }
 
   // Couleur : choix dans la palette ou couleur personnalisée ; en cas de conflit, échange proposé
   let couleur = null, couleurInitiale = null, couleurChoisie = false, echange = null;
@@ -474,7 +484,7 @@ function openPersonEditor(person, role, onSaved) {
   }
   $('[data-save]', m.el).onclick = async () => {
     const fd = new FormData(f);
-    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier']) {
+    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier', 'paraphe']) {
       if (fd.has(k)) p[k] = String(fd.get(k) || '').trim();
     }
     p.prenom = CAP.prenom(p.prenom); p.nom = CAP.nom(p.nom);
@@ -555,7 +565,7 @@ function newDraft(opts = {}) {
   const d = {
     titulaireId: '', remplacantId: '', debut: '', fin: '',
     retro: '', dateVersement: '', rayon: '', cdoConciliation: '', penalite: '',
-    faitLe: D.today(), faitA: '', signT: true, signR: true, versMode: '1m',
+    faitLe: D.today(), faitA: '', signT: true, signR: true, paraphT: true, versMode: '1m',
     touched: {}, done: false, memo: null,
   };
   if (opts.titulaireId) d.titulaireId = opts.titulaireId;
@@ -615,7 +625,7 @@ function rememberConditions(d) {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
   const memo = {
     retro: d.retro, rayon: d.rayon, penalite: d.penalite, cdoConciliation: d.cdoConciliation,
-    faitA: d.faitA, versMode: d.versMode, signT: d.signT, signR: d.signR,
+    faitA: d.faitA, versMode: d.versMode, signT: d.signT, signR: d.signR, paraphT: d.paraphT,
     remplacantNom: P.display(R), titulaireNom: P.display(T), debut: d.debut, fin: d.fin, savedAt: new Date().toISOString(),
   };
   S.data.memo = S.data.memo || {};
@@ -636,6 +646,7 @@ function autoFill(d) {
   set('cdoConciliation', ref?.cdoConciliation || T?.cdo || st.departement || '');
   set('faitA', ref?.faitA || st.faitA || P.ville(T) || '');
   if (!d.touched.signT && ref && typeof ref.signT === 'boolean') d.signT = ref.signT;
+  if (!d.touched.paraphT && ref && typeof ref.paraphT === 'boolean') d.paraphT = ref.paraphT;
   if (!d.touched.signR && ref && typeof ref.signR === 'boolean' && ref.source === 'pair') d.signR = ref.signR;
   if (!d.touched.dateVersement) {
     d.versMode = ref?.versMode || '1m';
@@ -649,7 +660,7 @@ function resetToDefaults(d) {
   const st = S.data.settings;
   Object.assign(d, {
     retro: st.retro || '', rayon: st.rayon || '', penalite: '', cdoConciliation: T?.cdo || st.departement || '',
-    faitA: st.faitA || P.ville(T) || '', versMode: '1m', signT: true, signR: true, memo: null,
+    faitA: st.faitA || P.ville(T) || '', versMode: '1m', signT: true, signR: true, paraphT: true, memo: null,
   });
   d.dateVersement = versementFrom(d.fin, d.versMode);
   ['retro', 'rayon', 'penalite', 'cdoConciliation', 'faitA', 'dateVersement', 'signT', 'signR'].forEach((k) => { d.touched[k] = true; });
@@ -934,7 +945,12 @@ function renderSigChecks() {
     return `<label class="check"><input type="checkbox" data-sig="${key}" ${d[key] ? 'checked' : ''}><span>Insérer la signature de <b>${esc(P.display(p))}</b> (${role})</span>
       <img src="${p.signature}" style="height:26px;max-width:120px;object-fit:contain;margin-left:8px"></label>`;
   };
-  $('#sigChecks').innerHTML = line(T, 'signT', 'remplacé') + line(R, 'signR', 'remplaçant');
+  if (d.paraphT === undefined) d.paraphT = true;
+  const paraph = !T ? '' : !T.paraphe
+    ? `<div class="row small"><span class="muted">${esc(P.display(T))} n’a pas de paraphe enregistré — les pages seront paraphées à la main.</span><button class="link-btn" data-addsig="${T.id}">Ajouter un paraphe</button></div>`
+    : `<label class="check"><input type="checkbox" data-sig="paraphT" ${d.paraphT ? 'checked' : ''}><span>Parapher chaque page avec les initiales de <b>${esc(P.display(T))}</b> (remplacé)</span>
+      <span class="paraphe-apercu" style="margin-left:8px">${esc(T.paraphe)}</span></label>`;
+  $('#sigChecks').innerHTML = line(T, 'signT', 'remplacé') + line(R, 'signR', 'remplaçant') + paraph;
   $$('[data-sig]').forEach((c) => c.onchange = () => { d[c.dataset.sig] = c.checked; d.touched[c.dataset.sig] = true; renderRecap(); });
   $$('[data-addsig]').forEach((b) => b.onclick = () => openPersonEditor(P.get(b.dataset.addsig), P.get(b.dataset.addsig).role, () => renderContrat($('#main'))));
 }
@@ -948,6 +964,7 @@ function contratData() {
     cdoConciliation: d.cdoConciliation, penalite: d.penalite, faitLe: d.faitLe, faitA: d.faitA,
     signRemplace: d.signT && T?.signature ? T.signature : '',
     signRemplacant: d.signR && R?.signature ? R.signature : '',
+    parapheRemplace: d.paraphT !== false && T?.paraphe ? T.paraphe : '',
   };
 }
 
@@ -1062,8 +1079,10 @@ async function generer() {
   const btn = $('[data-gen]');
   if (btn) { btn.disabled = true; btn.textContent = 'Génération…'; }
   try {
+    const cd = contratData();
     const res = await api.generatePdf({
-      html: buildContratHTML(contratData()),
+      html: buildContratHTML(cd),
+      paraphe: cd.parapheRemplace,
       dir, fileName,
       footer: `Contrat de remplacement — ${P.display(T)} / ${P.display(R)} — ${D.fr(d.debut)} au ${D.fr(d.fin)}`,
       open: S.data.settings.ouvrirApres !== false,

@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.0
+- Paraphes : la fiche du titulaire a un champ « Paraphe » (ses initiales, bouton « Mes initiales »). À la génération, « Parapher chaque page » (coché par défaut, choix mémorisé par titulaire) ajoute en bas de chaque page du contrat ses initiales manuscrites, avec une case vide pour le paraphe du remplaçant.
+
 ## 1.5.9
 - Dossier de chaque titulaire : deux sous-dossiers, « Contrats à signer » (les contrats générés y sont désormais rangés) et « Contrats signés ».
 - Historique : « Importer un contrat signé… » (PDF ou photo). Le contrat correspondant est proposé d’après le nom du fichier ; le fichier est copié dans « Contrats signés » sous le nom du contrat suivi de « - signé ». Chaque ligne a aussi son bouton « Importer signé », puis l’étiquette « Signé » et « Ouvrir le signé ».

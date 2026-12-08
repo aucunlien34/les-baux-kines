@@ -337,3 +337,6 @@ html, body { min-width: 0; }
 /* Bouton icône (dossier Windows) */
 .btn.icone { padding: 4px 8px; }
 .btn.icone svg { display: block; }
+
+/* Paraphe (initiales manuscrites) */
+.paraphe-apercu { display: inline-block; min-width: 46px; padding: 2px 8px 0; border-bottom: 1px solid var(--line); font-family: 'Segoe Script', 'Brush Script MT', cursive; font-size: 17px; color: #14213d; text-align: center; }

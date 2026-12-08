@@ -459,6 +459,17 @@ namespace LesBauxKines
                 if (!await tcs.Task) throw new Exception("Le contrat n'a pas pu être mis en page.");
 
                 string safeFooter = footer.Replace("<", "").Replace(">", "").Replace("&", "et");
+                // Paraphes (contrats) : initiales du remplacé sur chaque page, case vide pour le remplaçant
+                string paraphe = (Str(a, "paraphe") ?? "").Replace("<", "").Replace(">", "").Replace("&", "").Trim();
+                if (paraphe.Length > 8) paraphe = paraphe.Substring(0, 8);
+                // Case : initiales (ou vide, à parapher à la main) au-dessus d'un trait, légende dessous
+                Func<string, string, string> caseParaphe = (txt, leg) =>
+                    "<span style=\"display:inline-flex;flex-direction:column;align-items:center;min-width:44px\">" +
+                    "<span style=\"display:block;width:100%;height:18px;line-height:18px;text-align:center;border-bottom:0.5px solid #999;font-family:'Segoe Script','Brush Script MT',cursive;font-size:11px;color:#14213d;overflow:visible\">" + txt + "</span>" +
+                    "<span style=\"font-size:6px;color:#999;margin-top:1px\">" + leg + "</span></span>";
+                string parapheHtml = paraphe.Length == 0 ? "" :
+                    "<span style=\"display:flex;align-items:center;gap:8px\"><span>Paraphes :</span>" +
+                    caseParaphe(paraphe, "remplacé") + caseParaphe("", "remplaçant") + "</span>";
                 // « compact » (planning) : marges réduites ; « landscape » : A4 à l'italienne
                 bool landscape = a.ContainsKey("landscape") && a["landscape"] is bool && (bool)a["landscape"];
                 bool compact = a.ContainsKey("compact") && a["compact"] is bool && (bool)a["compact"];
@@ -469,8 +480,8 @@ namespace LesBauxKines
                     { "marginTop", compact ? 0.4 : 0.55 }, { "marginBottom", compact ? 0.5 : 0.75 }, { "marginLeft", side }, { "marginRight", side },
                     { "headerTemplate", "<div></div>" },
                     { "footerTemplate",
-                        "<div style=\"width:100%;font-family:Arial,sans-serif;font-size:7.5px;color:#666;padding:0 " + (compact ? "0.4in" : "0.75in") + ";display:flex;justify-content:space-between\">" +
-                        "<span>" + safeFooter + "</span><span>Page <span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div>" },
+                        "<div style=\"width:100%;font-family:Arial,sans-serif;font-size:7.5px;color:#666;padding:0 " + (compact ? "0.4in" : "0.75in") + ";display:flex;justify-content:space-between;align-items:flex-end;gap:12px\">" +
+                        "<span>" + safeFooter + "</span>" + parapheHtml + "<span>Page <span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></span></div>" },
                 };
                 string res = await pdfWeb.CoreWebView2.CallDevToolsProtocolMethodAsync("Page.printToPDF", json.Serialize(p));
                 var r = json.Deserialize<Dictionary<string, object>>(res);
