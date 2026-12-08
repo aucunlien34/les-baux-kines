@@ -294,6 +294,7 @@ namespace LesBauxKines
                 case "lan:startPairing": return lan.StartPairing();
                 case "lan:stopPairing": lan.StopPairing(); return true;
                 case "lan:announce": lan.Announce(true); return true;
+                case "lan:firewall": return await ReparerPareFeu();
                 case "lan:pair":
                 {
                     int port;
@@ -552,6 +553,43 @@ namespace LesBauxKines
         }
 
         // ---------------- Vacances scolaires (open data de l'Éducation nationale, académie de Montpellier = zone C) ----------------
+
+        // Pare-feu Windows : supprime les règles (souvent « Bloquer ») créées pour l'appli, puis autorise
+        // l'appli et les ports de la synchro sur tous les profils réseau. Demande l'accord administrateur (UAC).
+        static async Task<object> ReparerPareFeu()
+        {
+            string exe = Application.ExecutablePath.Replace("'", "''");
+            string ps =
+                "$ErrorActionPreference='Stop';" +
+                "$exe='" + exe + "';" +
+                "try { Get-NetFirewallRule -DisplayName 'Les Baux Kin*' -ErrorAction SilentlyContinue | Remove-NetFirewallRule } catch { };" +
+                "try { Get-NetFirewallApplicationFilter | Where-Object { $_.Program -like '*Les Baux Kin*s.exe' } | Get-NetFirewallRule | Remove-NetFirewallRule } catch { };" +
+                "New-NetFirewallRule -DisplayName 'Les Baux Kinés' -Direction Inbound -Action Allow -Program $exe -Profile Any | Out-Null;" +
+                "New-NetFirewallRule -DisplayName 'Les Baux Kinés - synchro TCP 47812' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 47812 -Profile Any | Out-Null;" +
+                "New-NetFirewallRule -DisplayName 'Les Baux Kinés - découverte UDP 47811' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 47811 -Profile Any | Out-Null;" +
+                "exit 0";
+            if (Environment.GetEnvironmentVariable("LBK_FIREWALL_DRYRUN") == "1") return ps; // tests : script seulement
+            var psi = new ProcessStartInfo("powershell.exe",
+                "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(ps)))
+            { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden };
+            return await Task.Run(() =>
+            {
+                try
+                {
+                    using (var p = Process.Start(psi))
+                    {
+                        if (!p.WaitForExit(120000)) return (object)"délai dépassé";
+                        return p.ExitCode == 0 ? (object)true : (object)("code " + p.ExitCode);
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    if (ex.NativeErrorCode == 1223) return (object)"annule"; // UAC refusé
+                    return (object)ex.Message;
+                }
+            });
+        }
+
         async Task<string> VacancesFetch()
         {
             string depuis = DateTime.Today.AddYears(-1).ToString("yyyy-MM-dd");

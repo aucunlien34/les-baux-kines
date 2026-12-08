@@ -211,6 +211,7 @@ function syncSectionHTML(w) {
       <div class="row" style="margin-top:12px;flex-wrap:wrap">
         <button class="btn primary" data-pair>Associer un PC…</button>
         <button class="btn" data-syncnow>Synchroniser maintenant</button>
+        <button class="btn" data-parefeu title="Autorise Les Baux Kinés dans le pare-feu Windows de ce PC (accord administrateur demandé)">Réparer le pare-feu…</button>
         <span id="syncState">${syncStatusHTML()}</span></div>
       <details style="margin-top:16px" ${w.syncDir ? 'open' : ''}><summary class="muted small" style="cursor:pointer">Autre méthode : dossier partagé (NAS, partage Windows)</summary>
         <div class="field" style="margin-top:10px"><span>Dossier partagé</span>
@@ -236,7 +237,7 @@ async function renderSyncSection() {
       ${st.peers.map((p) => {
         const r = sp[p.id];
         return `<tr><td><b>${esc(p.name)}</b> <span class="tag ${p.online ? 'ok' : 'grey'}">${p.online ? 'en ligne' : 'hors ligne'}</span>
-            <div class="muted small">${esc(p.addr || '')}${p.pairedAt ? ` · associé le ${esc(D.fr(p.pairedAt.slice(0, 10)))}` : ''}</div></td>
+            <div class="muted small">${esc(p.addr || '')}${p.pairedAt ? ` · associé le ${esc(D.fr(p.pairedAt.slice(0, 10)))}` : ''}${!p.online && p.seenAt ? ` · vu pour la dernière fois à ${esc(heure(new Date(p.seenAt)))}` : ''}</div></td>
           <td class="small">${r ? (r.ok ? `<span style="color:var(--ok)">✓ synchronisé à ${esc(heure(r.at))}</span>` : `<span class="muted">${esc(r.error)}</span>`) : ''}</td>
           <td><div class="acts"><button class="btn sm danger" data-unpair="${esc(p.id)}">Dissocier</button></div></td></tr>`;
       }).join('')}</tbody></table></div>` : '<div class="notice info">Aucun PC associé. Cliquez sur « Associer un PC… » sur les deux PC.</div>');
@@ -252,7 +253,24 @@ async function renderSyncSection() {
 function bindSyncSection(main) {
   $('[data-pair]', main).onclick = () => ouvrirAssociation();
   $('[data-syncnow]', main).onclick = () => synchroniser({ manuel: true });
+  $('[data-parefeu]', main).onclick = () => reparerPareFeu();
   renderSyncSection();
+}
+
+// Pare-feu : à faire sur chaque PC du cabinet
+async function reparerPareFeu() {
+  if (!await ask({ title: 'Réparer le pare-feu de ce PC ?',
+    message: 'Les règles du pare-feu Windows concernant Les Baux Kinés (y compris d’éventuels blocages) sont remplacées par des autorisations pour la synchronisation (ports 47811 et 47812, réseaux privés et publics).<br><br>Windows va demander l’accord administrateur : répondez <b>Oui</b>.<br>Faites-le aussi sur l’autre PC.',
+    ok: 'Réparer' })) return;
+  toast('Réglage du pare-feu en cours…');
+  let r;
+  try { r = await api.lanFirewall(); } catch (e) { r = e.message; }
+  if (r === true) {
+    toast('Pare-feu réglé sur ce PC. Faites de même sur l’autre PC si besoin.', 'ok');
+    api.lanAnnounce().catch(() => {});
+    setTimeout(() => synchroniser({ manuel: true }), 1500);
+  } else if (r === 'annule') toast('Réglage annulé (accord administrateur refusé).', 'err');
+  else toast('Le pare-feu n’a pas pu être réglé : ' + r, 'err');
 }
 
 async function ouvrirAssociation() {

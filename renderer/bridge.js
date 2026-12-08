@@ -48,6 +48,7 @@
     lanStartPairing: () => call('lan:startPairing'),
     lanStopPairing: () => call('lan:stopPairing'),
     lanAnnounce: () => call('lan:announce'),
+    lanFirewall: () => call('lan:firewall'),
     lanPair: (addr, port, pin) => call('lan:pair', { addr, port: String(port || ''), pin }),
     lanUnpair: (id) => call('lan:unpair', { id }),
     lanSync: (id, payload) => call('lan:sync', { id, payload }),

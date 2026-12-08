@@ -181,7 +181,20 @@ namespace LesBauxKines
                 }
             }
             catch { }
+            // Envoi direct à la dernière adresse connue de chaque PC associé (si les diffusions sont filtrées)
+            lock (gate)
+                foreach (var p in cfg.Peers)
+                {
+                    IPAddress ip;
+                    if (!string.IsNullOrEmpty(p.Addr) && IPAddress.TryParse(p.Addr, out ip)) list.Add(new IPEndPoint(ip, udpPort));
+                }
             foreach (var ep in list) yield return ep;
+        }
+
+        // Un échange TCP réussi vaut une annonce : le PC est en ligne
+        void Vu(LanPeer peer, string addr, int port)
+        {
+            lock (gate) seen[peer.Id] = new LanSeen { Id = peer.Id, Name = peer.Name, Addr = addr, Port = port, At = DateTime.UtcNow };
         }
 
         async Task UdpLoop()
@@ -230,7 +243,7 @@ namespace LesBauxKines
                 {
                     LanSeen s;
                     bool online = seen.TryGetValue(p.Id, out s) && (DateTime.UtcNow - s.At).TotalSeconds < 150;
-                    peers.Add(new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "addr", p.Addr ?? "" }, { "online", online }, { "pairedAt", p.PairedAt ?? "" } });
+                    peers.Add(new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "addr", p.Addr ?? "" }, { "online", online }, { "pairedAt", p.PairedAt ?? "" }, { "seenAt", s != null ? s.At.ToLocalTime().ToString("s") : "" } });
                 }
                 foreach (var s in seen.Values)
                 {
@@ -241,7 +254,7 @@ namespace LesBauxKines
             bool pairing = pin != null && DateTime.UtcNow < pinUntil;
             return new Dictionary<string, object> {
                 { "id", cfg.Id }, { "name", Name }, { "port", tcpPort }, { "addresses", LocalAddresses() },
-                { "listenError", ListenError ?? "" }, { "peers", peers }, { "others", others },
+                { "listenError", ListenError ?? "" }, { "tcpPort", tcpPort }, { "udpPort", udpPort }, { "peers", peers }, { "others", others },
                 { "pin", pairing ? pin : "" },
             };
         }
@@ -350,6 +363,7 @@ namespace LesBauxKines
                     var r = await Request(a.Item1, a.Item2, req, 60000);
                     string res = Open(key, r);
                     if (peer.Addr != a.Item1 || peer.Port != a.Item2) { peer.Addr = a.Item1; peer.Port = a.Item2; Save(); }
+                    Vu(peer, a.Item1, a.Item2);
                     return res;
                 }
                 catch (Exception ex) { last = ex; }
@@ -439,6 +453,7 @@ namespace LesBauxKines
                 if (OnIncoming == null) throw new Exception("Application pas encore prête.");
                 string merged = await OnIncoming(payload);
                 if (peer.Addr != remote) { peer.Addr = remote; Save(); }
+                Vu(peer, remote, peer.Port == 0 ? 47812 : peer.Port);
                 return Seal(key, merged);
             }
             throw new Exception("Requête inconnue.");

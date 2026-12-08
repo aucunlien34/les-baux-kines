@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.6.11
+
+- Synchronisation : un PC associé est affiché « en ligne » dès qu’un échange direct réussit (avant, il restait « hors ligne » si les annonces réseau étaient filtrées).
+- Les annonces sont aussi envoyées directement à la dernière adresse connue de chaque PC associé.
+- Nouveau bouton « Réparer le pare-feu… » (Paramètres › Synchronisation) : supprime les blocages et autorise l’appli et les ports 47811/47812 sur tous les réseaux (accord administrateur demandé).
+- Heure à laquelle un PC hors ligne a été vu pour la dernière fois.
+
 ## 1.6.10
 - Barre du haut : une seule icône « Annuaire » pour les titulaires et les remplaçants (elle rouvre le dernier onglet utilisé).
 - Soins à domicile : l’adresse du patient a une case « Ville » à part. Vide, elle vaut « 34560 Poussan » (écrit en grisé dans la case). Les adresses déjà saisies sont découpées automatiquement en rue + ville.
