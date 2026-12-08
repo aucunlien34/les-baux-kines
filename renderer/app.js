@@ -990,13 +990,13 @@ function checkDraft() {
   return { bloquant, manque, alertes };
 }
 
-// Dans le dossier de chaque titulaire : les contrats générés (à signer) et les contrats signés importés
-const DOSSIER_A_SIGNER = 'Contrats à signer', DOSSIER_SIGNES = 'Contrats signés';
+// Dans le dossier de chaque titulaire : Contrats\<année>\À signer (contrats générés) et Contrats\<année>\Signés (importés)
+const DOSSIER_CONTRATS = 'Contrats', DOSSIER_A_SIGNER = 'À signer', DOSSIER_SIGNES = 'Signés';
 async function sousDossier(base, sub) { return (await api.resolvePath({ baseDir: base, subDir: sub, fileName: 'x' })).dir; }
-// Rangement par année (celle du début du remplacement) : <titulaire>\2026\Contrats à signer, …\2026\Contrats signés
+// L'année est celle du début du remplacement
 const anneeContrat = (debut) => (/^\d{4}/.test(debut || '') ? debut.slice(0, 4) : String(new Date().getFullYear()));
 async function creerSousDossiers(base, annee) {
-  const dossierAnnee = await sousDossier(base, annee || anneeContrat(''));
+  const dossierAnnee = await sousDossier(await sousDossier(base, DOSSIER_CONTRATS), annee || anneeContrat(''));
   const dirs = [await sousDossier(dossierAnnee, DOSSIER_A_SIGNER), await sousDossier(dossierAnnee, DOSSIER_SIGNES)];
   await api.mkdirs(dirs);
   return { aSigner: dirs[0], signes: dirs[1] };
@@ -1021,7 +1021,7 @@ function renderRecap() {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
   const chk = checkDraft();
   const n = d.debut && d.fin ? D.diffDays(d.debut, d.fin) + 1 : 0;
-  const dir = T ? (T.dossier || S.data.settings.rootDir ? `${T.dossier || `${S.data.settings.rootDir}\\${P.folderName(T)}`}\\${anneeContrat(d.debut)}\\${DOSSIER_A_SIGNER}` : 'à choisir à la génération') : '—';
+  const dir = T ? (T.dossier || S.data.settings.rootDir ? `${T.dossier || `${S.data.settings.rootDir}\\${P.folderName(T)}`}\\${DOSSIER_CONTRATS}\\${anneeContrat(d.debut)}\\${DOSSIER_A_SIGNER}` : 'à choisir à la génération') : '—';
   $('#recap').innerHTML = `
     <h2>Récapitulatif</h2>
     <dl>
@@ -1257,7 +1257,7 @@ function renderHistorique(main) {
         <td><div class="acts">
           ${signes[i] ? `<button class="btn sm" data-open-signe="${c.id}">Ouvrir le signé</button>` : exists[i] ? `<button class="btn sm" data-open="${c.id}">Ouvrir</button>` : ''}
           ${signes[i] || exists[i] ? `<button class="btn sm icone" data-show="${c.id}" title="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ICONS.dossierWin}</button>` : ''}
-          <button class="btn sm" data-signe="${c.id}" title="${c.signe ? 'Remplacer le contrat signé' : 'Ranger le contrat signé dans « Contrats signés »'}">${c.signe ? 'Réimporter' : 'Importer signé'}</button>
+          <button class="btn sm" data-signe="${c.id}" title="${c.signe ? 'Remplacer le contrat signé' : 'Ranger le contrat signé dans Contrats › année › Signés'}">${c.signe ? 'Réimporter' : 'Importer signé'}</button>
           <button class="btn sm" data-redo="${c.id}" title="Nouveau contrat avec les mêmes personnes et conditions">Refaire</button>
           <button class="btn sm danger" data-del="${c.id}" title="Retirer de l’historique">×</button></div></td></tr>`).join('')}</tbody></table></div>`;
     const byId = (id) => S.data.contrats.find((c) => c.id === id);
@@ -1280,7 +1280,7 @@ function renderHistorique(main) {
   draw();
 }
 
-// ---- Contrat signé : copié dans « Contrats signés » du dossier du titulaire ----
+// ---- Contrat signé : copié dans <titulaire> › Contrats › <année> › Signés ----
 const nomFichier = (p) => String(p || '').split(/[\\/]/).pop();
 const dossierParent = (p) => String(p || '').replace(/[\\/][^\\/]*$/, '');
 
@@ -1331,8 +1331,10 @@ async function importerSigne(c) {
   if (!base) {
     if (!c.fichier) return false;
     base = dossierParent(c.fichier);
-    if (nomFichier(base).toLowerCase() === DOSSIER_A_SIGNER.toLowerCase()) base = dossierParent(base);
+    // Remonte jusqu'au dossier du titulaire, quelle que soit l'organisation de la version qui a généré le contrat
+    if (['à signer', 'contrats à signer'].includes(nomFichier(base).toLowerCase())) base = dossierParent(base);
     if (/^\d{4}$/.test(nomFichier(base))) base = dossierParent(base);
+    if (nomFichier(base).toLowerCase() === DOSSIER_CONTRATS.toLowerCase()) base = dossierParent(base);
   }
   try {
     const dirs = await creerSousDossiers(base, anneeContrat(c.debut));
@@ -1343,7 +1345,7 @@ async function importerSigne(c) {
     if (!r.ok) { toast(r.error || 'Le rangement a échoué.', 'err'); return false; }
     c.signe = r.path; c.signeLe = D.today();
     await persist();
-    toast(`Contrat signé rangé dans « ${anneeContrat(c.debut)}\\${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+    toast(`Contrat signé rangé dans « ${DOSSIER_CONTRATS} › ${anneeContrat(c.debut)} › ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
     return true;
   } catch (e) { toast('Erreur : ' + e.message, 'err'); return false; }
 }

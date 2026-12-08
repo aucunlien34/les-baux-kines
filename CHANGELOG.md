@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.2
+- Nouvelle organisation du dossier de chaque titulaire : Contrats › 2026 › À signer et Contrats › 2026 › Signés. L’année est celle du début du remplacement.
+
 ## 1.6.1
 - Rangement par année : dans le dossier du titulaire, « Contrats à signer » et « Contrats signés » sont placés dans un dossier à l’année du début du remplacement (par exemple « MARTIN Paul\2026\Contrats à signer »).
 
