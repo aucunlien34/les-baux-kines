@@ -1601,6 +1601,9 @@ async function installUpdate(r) {
     const n = b.dataset.nav;
     if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n }); else go(n);
   });
+  // Absences qui se terminaient un week-end : ramenées au vendredi (enregistré et synchronisé)
+  const corrigees = absencesAuVendredi();
+  if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }
   render();
   demarrerSync();
   // Vérification au démarrage ; en cas d'échec réseau, nouvelles tentatives après 20 s, 1 min, 5 min

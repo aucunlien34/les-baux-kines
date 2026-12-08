@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.5
+- Planning : une absence qui se termine un samedi ou un dimanche s’arrête désormais au vendredi (le week-end n’est pas compté). La fiche de l’absence l’indique. Les absences déjà saisies sont corrigées au démarrage. Une absence qui ne couvre qu’un week-end n’est pas modifiée.
+
 ## 1.6.4
 - Correction : l’application ne s’ouvrait plus (« Impossible de supprimer le fichier à remplacer ») quand un autre programme (antivirus, indexation, OneDrive…) gardait ouvert un de ses fichiers. L’enregistrement réessaie puis écrit directement par-dessus le fichier ; un échec d’écriture de la configuration réseau n’empêche plus le démarrage.
 
