@@ -407,10 +407,30 @@ function openPersonEditor(person, role, onSaved) {
     rd.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const k = Math.min(1, 900 / img.width);
+        // Marges blanches ou transparentes retirées : la signature occupe tout le cadre (écran et PDF)
+        const src = document.createElement('canvas');
+        src.width = img.width; src.height = img.height;
+        const g = src.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const px = g.getImageData(0, 0, src.width, src.height).data;
+        let x0 = src.width, y0 = src.height, x1 = -1, y1 = -1;
+        for (let y = 0; y < src.height; y++) {
+          for (let x = 0; x < src.width; x++) {
+            const i = (y * src.width + x) * 4;
+            if (px[i + 3] > 40 && (px[i] < 200 || px[i + 1] < 200 || px[i + 2] < 200)) {
+              if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            }
+          }
+        }
+        if (x1 < 0) { x0 = 0; y0 = 0; x1 = src.width - 1; y1 = src.height - 1; } // image sans trait détecté : gardée telle quelle
+        const marge = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03);
+        x0 = Math.max(0, x0 - marge); y0 = Math.max(0, y0 - marge);
+        x1 = Math.min(src.width - 1, x1 + marge); y1 = Math.min(src.height - 1, y1 + marge);
+        const w = x1 - x0 + 1, h = y1 - y0 + 1;
+        const k = Math.min(1, 900 / w);
         const c = document.createElement('canvas');
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d').drawImage(src, x0, y0, w, h, 0, 0, c.width, c.height);
         p.signature = c.toDataURL('image/png');
         drawSig();
       };
@@ -904,7 +924,7 @@ function renderSigChecks() {
     if (!p) return `<div class="muted small">Signature du ${role} : choisissez d’abord le ${role}.</div>`;
     if (!p.signature) return `<div class="row small"><span class="muted">${esc(P.display(p))} n’a pas de signature enregistrée — le contrat sera signé à la main.</span><button class="link-btn" data-addsig="${p.id}">Ajouter une signature</button></div>`;
     return `<label class="check"><input type="checkbox" data-sig="${key}" ${d[key] ? 'checked' : ''}><span>Insérer la signature de <b>${esc(P.display(p))}</b> (${role})</span>
-      <img src="${p.signature}" style="height:26px;margin-left:8px"></label>`;
+      <img src="${p.signature}" style="height:26px;max-width:120px;object-fit:contain;margin-left:8px"></label>`;
   };
   $('#sigChecks').innerHTML = line(T, 'signT', 'remplacé') + line(R, 'signR', 'remplaçant');
   $$('[data-sig]').forEach((c) => c.onchange = () => { d[c.dataset.sig] = c.checked; d.touched[c.dataset.sig] = true; renderRecap(); });

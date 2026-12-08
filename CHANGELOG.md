@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.5.7
+- Correction : dans la fiche, une signature ne déborde plus de son cadre, quelle que soit la forme de l’image.
+- Signature importée : les marges blanches ou transparentes autour du trait sont retirées automatiquement, pour une signature bien visible à l’écran et sur le contrat.
+
 ## 1.5.6
 - Fiche titulaire : choix de la couleur du titulaire (planning des absences, soins à domicile), dans la palette ou « Autre… ». Les couleurs déjà prises portent les initiales de leur titulaire. Si la couleur choisie est celle d’un autre titulaire, l’application propose de lui donner la couleur actuelle en échange.
 
