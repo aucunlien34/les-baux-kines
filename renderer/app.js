@@ -131,7 +131,7 @@ function bindDep(input) {
 // ====================================================================
 const MODULES = [
   { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, primary: true, view: 'contrat' },
-  { id: 'annuaire', titre: 'Annuaire', desc: 'Titulaires et remplaçants enregistrés, avec leurs signatures.', icon: ICONS.people, view: 'annuaire' },
+  { id: 'annuaire', titre: 'Annuaire', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
   { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
   { id: 'planning', titre: 'Planning des absences', desc: 'Absences des titulaires, agenda et liste par mois imprimables en PDF.', icon: ICONS.calendar, view: 'planning',
@@ -318,7 +318,8 @@ function openPersonEditor(person, role, onSaved) {
           <span>Demande d’inscription en cours pour <b>transfert de résidence professionnelle</b> <span class="muted small">(le contrat utilisera la formulation prévue par l’Ordre pour ce cas)</span></span></label>
         <label class="field full"><span>${isT ? 'Adresse professionnelle (cabinet)' : 'Adresse personnelle (« demeurant »)'}</span>
           <textarea name="adresse" rows="3" placeholder="N° et rue&#10;Code postal Ville">${esc(p.adresse)}</textarea></label>
-        <label class="field full"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
+        <label class="field ${isT ? 'full' : ''}"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
+        ${isT ? '' : `<label class="field"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(p.telephone || '')}" placeholder="06 12 34 56 78"></label>`}
         ${isT ? `
           <div class="field full"><span>Couleur <span class="hint">(planning des absences et soins à domicile)</span></span>
             <div class="coul-choix" id="coulChoix"></div></div>
@@ -326,7 +327,7 @@ function openPersonEditor(person, role, onSaved) {
             <div class="row"><input type="text" name="dossier" value="${esc(p.dossier)}" readonly placeholder="Par défaut : ${esc(defaultDirLabel(p))}" style="flex:1">
               <button type="button" class="btn sm" data-dir>Choisir…</button>
               <button type="button" class="btn sm" data-dir-reset>Par défaut</button></div></div>` : ''}
-        <div class="field full"><span>Signature <span class="hint">(image PNG/JPG ou tracé à la souris — ajoutée au PDF si cochée)</span></span>
+        <div class="field full" ${isT ? '' : 'style="display:none"'}><span>Signature <span class="hint">(image PNG/JPG ou tracé à la souris — ajoutée au PDF si cochée)</span></span>
           <div class="sig-zone">
             <div class="sig-preview" id="sigPrev"></div>
             <div style="display:flex;flex-direction:column;gap:6px">
@@ -354,6 +355,7 @@ function openPersonEditor(person, role, onSaved) {
   const f = $('#pf', m.el);
   bindDep(f.cdo);
   bindCaps(f.prenom, 'prenom'); bindCaps(f.nom, 'nom'); bindCaps(f.naissanceLieu, 'ville'); bindCaps(f.adresse, 'adresse');
+  if (!isT) f.telephone.onblur = () => { f.telephone.value = telFormat(f.telephone.value); };
   const drawSig = () => { $('#sigPrev', m.el).innerHTML = p.signature ? `<img src="${p.signature}">` : 'Aucune signature'; };
   drawSig();
   if (isT) {
@@ -488,9 +490,12 @@ function openPersonEditor(person, role, onSaved) {
   }
   $('[data-save]', m.el).onclick = async () => {
     const fd = new FormData(f);
-    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier', 'paraphe']) {
+    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier', 'paraphe', 'telephone']) {
       if (fd.has(k)) p[k] = String(fd.get(k) || '').trim();
     }
+    if (p.telephone) p.telephone = telFormat(p.telephone);
+    // Les remplaçants signent et paraphent eux-mêmes chaque contrat
+    if (!isT) { delete p.signature; delete p.paraphe; }
     p.prenom = CAP.prenom(p.prenom); p.nom = CAP.nom(p.nom);
     p.naissanceLieu = CAP.ville(p.naissanceLieu); p.adresse = CAP.adresse(p.adresse); p.cdo = DEP.canon(p.cdo);
     p.civilite = fd.get('civilite') || '';
@@ -918,7 +923,7 @@ function renderPersonCard(which) {
         ${miss.length ? `<div class="missing">À compléter : ${esc(miss.join(', '))}</div>` : ''}
       </div>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
-        ${p.signature ? `<img class="sigthumb" src="${p.signature}" title="Signature enregistrée">` : '<span class="tag grey">pas de signature</span>'}
+        ${p.role !== 'titulaire' ? (p.telephone ? `<span class="small">📞 ${esc(p.telephone)}</span>` : '') : p.signature ? `<img class="sigthumb" src="${p.signature}" title="Signature enregistrée">` : '<span class="tag grey">pas de signature</span>'}
         <button class="btn sm" data-edit>Modifier la fiche</button>
       </div>
     </div>`;
@@ -954,7 +959,8 @@ function renderSigChecks() {
     ? `<div class="row small"><span class="muted">${esc(P.display(T))} n’a pas de paraphe enregistré — les pages seront paraphées à la main.</span><button class="link-btn" data-addsig="${T.id}">Ajouter un paraphe</button></div>`
     : `<label class="check"><input type="checkbox" data-sig="paraphT" ${d.paraphT ? 'checked' : ''}><span>Parapher chaque page avec les initiales de <b>${esc(P.display(T))}</b> (remplacé)</span>
       <span class="paraphe-apercu" style="margin-left:8px">${esc(T.paraphe)}</span></label>`;
-  $('#sigChecks').innerHTML = line(T, 'signT', 'remplacé') + line(R, 'signR', 'remplaçant') + paraph;
+  const lignR = R ? `<div class="muted small">${esc(P.display(R))} (remplaçant) signe et paraphe lui-même le contrat.</div>` : '';
+  $('#sigChecks').innerHTML = line(T, 'signT', 'remplacé') + lignR + paraph;
   $$('[data-sig]').forEach((c) => c.onchange = () => { d[c.dataset.sig] = c.checked; d.touched[c.dataset.sig] = true; renderRecap(); });
   $$('[data-addsig]').forEach((b) => b.onclick = () => openPersonEditor(P.get(b.dataset.addsig), P.get(b.dataset.addsig).role, () => renderContrat($('#main'))));
 }
@@ -967,7 +973,7 @@ function contratData() {
     debut: d.debut, fin: d.fin, retro: d.retro, dateVersement: d.dateVersement, rayon: d.rayon,
     cdoConciliation: d.cdoConciliation, penalite: d.penalite, faitLe: d.faitLe, faitA: d.faitA,
     signRemplace: d.signT && T?.signature ? T.signature : '',
-    signRemplacant: d.signR && R?.signature ? R.signature : '',
+    signRemplacant: '', // le remplaçant signe à la main
     parapheRemplace: d.paraphT !== false && T?.paraphe ? T.paraphe : '',
   };
 }
@@ -1186,23 +1192,23 @@ function renderAnnuaire(main) {
   $('[data-new]', main).onclick = () => openPersonEditor(null, role, () => render());
   const draw = () => {
     const q = norm($('#q').value);
-    const list = (voirArch ? P.archives(role) : P.list(role)).filter((p) => !q || norm(`${p.nom} ${p.prenom} ${p.cdo} ${p.email} ${p.adresse}`).includes(q));
+    const list = (voirArch ? P.archives(role) : P.list(role)).filter((p) => !q || norm(`${p.nom} ${p.prenom} ${p.cdo} ${p.email} ${p.telephone || ''} ${p.adresse}`).includes(q));
     const el = $('#alist');
     if (!list.length) {
       el.innerHTML = `<div class="empty-state">${voirArch ? (nbArch ? 'Aucun résultat.' : 'Aucune fiche archivée.') : P.list(role).length ? 'Aucun résultat.' : `Aucun ${role === 'titulaire' ? 'titulaire' : 'remplaçant'} enregistré pour l’instant.<br>Les fiches créées depuis un contrat apparaissent aussi ici.`}</div>`;
       return;
     }
     el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr>
-        <th>Nom</th><th>Inscription</th><th>Contact</th><th>Contrats</th><th>Signature</th><th></th></tr></thead><tbody>
+        <th>Nom</th><th>Inscription</th><th>Contact</th><th>Contrats</th>${role === 'titulaire' ? '<th>Signature</th>' : ''}<th></th></tr></thead><tbody>
       ${list.map((p) => {
         const n = S.data.contrats.filter((c) => (role === 'titulaire' ? c.titulaireId : c.remplacantId) === p.id).length;
         const miss = missingFields(p);
         return `<tr>
           <td>${role === 'titulaire' ? `<i class="pl-dot" style="--c:${couleurTitulaire(p.id)}" title="Couleur du titulaire"></i>` : ''}<b>${esc(P.label(p))}</b>${p.archive ? `<div class="muted small">Archivé le ${esc(D.fr(p.archive))}</div>` : ''}${!p.archive && miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
           <td>${esc(p.cdo || '—')}${p.numeroOrdre ? `<div class="muted small">n° ${esc(p.numeroOrdre)}</div>` : ''}</td>
-          <td class="small">${esc(p.email || '')}<div class="muted">${esc(P.ville(p))}</div></td>
+          <td class="small">${esc(p.email || '')}${p.telephone ? `<div>${esc(p.telephone)}</div>` : ''}<div class="muted">${esc(P.ville(p))}</div></td>
           <td>${n ? `<span class="tag">${n}</span>` : '<span class="muted">0</span>'}</td>
-          <td>${p.signature ? `<img src="${p.signature}" style="height:24px;max-width:90px;object-fit:contain">` : '<span class="muted small">—</span>'}</td>
+          ${role === 'titulaire' ? `<td>${p.signature ? `<img src="${p.signature}" style="height:24px;max-width:90px;object-fit:contain">` : '<span class="muted small">—</span>'}</td>` : ''}
           <td><div class="acts">
             ${p.archive ? `<button class="btn sm primary" data-restore="${p.id}">Restaurer</button>` : `<button class="btn sm" data-contrat="${p.id}">Nouveau contrat</button>`}
             ${role === 'titulaire' ? `<button class="btn sm icone" data-folder="${p.id}" title="Ouvrir le dossier des contrats" aria-label="Ouvrir le dossier des contrats">${ICONS.dossierWin}</button>` : ''}
@@ -1601,6 +1607,10 @@ async function installUpdate(r) {
     const n = b.dataset.nav;
     if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n }); else go(n);
   });
+  // Remplaçants : plus de signature ni de paraphe enregistrés (ils signent eux-mêmes chaque contrat)
+  let sigRetirees = 0;
+  for (const p of S.data.personnes) if (p.role !== 'titulaire' && (p.signature || p.paraphe)) { delete p.signature; delete p.paraphe; sigRetirees++; }
+  if (sigRetirees) await persist();
   // Absences qui se terminaient un week-end : ramenées au vendredi (enregistré et synchronisé)
   const corrigees = absencesAuVendredi();
   if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }

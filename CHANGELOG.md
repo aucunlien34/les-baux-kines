@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.7
+- Remplaçants : plus de signature ni de paraphe enregistrés, ils signent et paraphent eux-mêmes chaque contrat. Les signatures déjà enregistrées pour des remplaçants sont supprimées.
+- Fiche remplaçant : nouveau champ « Téléphone » (mis en forme automatiquement), affiché dans l’annuaire et au moment du contrat.
+
 ## 1.6.6
 - Vacances scolaires de la zone C (Hérault, académie de Montpellier) : liseré bleu et nom des vacances dans le planning (écran et PDF) et dans les calendriers de saisie, avec la légende. Dates officielles intégrées jusqu’à l’été 2028, puis actualisées automatiquement (au plus une fois par semaine) depuis le calendrier scolaire de l’Éducation nationale.
 
