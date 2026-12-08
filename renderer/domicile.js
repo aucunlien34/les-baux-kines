@@ -61,7 +61,7 @@ function renderDomiciles(main) {
               ${x.termine ? 'disabled' : ''}>${t ? esc(initiales(t)) : ''}</button></td>`;
           }).join('')}
           <td>${x.termine ? `<span class="tag grey">Terminé le ${esc(D.fr(x.termine))}</span>` : complet ? '<span class="tag ok">Complet</span>' : `<span class="tag terre">${f - n} jour${f - n > 1 ? 's' : ''} à pourvoir</span>`}</td>
-          <td><div class="acts"><button class="btn sm" data-edit="${x.id}">Modifier</button></div></td></tr>`;
+          <td><div class="acts"><button class="btn sm" data-mail="${x.id}" title="Envoyer la fiche par e-mail à un titulaire">✉ Envoyer</button><button class="btn sm" data-edit="${x.id}">Modifier</button></div></td></tr>`;
       }).join('')}</tbody></table></div>
       ${tab === 'cours' ? `<div class="pl-leg" style="margin-top:10px">${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(initiales(t))} = ${esc(P.display(t))}</span>`).join('')}</div>` : ''}`;
   }
@@ -72,6 +72,7 @@ function renderDomiciles(main) {
   $$('[data-edit]', el).forEach((b) => b.onclick = () => openDomicileEditor(S.data.domiciles.find((x) => x.id === b.dataset.edit)));
   $$('[data-dom]', el).forEach((b) => b.onclick = () => basculerJour(b.dataset.dom, b.dataset.j));
   bindContacts(el);
+  $$('[data-mail]', el).forEach((b) => b.onclick = () => envoyerFiche(S.data.domiciles.find((x) => x.id === b.dataset.mail)));
 }
 
 // Téléphone français écrit par paires (0612345678 → 06 12 34 56 78)
@@ -91,6 +92,57 @@ function bindContacts(root) {
     try { await navigator.clipboard.writeText(b.dataset.tel); toast('Numéro copié : ' + b.dataset.tel, 'ok'); }
     catch (err) { toast(b.dataset.tel); }
   });
+}
+
+// ---- Envoi de la fiche par e-mail (ouvre la messagerie : Outlook…) ----
+function ficheMailTexte(x, dest) {
+  const L = [];
+  const moi = P.get(S.data.settings.moi);
+  L.push(`Bonjour${dest && dest.prenom ? ' ' + dest.prenom : ''},`, '');
+  L.push('Voici la fiche d’un patient pour des soins à domicile :', '');
+  L.push('Patient : ' + (x.patient || '—') + (x.postOp ? '  (POST-OPÉRATOIRE)' : ''));
+  if (x.motif) L.push('Motif : ' + x.motif);
+  if (x.dateDebut) L.push('Début des soins : ' + D.long(x.dateDebut));
+  L.push('Fréquence : ' + domFreq(x) + ' fois par semaine');
+  const pris = JOURS_DOM.filter(([j]) => x.jours && P.get(x.jours[j])).map(([j, , long]) => long + ' (' + P.display(P.get(x.jours[j])) + ')');
+  if (pris.length) L.push('Jours déjà pris : ' + pris.join(', '));
+  const reste = Math.max(0, domFreq(x) - domPris(x));
+  if (!x.termine) L.push(reste > 0 ? `Reste à pourvoir : ${reste} jour${reste > 1 ? 's' : ''} par semaine` : 'Prise en charge complète.');
+  if (x.telephone) L.push('Téléphone : ' + telFormat(x.telephone));
+  if (x.adresse) {
+    L.push('Adresse : ' + x.adresse.replace(/\s*\n\s*/g, ', '));
+    L.push('Itinéraire : ' + mapsUrl(x.adresse));
+  }
+  if (x.dateAppel) L.push('Appel du ' + D.fr(x.dateAppel));
+  if (x.notes) L.push('', 'Notes : ' + x.notes);
+  L.push('', 'Bien cordialement,');
+  if (moi) L.push(P.display(moi));
+  return L.join('\r\n');
+}
+
+function envoyerFiche(x) {
+  if (!x) return;
+  const titus = P.list('titulaire');
+  if (!titus.length) return toast('Aucun titulaire dans l’annuaire.', 'err');
+  const moi = S.data.settings.moi;
+  const defaut = (titus.find((t) => t.id !== moi && t.email) || titus.find((t) => t.email) || titus[0]).id;
+  const m = modal({
+    title: 'Envoyer la fiche par e-mail',
+    body: `<p class="muted" style="margin-top:0">Patient : <b>${esc(x.patient || '—')}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}. Choisissez le titulaire : le message s’ouvre dans votre messagerie (Outlook), déjà rédigé, pour le relire avant de l’envoyer.</p>
+      <div class="mail-choix">${titus.map((t) => `<label class="mail-dest"><input type="radio" name="dest" value="${t.id}" ${t.id === defaut ? 'checked' : ''}>
+        <span><b>${esc(P.display(t))}</b><br><span class="small ${t.email ? 'muted' : 'warn'}">${t.email ? esc(t.email) : 'Pas d’adresse e-mail : à compléter dans l’annuaire (sinon, saisissez-la dans la messagerie)'}</span></span></label>`).join('')}</div>`,
+    footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-go>✉ Ouvrir le message</button>',
+  });
+  $('[data-c]', m.el).onclick = () => m.close();
+  $('[data-go]', m.el).onclick = () => {
+    const id = ($('input[name=dest]:checked', m.el) || {}).value;
+    const t = P.get(id);
+    const sujet = 'Soins à domicile : ' + (x.patient || 'patient') + (x.postOp ? ' (post-op)' : '') + (x.dateDebut ? ' – début ' + D.fr(x.dateDebut) : '');
+    const url = 'mailto:' + encodeURIComponent((t && t.email) || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(sujet) + '&body=' + encodeURIComponent(ficheMailTexte(x, t));
+    api.openUrl(url);
+    m.close();
+    toast('Message ouvert dans votre messagerie' + (t && t.email ? '' : ' (adresse à saisir)') + '.', 'ok');
+  };
 }
 
 async function basculerJour(id, j) {
@@ -141,6 +193,7 @@ function openDomicileEditor(item) {
         <label class="field full"><span>Notes</span><textarea name="notes" rows="2">${esc(x.notes)}</textarea></label>
       </form>`,
     footer: `${isNew ? '' : `<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>
+        <button class="btn" data-envoi>✉ Envoyer par mail</button>
         <button class="btn" data-fin>${x.termine ? 'Reprendre les soins' : 'Soins terminés'}</button>`}
       <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
   });
@@ -181,6 +234,8 @@ function openDomicileEditor(item) {
     m.close(); toast(isNew ? 'Demande ajoutée.' : 'Demande enregistrée.', 'ok'); render();
   };
   if (!isNew) {
+    // Envoi avec les valeurs affichées (même non enregistrées)
+    $('[data-envoi]', m.el).onclick = () => { const avant = structuredClone(x); lire(); const copie = structuredClone(x); Object.assign(x, avant); envoyerFiche(copie); };
     $('[data-fin]', m.el).onclick = async () => {
       x.termine = x.termine ? '' : D.today();
       if (!await enregistrer()) { x.termine = item.termine; return; }

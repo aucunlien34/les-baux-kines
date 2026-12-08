@@ -317,3 +317,10 @@ html, body { min-width: 0; }
 .dom-contact { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
 .dom-lien { background: none; border: 0; padding: 1px 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
 .dom-lien:hover { text-decoration: underline; }
+
+/* Envoi de la fiche par e-mail */
+.mail-choix { display: grid; gap: 8px; }
+.mail-dest { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, #e3ddd3); border-radius: 10px; cursor: pointer; }
+.mail-dest:has(input:checked) { border-color: var(--accent); background: rgba(44, 110, 110, .06); }
+.mail-dest input { margin-top: 3px; }
+.mail-dest .warn { color: #a8521f; }

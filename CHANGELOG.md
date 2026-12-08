@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.5.4
+- Soins à domicile : bouton « ✉ Envoyer » (dans la liste et dans la fiche du patient). On choisit le titulaire et la messagerie (Outlook) s’ouvre avec son adresse et un message déjà rédigé : patient, post-op, motif, début des soins, fréquence, jours déjà pris, téléphone, adresse et lien d’itinéraire Google Maps.
+
 ## 1.5.3
 - Soins à domicile : cliquez sur l’adresse du patient pour l’ouvrir dans Google Maps (aussi depuis sa fiche, « Voir sur Google Maps »).
 - Le numéro de téléphone du patient est affiché dans la liste, écrit par paires (06 12 34 56 78) ; un clic le copie.
