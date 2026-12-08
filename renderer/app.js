@@ -317,6 +317,8 @@ function openPersonEditor(person, role, onSaved) {
           <textarea name="adresse" rows="3" placeholder="N° et rue&#10;Code postal Ville">${esc(p.adresse)}</textarea></label>
         <label class="field full"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
         ${isT ? `
+          <div class="field full"><span>Couleur <span class="hint">(planning des absences et soins à domicile)</span></span>
+            <div class="coul-choix" id="coulChoix"></div></div>
           <div class="field full"><span>Dossier de rangement des contrats de ce titulaire</span>
             <div class="row"><input type="text" name="dossier" value="${esc(p.dossier)}" readonly placeholder="Par défaut : ${esc(defaultDirLabel(p))}" style="flex:1">
               <button type="button" class="btn sm" data-dir>Choisir…</button>
@@ -347,6 +349,47 @@ function openPersonEditor(person, role, onSaved) {
   bindCaps(f.prenom, 'prenom'); bindCaps(f.nom, 'nom'); bindCaps(f.naissanceLieu, 'ville'); bindCaps(f.adresse, 'adresse');
   const drawSig = () => { $('#sigPrev', m.el).innerHTML = p.signature ? `<img src="${p.signature}">` : 'Aucune signature'; };
   drawSig();
+
+  // Couleur : choix dans la palette ou couleur personnalisée ; en cas de conflit, échange proposé
+  let couleur = null, couleurInitiale = null, couleurChoisie = false, echange = null;
+  const proprietaire = (c) => {
+    const map = couleursTitulaires();
+    return P.list('titulaire').find((t) => t.id !== p.id && (map[t.id] || '').toLowerCase() === c.toLowerCase()) || null;
+  };
+  const pastille = (c) => `<i class="coul-mini" style="--c:${c}"></i>`;
+  const dessinerCouleurs = () => {
+    const cases = [...PLAN_COULEURS];
+    if (!cases.includes(couleur)) cases.push(couleur);
+    $('#coulChoix', m.el).innerHTML = cases.map((c) => {
+      const o = proprietaire(c);
+      return `<button type="button" class="coul ${c === couleur ? 'sel' : ''}" style="--c:${c}" data-coul="${c}"
+        title="${c === couleur ? 'Couleur de ce titulaire' : o ? 'Utilisée par ' + esc(P.display(o)) : 'Libre'}">${o && c !== couleur ? esc(initiales(o)) : c === couleur ? '✓' : ''}</button>`;
+    }).join('') + `<label class="coul-perso" title="Autre couleur"><input type="color" value="${couleur}" data-coulperso><span>Autre…</span></label>
+      ${echange ? `<span class="small muted">${pastille(echange.couleur)} sera donnée à ${esc(P.display(P.get(echange.id)))}</span>` : ''}`;
+    $$('[data-coul]', m.el).forEach((b) => b.onclick = () => choisirCouleur(b.dataset.coul));
+    $('[data-coulperso]', m.el).onchange = (e) => choisirCouleur(e.target.value.toLowerCase());
+  };
+  const choisirCouleur = async (c) => {
+    if (c === couleur) return;
+    const o = proprietaire(c);
+    if (o) {
+      const ok = await ask({
+        title: 'Couleur déjà utilisée',
+        message: `${pastille(c)} Cette couleur est celle de <b>${esc(P.display(o))}</b>.<br><br>
+          Lui attribuer la couleur de ${esc(P.display(p) !== '—' && p.nom ? P.display(p) : 'ce titulaire')} ${pastille(couleurInitiale)} à la place ?`,
+        ok: 'Oui, échanger les couleurs', cancel: 'Non',
+      });
+      if (!ok) return dessinerCouleurs();
+      echange = { id: o.id, couleur: couleurInitiale };
+    } else echange = null;
+    couleur = c; couleurChoisie = true;
+    dessinerCouleurs();
+  };
+  if (isT) {
+    const map = couleursTitulaires();
+    couleur = couleurInitiale = (!isNew && map[p.id]) || PLAN_COULEURS.find((c) => !Object.values(map).includes(c)) || PLAN_COULEURS[0];
+    dessinerCouleurs();
+  }
 
   if (isT) {
     $('[data-dir]', m.el).onclick = async () => {
@@ -412,6 +455,14 @@ function openPersonEditor(person, role, onSaved) {
     p.transfert = !!fd.get('transfert');
     if (!p.nom || !p.prenom) return toast('Le nom et le prénom sont obligatoires.', 'err');
     if (!p.civilite) return toast('Choisissez Madame ou Monsieur.', 'err');
+    if (isT && couleurChoisie) {
+      // Les couleurs automatiques des autres titulaires sont figées, pour qu'elles ne changent pas
+      const map = couleursTitulaires();
+      for (const t of S.data.personnes) if (t.role === 'titulaire' && t.id !== p.id && !t.couleur && map[t.id]) t.couleur = map[t.id];
+      p.couleur = couleur;
+      const o = echange && S.data.personnes.find((x) => x.id === echange.id);
+      if (o) o.couleur = echange.couleur;
+    }
     const i = S.data.personnes.findIndex((x) => x.id === p.id);
     if (i >= 0) S.data.personnes[i] = p; else S.data.personnes.push(p);
     await persist();

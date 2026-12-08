@@ -324,3 +324,12 @@ html, body { min-width: 0; }
 .mail-dest:has(input:checked) { border-color: var(--accent); background: rgba(44, 110, 110, .06); }
 .mail-dest input { margin-top: 3px; }
 .mail-dest .warn { color: #a8521f; }
+
+/* Couleur du titulaire */
+.coul-choix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.coul { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--c); color: #fff; font-size: 10px; font-weight: 700; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.coul:hover { transform: scale(1.08); }
+.coul.sel { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); font-size: 14px; }
+.coul-perso { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent); cursor: pointer; margin-left: 4px; }
+.coul-perso input { width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; }
+.coul-mini { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--c); vertical-align: -1px; }

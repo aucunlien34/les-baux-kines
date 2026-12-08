@@ -6,10 +6,20 @@
 const PLAN_COULEURS = ['#2f6f73', '#b8673d', '#5b4e9c', '#3f7d4e', '#a63d6a', '#1f5f99', '#8a6d1d', '#c0392b', '#556b2f', '#7a4a2a'];
 const MOTIFS_ABSENCE = ['Congés', 'Formation', 'Congrès', 'Maladie', 'Congé maternité', 'Congé paternité', 'Autre'];
 
-function couleurTitulaire(id) {
-  const i = P.list('titulaire').findIndex((p) => p.id === id);
-  return PLAN_COULEURS[(i < 0 ? 0 : i) % PLAN_COULEURS.length];
+// Couleur de chaque titulaire : celle choisie dans sa fiche, sinon la première couleur libre de la palette
+function couleursTitulaires() {
+  const titus = P.list('titulaire'), map = {}, prises = new Set();
+  for (const t of titus) if (t.couleur) { map[t.id] = t.couleur.toLowerCase(); prises.add(map[t.id]); }
+  let k = 0;
+  for (const t of titus) {
+    if (map[t.id]) continue;
+    // Plus de titulaires que de couleurs : la palette recommence
+    map[t.id] = PLAN_COULEURS.find((c) => !prises.has(c)) || PLAN_COULEURS[k % PLAN_COULEURS.length];
+    prises.add(map[t.id]); k++;
+  }
+  return map;
 }
+function couleurTitulaire(id) { return couleursTitulaires()[id] || PLAN_COULEURS[0]; }
 // « DUPONT A. »
 const nomCourt = (p) => (p ? `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);

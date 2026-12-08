@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.5.6
+- Fiche titulaire : choix de la couleur du titulaire (planning des absences, soins à domicile), dans la palette ou « Autre… ». Les couleurs déjà prises portent les initiales de leur titulaire. Si la couleur choisie est celle d’un autre titulaire, l’application propose de lui donner la couleur actuelle en échange.
+
 ## 1.5.5
 - Envoi de la fiche par e-mail : si aucune messagerie (Outlook…) n’est installée, ou si elle ne s’ouvre pas, l’application propose « Copier le message » (destinataire, objet et texte), à coller dans Gmail, Outlook.com, etc. Le bouton indique la messagerie utilisée (« Ouvrir dans Outlook »).
 
