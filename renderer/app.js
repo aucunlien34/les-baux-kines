@@ -993,8 +993,11 @@ function checkDraft() {
 // Dans le dossier de chaque titulaire : les contrats générés (à signer) et les contrats signés importés
 const DOSSIER_A_SIGNER = 'Contrats à signer', DOSSIER_SIGNES = 'Contrats signés';
 async function sousDossier(base, sub) { return (await api.resolvePath({ baseDir: base, subDir: sub, fileName: 'x' })).dir; }
-async function creerSousDossiers(base) {
-  const dirs = [await sousDossier(base, DOSSIER_A_SIGNER), await sousDossier(base, DOSSIER_SIGNES)];
+// Rangement par année (celle du début du remplacement) : <titulaire>\2026\Contrats à signer, …\2026\Contrats signés
+const anneeContrat = (debut) => (/^\d{4}/.test(debut || '') ? debut.slice(0, 4) : String(new Date().getFullYear()));
+async function creerSousDossiers(base, annee) {
+  const dossierAnnee = await sousDossier(base, annee || anneeContrat(''));
+  const dirs = [await sousDossier(dossierAnnee, DOSSIER_A_SIGNER), await sousDossier(dossierAnnee, DOSSIER_SIGNES)];
   await api.mkdirs(dirs);
   return { aSigner: dirs[0], signes: dirs[1] };
 }
@@ -1018,7 +1021,7 @@ function renderRecap() {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
   const chk = checkDraft();
   const n = d.debut && d.fin ? D.diffDays(d.debut, d.fin) + 1 : 0;
-  const dir = T ? (T.dossier || S.data.settings.rootDir ? `${T.dossier || `${S.data.settings.rootDir}\\${P.folderName(T)}`}\\${DOSSIER_A_SIGNER}` : 'à choisir à la génération') : '—';
+  const dir = T ? (T.dossier || S.data.settings.rootDir ? `${T.dossier || `${S.data.settings.rootDir}\\${P.folderName(T)}`}\\${anneeContrat(d.debut)}\\${DOSSIER_A_SIGNER}` : 'à choisir à la génération') : '—';
   $('#recap').innerHTML = `
     <h2>Récapitulatif</h2>
     <dl>
@@ -1065,7 +1068,7 @@ async function generer() {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
   const base = await targetDir(T);
   if (!base) return;
-  const dir = (await creerSousDossiers(base)).aSigner;
+  const dir = (await creerSousDossiers(base, anneeContrat(d.debut))).aSigner;
   const fileName = fileNameFor(d);
   let mode = 'replace';
   if (await api.exists((await api.resolvePath({ baseDir: dir, subDir: '', fileName })).file)) {
@@ -1210,7 +1213,7 @@ function renderAnnuaire(main) {
       const p = P.get(b.dataset.folder);
       const dir = p.dossier || (S.data.settings.rootDir ? await sousDossier(S.data.settings.rootDir, P.folderName(p)) : '');
       if (!dir) return toast('Choisissez d’abord le dossier principal des contrats (Paramètres).');
-      try { await creerSousDossiers(dir); } catch (e) { return toast('Dossier inaccessible : ' + e.message, 'err'); }
+      try { await creerSousDossiers(dir, anneeContrat('')); } catch (e) { return toast('Dossier inaccessible : ' + e.message, 'err'); }
       api.openPath(dir);
     });
   };
@@ -1329,9 +1332,10 @@ async function importerSigne(c) {
     if (!c.fichier) return false;
     base = dossierParent(c.fichier);
     if (nomFichier(base).toLowerCase() === DOSSIER_A_SIGNER.toLowerCase()) base = dossierParent(base);
+    if (/^\d{4}$/.test(nomFichier(base))) base = dossierParent(base);
   }
   try {
-    const dirs = await creerSousDossiers(base);
+    const dirs = await creerSousDossiers(base, anneeContrat(c.debut));
     const ext = (nomFichier(src).match(/\.[^.]+$/) || ['.pdf'])[0].toLowerCase();
     const racine = nomFichier(c.fichier).replace(/\.pdf$/i, '') || fileNameFor(c).replace(/\.pdf$/i, '');
     const remplacer = c.signe && nomFichier(c.signe).toLowerCase() === (racine + ' - signé' + ext).toLowerCase();
@@ -1339,7 +1343,7 @@ async function importerSigne(c) {
     if (!r.ok) { toast(r.error || 'Le rangement a échoué.', 'err'); return false; }
     c.signe = r.path; c.signeLe = D.today();
     await persist();
-    toast(`Contrat signé rangé dans « ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+    toast(`Contrat signé rangé dans « ${anneeContrat(c.debut)}\\${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
     return true;
   } catch (e) { toast('Erreur : ' + e.message, 'err'); return false; }
 }

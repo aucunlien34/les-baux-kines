@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.1
+- Rangement par année : dans le dossier du titulaire, « Contrats à signer » et « Contrats signés » sont placés dans un dossier à l’année du début du remplacement (par exemple « MARTIN Paul\2026\Contrats à signer »).
+
 ## 1.6.0
 - Paraphes : la fiche du titulaire a un champ « Paraphe » (ses initiales, bouton « Mes initiales »). À la génération, « Parapher chaque page » (coché par défaut, choix mémorisé par titulaire) ajoute en bas de chaque page du contrat ses initiales manuscrites, avec une case vide pour le paraphe du remplaçant.
 
