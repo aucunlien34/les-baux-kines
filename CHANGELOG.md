@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 1.5.9
+- Dossier de chaque titulaire : deux sous-dossiers, « Contrats à signer » (les contrats générés y sont désormais rangés) et « Contrats signés ».
+- Historique : « Importer un contrat signé… » (PDF ou photo). Le contrat correspondant est proposé d’après le nom du fichier ; le fichier est copié dans « Contrats signés » sous le nom du contrat suivi de « - signé ». Chaque ligne a aussi son bouton « Importer signé », puis l’étiquette « Signé » et « Ouvrir le signé ».
+- Archivage : la confirmation est obligatoire, « Annuler » est sélectionné par défaut (la touche Entrée n’archive plus par mégarde).
+- Annuaire : le bouton « Dossier » du titulaire devient une icône de dossier.
+
 ## 1.5.8
 - Annuaire : les titulaires et les remplaçants peuvent être archivés (bouton « Archiver » dans la liste ou dans la fiche). Une fiche archivée n’apparaît plus dans les listes de choix (nouveau contrat, planning, soins à domicile) ; ses contrats restent dans l’historique. Le bouton « Archivés » de l’annuaire les affiche, avec « Restaurer » pour les remettre.
 

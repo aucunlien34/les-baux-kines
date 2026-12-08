@@ -265,6 +265,24 @@ namespace LesBauxKines
                     return new Dictionary<string, object> { { "dir", dir }, { "file", Path.Combine(dir, name ?? "") } };
                 }
                 case "pdf:generate": return await GeneratePdf(args as Dictionary<string, object>);
+                case "dialog:pickFile":
+                {
+                    using (var dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = Str(args, "title") ?? "Choisir un fichier";
+                        dlg.Filter = "Contrat signé (PDF ou image)|*.pdf;*.jpg;*.jpeg;*.png|Tous les fichiers (*.*)|*.*";
+                        string start = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                        dlg.InitialDirectory = Directory.Exists(start) ? start : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                        return dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
+                    }
+                }
+                case "fs:mkdirs":
+                {
+                    var dirs = args as System.Collections.IEnumerable;
+                    if (dirs != null) foreach (object o in dirs) { string d = o as string; if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d); }
+                    return true;
+                }
+                case "fs:copyInto": return CopyInto(Str(args, "src"), Str(args, "dir"), Str(args, "fileName"), Str(args, "mode") ?? "keep");
                 case "app:shortcut": return CreateShortcuts();
                 case "update:check": return await CheckUpdate();
                 case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
@@ -387,6 +405,30 @@ namespace LesBauxKines
                 if (dlg.ShowDialog(this) != DialogResult.OK) return null;
                 return File.ReadAllText(dlg.FileName, Encoding.UTF8);
             }
+        }
+
+        // Copie d'un fichier (contrat signé) dans un dossier ; « keep » : ajoute (2), (3)… si le nom existe déjà
+        object CopyInto(string src, string dir, string fileName, string mode)
+        {
+            if (string.IsNullOrEmpty(src) || !File.Exists(src)) return new Dictionary<string, object> { { "ok", false }, { "error", "Fichier introuvable : " + src } };
+            try
+            {
+                Directory.CreateDirectory(dir);
+                string target = Path.Combine(dir, fileName);
+                if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+                    return new Dictionary<string, object> { { "ok", true }, { "path", target } };
+                if (File.Exists(target) && mode == "keep")
+                {
+                    string b = Path.GetFileNameWithoutExtension(fileName), ext = Path.GetExtension(fileName);
+                    int i = 2;
+                    while (File.Exists(Path.Combine(dir, b + " (" + i + ")" + ext))) i++;
+                    target = Path.Combine(dir, b + " (" + i + ")" + ext);
+                }
+                File.Copy(src, target, true);
+                return new Dictionary<string, object> { { "ok", true }, { "path", target } };
+            }
+            catch (IOException) { return new Dictionary<string, object> { { "ok", false }, { "error", "Le fichier est ouvert dans un autre programme. Fermez-le puis réessayez." } }; }
+            catch (UnauthorizedAccessException) { return new Dictionary<string, object> { { "ok", false }, { "error", "Impossible d'écrire dans ce dossier (droits insuffisants)." } }; }
         }
 
         // ---------------- PDF ----------------

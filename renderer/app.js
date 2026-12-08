@@ -11,6 +11,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const ICONS = {
+  dossierWin: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5A1.5 1.5 0 0 1 3.5 5h5.2l2 2H20.5A1.5 1.5 0 0 1 22 8.5V9H2z" fill="#e0a526"/><path d="M2 9h20v9.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z" fill="#ffc83d"/><path d="M2 9h20v1.2H2z" fill="#f2b631"/></svg>',
   doc: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   people: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>',
   history: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
@@ -203,7 +204,7 @@ function modal({ title, body, footer = '', wide = false, onClose }) {
   return { el: ov, close };
 }
 
-function ask({ title, message, ok = 'Confirmer', cancel = 'Annuler', danger = false }) {
+function ask({ title, message, ok = 'Confirmer', cancel = 'Annuler', danger = false, focusCancel = false }) {
   return new Promise((resolve) => {
     let done = false;
     const m = modal({
@@ -214,7 +215,7 @@ function ask({ title, message, ok = 'Confirmer', cancel = 'Annuler', danger = fa
     });
     m.el.querySelector('[data-c]').onclick = () => m.close();
     m.el.querySelector('[data-ok]').onclick = () => { done = true; m.close(); resolve(true); };
-    m.el.querySelector('[data-ok]').focus();
+    m.el.querySelector(focusCancel ? '[data-c]' : '[data-ok]').focus();
   });
 }
 
@@ -972,6 +973,15 @@ function checkDraft() {
   return { bloquant, manque, alertes };
 }
 
+// Dans le dossier de chaque titulaire : les contrats générés (à signer) et les contrats signés importés
+const DOSSIER_A_SIGNER = 'Contrats à signer', DOSSIER_SIGNES = 'Contrats signés';
+async function sousDossier(base, sub) { return (await api.resolvePath({ baseDir: base, subDir: sub, fileName: 'x' })).dir; }
+async function creerSousDossiers(base) {
+  const dirs = [await sousDossier(base, DOSSIER_A_SIGNER), await sousDossier(base, DOSSIER_SIGNES)];
+  await api.mkdirs(dirs);
+  return { aSigner: dirs[0], signes: dirs[1] };
+}
+
 async function targetDir(T) {
   let base = T.dossier || S.data.settings.rootDir;
   const sub = T.dossier ? '' : P.folderName(T);
@@ -991,7 +1001,7 @@ function renderRecap() {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
   const chk = checkDraft();
   const n = d.debut && d.fin ? D.diffDays(d.debut, d.fin) + 1 : 0;
-  const dir = T ? (T.dossier || (S.data.settings.rootDir ? `${S.data.settings.rootDir}\\${P.folderName(T)}` : 'à choisir à la génération')) : '—';
+  const dir = T ? (T.dossier || S.data.settings.rootDir ? `${T.dossier || `${S.data.settings.rootDir}\\${P.folderName(T)}`}\\${DOSSIER_A_SIGNER}` : 'à choisir à la génération') : '—';
   $('#recap').innerHTML = `
     <h2>Récapitulatif</h2>
     <dl>
@@ -1036,8 +1046,9 @@ async function generer() {
     if (!ok) return;
   }
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
-  const dir = await targetDir(T);
-  if (!dir) return;
+  const base = await targetDir(T);
+  if (!base) return;
+  const dir = (await creerSousDossiers(base)).aSigner;
   const fileName = fileNameFor(d);
   let mode = 'replace';
   if (await api.exists((await api.resolvePath({ baseDir: dir, subDir: '', fileName })).file)) {
@@ -1098,9 +1109,9 @@ function copieLabel(T, R) {
   return sub ? `${S.data.settings.copieDir}\\${sub}` : S.data.settings.copieDir;
 }
 
-async function openContratFile(c) {
+async function openContratFile(c, signe) {
   if (!c) return;
-  const r = await api.openPath(c.fichier);
+  const r = await api.openPath(signe ? c.signe : c.fichier);
   if (r) toast(r === 'introuvable' ? 'Le fichier PDF est introuvable (déplacé ou supprimé ?).' : r, 'err');
 }
 
@@ -1114,7 +1125,7 @@ async function archiverPersonne(p, archiver) {
       title: 'Archiver cette fiche ?',
       message: `<b>${qui}</b> n’apparaîtra plus dans les listes (nouveau contrat, planning, soins à domicile).<br><br>
         Ses contrats restent dans l’historique, ses PDF ne sont pas touchés, et la fiche peut être restaurée à tout moment (Annuaire → Archivés).`,
-      ok: 'Archiver',
+      ok: 'Oui, archiver', cancel: 'Annuler', focusCancel: true,
     });
     if (!ok) return false;
     p.archive = D.today();
@@ -1168,7 +1179,7 @@ function renderAnnuaire(main) {
           <td>${p.signature ? `<img src="${p.signature}" style="height:24px;max-width:90px;object-fit:contain">` : '<span class="muted small">—</span>'}</td>
           <td><div class="acts">
             ${p.archive ? `<button class="btn sm primary" data-restore="${p.id}">Restaurer</button>` : `<button class="btn sm" data-contrat="${p.id}">Nouveau contrat</button>`}
-            ${role === 'titulaire' ? `<button class="btn sm" data-folder="${p.id}">Dossier</button>` : ''}
+            ${role === 'titulaire' ? `<button class="btn sm icone" data-folder="${p.id}" title="Ouvrir le dossier des contrats" aria-label="Ouvrir le dossier des contrats">${ICONS.dossierWin}</button>` : ''}
             <button class="btn sm" data-edit="${p.id}">Modifier</button>
             ${p.archive ? '' : `<button class="btn sm" data-archive="${p.id}" title="Retirer des listes sans supprimer">Archiver</button>`}</div></td></tr>`;
       }).join('')}</tbody></table></div>`;
@@ -1178,8 +1189,9 @@ function renderAnnuaire(main) {
     $$('[data-contrat]', el).forEach((b) => b.onclick = () => go('contrat', { reset: true, [role === 'titulaire' ? 'titulaireId' : 'remplacantId']: b.dataset.contrat }));
     $$('[data-folder]', el).forEach((b) => b.onclick = async () => {
       const p = P.get(b.dataset.folder);
-      const dir = p.dossier || (S.data.settings.rootDir ? (await api.resolvePath({ baseDir: S.data.settings.rootDir, subDir: P.folderName(p), fileName: 'x' })).dir : '');
-      if (!dir || !(await api.exists(dir))) return toast('Aucun contrat n’a encore été rangé pour ce titulaire.');
+      const dir = p.dossier || (S.data.settings.rootDir ? await sousDossier(S.data.settings.rootDir, P.folderName(p)) : '');
+      if (!dir) return toast('Choisissez d’abord le dossier principal des contrats (Paramètres).');
+      try { await creerSousDossiers(dir); } catch (e) { return toast('Dossier inaccessible : ' + e.message, 'err'); }
       api.openPath(dir);
     });
   };
@@ -1194,7 +1206,8 @@ function renderHistorique(main) {
   const titus = P.list('titulaire', { tous: true });
   main.innerHTML = `
     <div class="page">
-      <div class="page-head"><h1>Historique des contrats</h1></div>
+      <div class="page-head"><h1>Historique des contrats</h1>
+        ${S.data.contrats.length ? '<button class="btn primary" data-import-signe>Importer un contrat signé…</button>' : ''}</div>
       <div class="toolbar">
         <select id="fT"><option value="">Tous les titulaires</option>${titus.map((p) => `<option value="${p.id}">${esc(P.label(p))}</option>`).join('')}</select>
         <input type="search" id="q" placeholder="Rechercher un nom…">
@@ -1209,6 +1222,7 @@ function renderHistorique(main) {
     const el = $('#hlist');
     if (!list.length) { el.innerHTML = `<div class="empty-state">${S.data.contrats.length ? 'Aucun résultat.' : 'Aucun contrat généré pour l’instant.'}</div>`; return; }
     const exists = await Promise.all(list.map((c) => api.exists(c.fichier)));
+    const signes = await Promise.all(list.map((c) => c.signe ? api.exists(c.signe) : false));
     const today = D.today();
     el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Rétro.</th><th>Fichier</th><th></th></tr></thead><tbody>
       ${list.map((c, i) => `<tr>
@@ -1216,14 +1230,19 @@ function renderHistorique(main) {
           ${c.debut <= today && c.fin >= today ? ' <span class="tag terre">en cours</span>' : c.debut > today ? ' <span class="tag">à venir</span>' : ''}</td>
         <td>${esc(c.titulaireNom)}</td><td>${esc(c.remplacantNom)}</td>
         <td>${c.retro ? esc(c.retro) + ' %' : '—'}</td>
-        <td>${exists[i] ? '<span class="tag">PDF</span>' : '<span class="tag grey" title="Fichier déplacé ou supprimé">introuvable</span>'}</td>
+        <td>${c.signe ? (signes[i] ? `<span class="tag terre" title="Signé, importé le ${esc(D.fr(c.signeLe || ''))}">Signé</span>` : '<span class="tag grey" title="Fichier signé déplacé ou supprimé">signé introuvable</span>')
+          : exists[i] ? '<span class="tag">À signer</span>' : '<span class="tag grey" title="Fichier déplacé ou supprimé">introuvable</span>'}</td>
         <td><div class="acts">
-          ${exists[i] ? `<button class="btn sm" data-open="${c.id}">Ouvrir</button><button class="btn sm" data-show="${c.id}">Dossier</button>` : ''}
+          ${signes[i] ? `<button class="btn sm" data-open-signe="${c.id}">Ouvrir le signé</button>` : exists[i] ? `<button class="btn sm" data-open="${c.id}">Ouvrir</button>` : ''}
+          ${signes[i] || exists[i] ? `<button class="btn sm icone" data-show="${c.id}" title="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ICONS.dossierWin}</button>` : ''}
+          <button class="btn sm" data-signe="${c.id}" title="${c.signe ? 'Remplacer le contrat signé' : 'Ranger le contrat signé dans « Contrats signés »'}">${c.signe ? 'Réimporter' : 'Importer signé'}</button>
           <button class="btn sm" data-redo="${c.id}" title="Nouveau contrat avec les mêmes personnes et conditions">Refaire</button>
           <button class="btn sm danger" data-del="${c.id}" title="Retirer de l’historique">×</button></div></td></tr>`).join('')}</tbody></table></div>`;
     const byId = (id) => S.data.contrats.find((c) => c.id === id);
     $$('[data-open]', el).forEach((b) => b.onclick = () => openContratFile(byId(b.dataset.open)));
-    $$('[data-show]', el).forEach((b) => b.onclick = () => api.showItem(byId(b.dataset.show).fichier));
+    $$('[data-show]', el).forEach((b) => b.onclick = async () => { const c = byId(b.dataset.show); api.showItem(c.signe && await api.exists(c.signe) ? c.signe : c.fichier); });
+    $$('[data-open-signe]', el).forEach((b) => b.onclick = () => openContratFile(byId(b.dataset.openSigne), true));
+    $$('[data-signe]', el).forEach((b) => b.onclick = async () => { if (await importerSigne(byId(b.dataset.signe))) draw(); });
     $$('[data-redo]', el).forEach((b) => b.onclick = () => go('contrat', { from: byId(b.dataset.redo) }));
     $$('[data-del]', el).forEach((b) => b.onclick = async () => {
       const c = byId(b.dataset.del);
@@ -1234,7 +1253,76 @@ function renderHistorique(main) {
   };
   $('#fT').onchange = draw;
   $('#q').oninput = draw;
+  const imp = $('[data-import-signe]', main);
+  if (imp) imp.onclick = async () => { if (await importerSigne(null)) draw(); };
   draw();
+}
+
+// ---- Contrat signé : copié dans « Contrats signés » du dossier du titulaire ----
+const nomFichier = (p) => String(p || '').split(/[\\/]/).pop();
+const dossierParent = (p) => String(p || '').replace(/[\\/][^\\/]*$/, '');
+
+// Contrat le plus probable pour un fichier : noms du titulaire / remplaçant et dates présents dans le nom
+function devinerContrat(fichier, liste) {
+  const n = norm(nomFichier(fichier));
+  let best = null, bestScore = 0;
+  for (const c of liste) {
+    let sc = 0;
+    if (norm(nomFichier(c.fichier).replace(/\.pdf$/i, '')) && n.includes(norm(nomFichier(c.fichier).replace(/\.pdf$/i, '')))) sc += 10;
+    for (const mot of norm(`${c.titulaireNom} ${c.remplacantNom}`).split(/\s+/)) if (mot.length > 2 && n.includes(mot)) sc += 2;
+    if (c.debut && n.includes(c.debut)) sc += 3;
+    if (!c.signe) sc += 1;
+    if (sc > bestScore) { best = c; bestScore = sc; }
+  }
+  return bestScore >= 3 ? best : null;
+}
+
+function choisirContrat(fichier) {
+  return new Promise((resolve) => {
+    const liste = [...S.data.contrats].sort((a, b) => (!!a.signe - !!b.signe) || b.debut.localeCompare(a.debut));
+    const devine = devinerContrat(fichier, liste);
+    let done = false;
+    const m = modal({
+      title: 'À quel contrat correspond ce fichier ?',
+      body: `<p class="muted small" style="margin-top:0">Fichier : <b>${esc(nomFichier(fichier))}</b></p>
+        <label class="field full"><span>Contrat</span><select id="selC">${liste.map((c) => `<option value="${c.id}" ${devine && devine.id === c.id ? 'selected' : ''}>${esc(D.range(c.debut, c.fin))} ${D.parse(c.debut).getFullYear()} — ${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}${c.signe ? ' (déjà signé)' : ''}</option>`).join('')}</select></label>
+        ${devine ? '<p class="hint">Contrat proposé d’après le nom du fichier : vérifiez-le.</p>' : ''}`,
+      footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Ranger</button>',
+      onClose: () => { if (!done) resolve(null); },
+    });
+    $('[data-c]', m.el).onclick = () => m.close();
+    $('[data-ok]', m.el).onclick = () => { done = true; const c = S.data.contrats.find((x) => x.id === $('#selC', m.el).value); m.close(); resolve(c || null); };
+  });
+}
+
+async function importerSigne(c) {
+  const src = await api.pickFile({ title: c ? `Contrat signé — ${c.titulaireNom} / ${c.remplacantNom}` : 'Choisir le contrat signé' });
+  if (!src) return false;
+  if (!c) { c = await choisirContrat(src); if (!c) return false; }
+  if (c.signe && await api.exists(c.signe)) {
+    const ok = await ask({ title: 'Contrat déjà signé', message: `Un contrat signé est déjà rangé pour cette période :<br><b>${esc(nomFichier(c.signe))}</b><br><br>Le remplacer par le nouveau fichier ?`, ok: 'Remplacer', focusCancel: true });
+    if (!ok) return false;
+  }
+  // Dossier du titulaire : celui de sa fiche, sinon celui du contrat généré
+  const T = P.get(c.titulaireId);
+  let base = T ? await targetDir(T) : null;
+  if (!base) {
+    if (!c.fichier) return false;
+    base = dossierParent(c.fichier);
+    if (nomFichier(base).toLowerCase() === DOSSIER_A_SIGNER.toLowerCase()) base = dossierParent(base);
+  }
+  try {
+    const dirs = await creerSousDossiers(base);
+    const ext = (nomFichier(src).match(/\.[^.]+$/) || ['.pdf'])[0].toLowerCase();
+    const racine = nomFichier(c.fichier).replace(/\.pdf$/i, '') || fileNameFor(c).replace(/\.pdf$/i, '');
+    const remplacer = c.signe && nomFichier(c.signe).toLowerCase() === (racine + ' - signé' + ext).toLowerCase();
+    const r = await api.copyInto({ src, dir: dirs.signes, fileName: `${racine} - signé${ext}`, mode: remplacer ? 'replace' : 'keep' });
+    if (!r.ok) { toast(r.error || 'Le rangement a échoué.', 'err'); return false; }
+    c.signe = r.path; c.signeLe = D.today();
+    await persist();
+    toast(`Contrat signé rangé dans « ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+    return true;
+  } catch (e) { toast('Erreur : ' + e.message, 'err'); return false; }
 }
 
 // ====================================================================

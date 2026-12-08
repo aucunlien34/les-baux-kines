@@ -333,3 +333,7 @@ html, body { min-width: 0; }
 .coul-perso { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent); cursor: pointer; margin-left: 4px; }
 .coul-perso input { width: 34px; height: 34px; padding: 0; border: 0; background: none; cursor: pointer; }
 .coul-mini { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: var(--c); vertical-align: -1px; }
+
+/* Bouton icône (dossier Windows) */
+.btn.icone { padding: 4px 8px; }
+.btn.icone svg { display: block; }
