@@ -104,6 +104,9 @@ const PLAN_CSS = `
 .pl-c.pl-we { background: #f6f3ee; }
 .pl-c.pl-hol { background: #f9ece3; }
 .pl-c.pl-out { background: #fbfaf8; }
+.pl-c.pl-vac { box-shadow: inset 0 3px 0 #6fa8cf; }
+.pl-v { font-size: 9px; font-weight: 400; color: #3d7ea6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-leg i.pl-vacleg { background: #fff; border: 1px solid #d9d2c6; border-top: 3px solid #6fa8cf; height: 7px; }
 .pl-n { font-size: 11px; font-weight: 600; color: #4a453f; display: flex; gap: 4px; align-items: baseline; white-space: nowrap; overflow: hidden; }
 .pl-f { font-size: 9px; font-weight: 400; color: #b8673d; overflow: hidden; text-overflow: ellipsis; }
 .pl-ev { --c: #2f6f73; background: var(--c); color: #fff; border: 1px solid var(--c); border-radius: 3px; font-size: 10px; line-height: 1.25; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -136,9 +139,12 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
   for (let d = 1; d <= nbJ; d++) {
     const iso = D.iso(new Date(y, m, d)), col = (decal + d - 1) % 7;
     const evs = periodes.filter((p) => iso >= p.debut && iso <= p.fin);
+    const vac = D.vacance(iso);
+    // Nom des vacances : au premier jour, au 1er du mois et chaque lundi (nom court dans les colonnes du week-end)
+    const vacNom = vac && (iso === vac.debut || d === 1 || col === 0) ? (col >= 5 || vac.nom.startsWith('Pont') ? vac.nom : 'Vacances : ' + vac.nom) : '';
     const montres = evs.length > maxParJour ? evs.slice(0, maxParJour - 1) : evs;
-    cells += `<div class="pl-c ${col >= 5 ? 'pl-we' : ''} ${feries[iso] ? 'pl-hol' : ''} ${ecran && iso === today ? 'pl-today' : ''}" data-day="${iso}">
-      <div class="pl-n">${d}${feries[iso] ? `<span class="pl-f">${esc(feries[iso])}</span>` : ''}</div>
+    cells += `<div class="pl-c ${col >= 5 ? 'pl-we' : ''} ${feries[iso] ? 'pl-hol' : ''} ${vac ? 'pl-vac' : ''} ${ecran && iso === today ? 'pl-today' : ''}" data-day="${iso}"${vac ? ` title="Vacances scolaires zone C : ${esc(vac.nom)} (${esc(D.range(vac.debut, vac.fin))})"` : ''}>
+      <div class="pl-n">${d}${feries[iso] ? `<span class="pl-f">${esc(feries[iso])}</span>` : vacNom ? `<span class="pl-v">${esc(vacNom)}</span>` : ''}</div>
       ${montres.map((p) => {
         const T = P.get(p.titulaireId);
         const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
@@ -162,7 +168,8 @@ function legendeHTML(tIds) {
   return `<div class="pl-leg">
     ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</span>`).join('')}
     <span><i style="--c:#6b655c"></i>remplacé (› remplaçant)</span>
-    <span><i class="pl-nr" style="--c:#6b655c"></i>non remplacé</span></div>`;
+    <span><i class="pl-nr" style="--c:#6b655c"></i>non remplacé</span>
+    <span><i class="pl-vacleg"></i>vacances scolaires (zone C)</span></div>`;
 }
 
 function etatRemplacement(p) {

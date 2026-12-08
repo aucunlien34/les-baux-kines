@@ -285,6 +285,7 @@ namespace LesBauxKines
                 case "fs:copyInto": return CopyInto(Str(args, "src"), Str(args, "dir"), Str(args, "fileName"), Str(args, "mode") ?? "keep");
                 case "app:shortcut": return CreateShortcuts();
                 case "update:check": return await CheckUpdate();
+                case "vacances:fetch": return await VacancesFetch();
                 case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
                 case "app:openUrl": OpenExternal(args as string); return true;
                 case "app:mailApp": return Native.MailApp();
@@ -548,6 +549,20 @@ namespace LesBauxKines
             }
             finally { Marshal.ReleaseComObject(shell); }
             return true;
+        }
+
+        // ---------------- Vacances scolaires (open data de l'Éducation nationale, académie de Montpellier = zone C) ----------------
+        async Task<string> VacancesFetch()
+        {
+            string depuis = DateTime.Today.AddYears(-1).ToString("yyyy-MM-dd");
+            string url = "https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records" +
+                "?where=" + Uri.EscapeDataString("location=\"Montpellier\" and end_date>=\"" + depuis + "\"") +
+                "&order_by=start_date&limit=100&select=description,start_date,end_date,population";
+            using (var wc = NewClient())
+            {
+                wc.Headers[HttpRequestHeader.Accept] = "application/json";
+                return await wc.DownloadStringTaskAsync(url);
+            }
         }
 
         // ---------------- Mises à jour (GitHub Releases) ----------------

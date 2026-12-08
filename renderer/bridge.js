@@ -37,6 +37,7 @@
     copyInto: (o) => call('fs:copyInto', o),
     createShortcut: () => call('app:shortcut'),
     checkUpdate: () => call('update:check'),
+    vacancesFetch: () => call('vacances:fetch'),
     installUpdate: (u) => call('update:install', u),
     openUrl: (u) => call('app:openUrl', u),
     mailApp: () => call('app:mailApp'),

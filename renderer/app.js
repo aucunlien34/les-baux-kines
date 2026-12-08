@@ -1606,6 +1606,8 @@ async function installUpdate(r) {
   if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }
   render();
   demarrerSync();
+  // Vacances scolaires : calendrier officiel actualisé en arrière-plan (au plus une fois par semaine)
+  VACANCES.actualiser().then((nouveau) => { if (nouveau && ['planning', 'contrat'].includes(S.view)) render(); });
   // Vérification au démarrage ; en cas d'échec réseau, nouvelles tentatives après 20 s, 1 min, 5 min
   const delays = [20000, 60000, 300000];
   const autoCheck = async (attempt) => {

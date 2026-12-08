@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.6
+- Vacances scolaires de la zone C (Hérault, académie de Montpellier) : liseré bleu et nom des vacances dans le planning (écran et PDF) et dans les calendriers de saisie, avec la légende. Dates officielles intégrées jusqu’à l’été 2028, puis actualisées automatiquement (au plus une fois par semaine) depuis le calendrier scolaire de l’Éducation nationale.
+
 ## 1.6.5
 - Planning : une absence qui se termine un samedi ou un dimanche s’arrête désormais au vendredi (le week-end n’est pas compté). La fiche de l’absence l’indique. Les absences déjà saisies sont corrigées au démarrage. Une absence qui ne couvre qu’un week-end n’est pas modifiée.
 

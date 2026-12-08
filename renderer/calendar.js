@@ -56,6 +56,8 @@ class RangeCalendar {
       if (dow === 0 || dow === 6) cls.push('we');
       if (iso === today) cls.push('today');
       if (hol[iso]) cls.push('hol');
+      const vac = D.vacance(iso);
+      if (vac) cls.push('vac');
       const busy = this.busyLabel(iso);
       if (busy) cls.push('busy');
       if (this.start && iso === this.start) cls.push('start');
@@ -63,7 +65,7 @@ class RangeCalendar {
       if (endPreview && iso === endPreview) cls.push('end');
       if (this.start && endPreview && iso > this.start && iso < endPreview) cls.push('in');
       if (!this.end && endPreview && iso !== this.start) cls.push('preview');
-      const title = [hol[iso], busy ? `Déjà remplacé : ${busy}` : null].filter(Boolean).join(' · ');
+      const title = [hol[iso], vac ? `Vacances scolaires (zone C) : ${vac.nom}` : null, busy ? `Déjà remplacé : ${busy}` : null].filter(Boolean).join(' · ');
       cells += `<button type="button" class="${cls.join(' ')}" data-iso="${iso}" ${title ? `title="${title}"` : ''}>${d}</button>`;
     }
     return `
@@ -89,6 +91,7 @@ class RangeCalendar {
         <div class="cal-legend">
           <span><i class="lg lg-sel"></i>Période</span>
           <span><i class="lg lg-hol"></i>Jour férié</span>
+          <span><i class="lg lg-vac"></i>Vacances scolaires (zone C)</span>
           <span><i class="lg lg-busy"></i>Déjà sous contrat</span>
         </div>
       </div>`;
