@@ -336,11 +336,7 @@ namespace LesBauxKines
 
         void SaveData(string s)
         {
-            Directory.CreateDirectory(dataDir);
-            string tmp = DataFile + ".tmp";
-            File.WriteAllText(tmp, s, utf8);
-            if (File.Exists(DataFile)) File.Replace(tmp, DataFile, DataFile + ".bak");
-            else File.Move(tmp, DataFile);
+            Fichiers.Ecrire(DataFile, s, DataFile + ".bak");
         }
 
         const string SyncFileName = "les-baux-kines-partage.json";
@@ -863,6 +859,49 @@ namespace LesBauxKines
                 return path;
             }
             finally { Marshal.ReleaseComObject(dlg); }
+        }
+    }
+
+    // Écriture sûre d'un fichier : fichier temporaire puis remplacement, avec nouvelles tentatives.
+    // Si un autre programme (antivirus, indexation, OneDrive…) bloque le remplacement, le contenu est écrit par-dessus.
+    static class Fichiers
+    {
+        static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+
+        public static void Ecrire(string file, string content, string backup)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            string tmp = file + ".tmp";
+            File.WriteAllText(tmp, content, Utf8);
+            Exception last = null;
+            for (int i = 0; i < 6; i++)
+            {
+                try
+                {
+                    if (File.Exists(file))
+                    {
+                        var attr = File.GetAttributes(file);
+                        if ((attr & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, attr & ~FileAttributes.ReadOnly);
+                        File.Replace(tmp, file, backup, true);
+                    }
+                    else File.Move(tmp, file);
+                    return;
+                }
+                catch (IOException ex) { last = ex; }
+                catch (UnauthorizedAccessException ex) { last = ex; }
+                Thread.Sleep(150 * (i + 1));
+            }
+            // Dernier recours : copie de sauvegarde puis écriture directe par-dessus
+            try
+            {
+                if (backup != null && File.Exists(file)) { try { File.Copy(file, backup, true); } catch { } }
+                File.Copy(tmp, file, true);
+                try { File.Delete(tmp); } catch { }
+            }
+            catch (Exception ex)
+            {
+                throw new IOException("Impossible d'enregistrer " + Path.GetFileName(file) + " (fichier bloqué par un autre programme ?) : " + ex.Message, last ?? ex);
+            }
         }
     }
 

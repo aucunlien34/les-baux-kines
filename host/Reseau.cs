@@ -102,20 +102,21 @@ namespace LesBauxKines
         {
             try { if (File.Exists(file)) cfg = json.Deserialize<LanConfig>(File.ReadAllText(file, Encoding.UTF8)); }
             catch { cfg = null; }
+            bool aEcrire = cfg == null;
             if (cfg == null) cfg = new LanConfig();
-            if (string.IsNullOrEmpty(cfg.Id)) cfg.Id = Guid.NewGuid().ToString("N");
-            if (cfg.Peers == null) cfg.Peers = new List<LanPeer>();
-            Save();
+            if (string.IsNullOrEmpty(cfg.Id)) { cfg.Id = Guid.NewGuid().ToString("N"); aEcrire = true; }
+            if (cfg.Peers == null) { cfg.Peers = new List<LanPeer>(); aEcrire = true; }
+            if (aEcrire) Save(); // un fichier déjà correct n'est pas réécrit au démarrage
         }
 
         void Save()
         {
             lock (gate)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(file));
-                string tmp = file + ".tmp";
-                File.WriteAllText(tmp, json.Serialize(cfg), new UTF8Encoding(false));
-                if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file);
+                // Un échec d'écriture ne doit jamais arrêter l'application : la configuration reste en mémoire
+                // et sera réécrite au prochain enregistrement.
+                try { Fichiers.Ecrire(file, json.Serialize(cfg), null); }
+                catch { }
             }
         }
 

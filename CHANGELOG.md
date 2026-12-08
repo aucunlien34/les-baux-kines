@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.4
+- Correction : l’application ne s’ouvrait plus (« Impossible de supprimer le fichier à remplacer ») quand un autre programme (antivirus, indexation, OneDrive…) gardait ouvert un de ses fichiers. L’enregistrement réessaie puis écrit directement par-dessus le fichier ; un échec d’écriture de la configuration réseau n’empêche plus le démarrage.
+
 ## 1.6.3
 - Couleur du titulaire visible : pastille dans l’en-tête de sa fiche (elle suit la couleur choisie) et devant son nom dans l’annuaire.
 - Le nom du contrat généré se termine par « - à signer » (le contrat signé importé garde le même nom, terminé par « - signé »).
