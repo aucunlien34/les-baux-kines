@@ -89,7 +89,7 @@ function bindContacts(root) {
   $$('[data-maps]', root).forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); api.openUrl(mapsUrl(b.dataset.maps)); });
   $$('[data-tel]', root).forEach((b) => b.onclick = async (e) => {
     e.preventDefault(); e.stopPropagation();
-    try { await navigator.clipboard.writeText(b.dataset.tel); toast('Numéro copié : ' + b.dataset.tel, 'ok'); }
+    try { await api.copyText(b.dataset.tel); toast('Numéro copié : ' + b.dataset.tel, 'ok'); }
     catch (err) { toast(b.dataset.tel); }
   });
 }
@@ -128,20 +128,46 @@ function envoyerFiche(x) {
   const defaut = (titus.find((t) => t.id !== moi && t.email) || titus.find((t) => t.email) || titus[0]).id;
   const m = modal({
     title: 'Envoyer la fiche par e-mail',
-    body: `<p class="muted" style="margin-top:0">Patient : <b>${esc(x.patient || '—')}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}. Choisissez le titulaire : le message s’ouvre dans votre messagerie (Outlook), déjà rédigé, pour le relire avant de l’envoyer.</p>
+    body: `<p class="muted" style="margin-top:0">Patient : <b>${esc(x.patient || '—')}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}. Choisissez le titulaire : le message s’ouvre dans votre messagerie, déjà rédigé, pour le relire avant de l’envoyer.</p>
       <div class="mail-choix">${titus.map((t) => `<label class="mail-dest"><input type="radio" name="dest" value="${t.id}" ${t.id === defaut ? 'checked' : ''}>
-        <span><b>${esc(P.display(t))}</b><br><span class="small ${t.email ? 'muted' : 'warn'}">${t.email ? esc(t.email) : 'Pas d’adresse e-mail : à compléter dans l’annuaire (sinon, saisissez-la dans la messagerie)'}</span></span></label>`).join('')}</div>`,
-    footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-go>✉ Ouvrir le message</button>',
+        <span><b>${esc(P.display(t))}</b><br><span class="small ${t.email ? 'muted' : 'warn'}">${t.email ? esc(t.email) : 'Pas d’adresse e-mail : à compléter dans l’annuaire (sinon, saisissez-la dans la messagerie)'}</span></span></label>`).join('')}</div>
+      <div class="notice info mail-info" hidden style="margin-top:12px"></div>`,
+    footer: '<button class="btn" data-c>Annuler</button><button class="btn" data-copy>📋 Copier le message</button><button class="btn primary" data-go>✉ Ouvrir le message</button>',
   });
-  $('[data-c]', m.el).onclick = () => m.close();
-  $('[data-go]', m.el).onclick = () => {
-    const id = ($('input[name=dest]:checked', m.el) || {}).value;
-    const t = P.get(id);
+  const info = $('.mail-info', m.el), go = $('[data-go]', m.el), copy = $('[data-copy]', m.el);
+  const montrer = (html) => { info.innerHTML = html; info.hidden = false; };
+  const sansMessagerie = (html) => {
+    go.style.display = 'none'; copy.classList.add('primary');
+    montrer(html);
+  };
+  const preparer = () => {
+    const t = P.get(($('input[name=dest]:checked', m.el) || {}).value);
     const sujet = 'Soins à domicile : ' + (x.patient || 'patient') + (x.postOp ? ' (post-op)' : '') + (x.dateDebut ? ' – début ' + D.fr(x.dateDebut) : '');
-    const url = 'mailto:' + encodeURIComponent((t && t.email) || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(sujet) + '&body=' + encodeURIComponent(ficheMailTexte(x, t));
-    api.openUrl(url);
+    return { t, sujet, texte: ficheMailTexte(x, t) };
+  };
+  // Messagerie installée ? (application qui ouvre les liens e-mail dans Windows)
+  api.mailApp().then((app) => {
+    if (!app) sansMessagerie('<b>Aucune messagerie (Outlook…) n’est installée sur ce PC.</b><br>Copiez le message, puis collez-le (Ctrl+V) dans votre messagerie en ligne (Gmail, Outlook.com…).');
+    else go.textContent = '✉ Ouvrir dans ' + app;
+  }).catch(() => {});
+  $('[data-c]', m.el).onclick = () => m.close();
+  copy.onclick = async () => {
+    const { t, sujet, texte } = preparer();
+    const tout = (t && t.email ? 'À : ' + t.email + '\r\n' : '') + 'Objet : ' + sujet + '\r\n\r\n' + texte;
+    try { await api.copyText(tout); } catch (e) { return toast('Copie impossible : ' + e.message, 'err'); }
     m.close();
-    toast('Message ouvert dans votre messagerie' + (t && t.email ? '' : ' (adresse à saisir)') + '.', 'ok');
+    toast('Message copié : collez-le (Ctrl+V) dans un nouveau message de votre messagerie.', 'ok');
+  };
+  go.onclick = async () => {
+    const { t, sujet, texte } = preparer();
+    const url = 'mailto:' + encodeURIComponent((t && t.email) || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(sujet) + '&body=' + encodeURIComponent(texte);
+    try { await api.openUrl(url); } catch (e) {
+      return sansMessagerie('<b>La messagerie n’a pas pu s’ouvrir.</b><br>Copiez le message, puis collez-le (Ctrl+V) dans votre messagerie.');
+    }
+    // La fenêtre reste ouverte : si rien ne s'est ouvert (Outlook non configuré…), on peut encore copier
+    go.textContent = '✉ Ouvrir à nouveau'; go.classList.remove('primary');
+    $('[data-c]', m.el).textContent = 'Fermer';
+    montrer('Le message s’est ouvert dans votre messagerie' + (t && t.email ? '' : ' (saisissez l’adresse du destinataire)') + '.<br><b>Rien ne s’est ouvert ?</b> Cliquez sur « Copier le message » et collez-le dans votre messagerie.');
   };
 }
 

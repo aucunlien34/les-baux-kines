@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.5.5
+- Envoi de la fiche par e-mail : si aucune messagerie (Outlook…) n’est installée, ou si elle ne s’ouvre pas, l’application propose « Copier le message » (destinataire, objet et texte), à coller dans Gmail, Outlook.com, etc. Le bouton indique la messagerie utilisée (« Ouvrir dans Outlook »).
+
 ## 1.5.4
 - Soins à domicile : bouton « ✉ Envoyer » (dans la liste et dans la fiche du patient). On choisit le titulaire et la messagerie (Outlook) s’ouvre avec son adresse et un message déjà rédigé : patient, post-op, motif, début des soins, fréquence, jours déjà pris, téléphone, adresse et lien d’itinéraire Google Maps.
 

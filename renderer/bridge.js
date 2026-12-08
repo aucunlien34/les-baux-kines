@@ -36,6 +36,8 @@
     checkUpdate: () => call('update:check'),
     installUpdate: (u) => call('update:install', u),
     openUrl: (u) => call('app:openUrl', u),
+    mailApp: () => call('app:mailApp'),
+    copyText: (t) => call('app:copy', t),
     syncRead: (dir) => call('sync:read', { dir }),
     syncWrite: (dir, content) => call('sync:write', { dir, content }),
     lanStatus: () => call('lan:status'),

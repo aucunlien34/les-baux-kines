@@ -269,6 +269,8 @@ namespace LesBauxKines
                 case "update:check": return await CheckUpdate();
                 case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
                 case "app:openUrl": OpenExternal(args as string); return true;
+                case "app:mailApp": return Native.MailApp();
+                case "app:copy": Clipboard.SetText(string.IsNullOrEmpty(args as string) ? " " : (string)args); return true;
                 case "lan:status": return lan.Status();
                 case "lan:startPairing": return lan.StartPairing();
                 case "lan:stopPairing": lan.StopPairing(); return true;
@@ -816,6 +818,26 @@ namespace LesBauxKines
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)] static extern uint AssocQueryString(int flags, int str, string assoc, string extra, StringBuilder outStr, ref uint outLen);
+
+        // Application qui ouvre les liens « mailto: » (Outlook, Courrier, Thunderbird…), ou null si aucune
+        public static string MailApp()
+        {
+            try
+            {
+                const int ASSOCF_IS_PROTOCOL = 0x1000, ASSOCSTR_EXECUTABLE = 2, ASSOCSTR_FRIENDLYAPPNAME = 4;
+                uint n = 1024; var sb = new StringBuilder(1024);
+                if (AssocQueryString(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, "mailto", null, sb, ref n) != 0 || sb.Length == 0) return null;
+                string exe = sb.ToString();
+                // Pas de messagerie : Windows renvoie son sélecteur « Ouvrir avec »
+                string bin = Path.GetFileName(exe).ToLowerInvariant();
+                if (bin == "openwith.exe" || bin == "rundll32.exe") return null;
+                n = 1024; sb = new StringBuilder(1024);
+                string name = AssocQueryString(ASSOCF_IS_PROTOCOL, ASSOCSTR_FRIENDLYAPPNAME, "mailto", null, sb, ref n) == 0 && sb.Length > 0 ? sb.ToString() : Path.GetFileNameWithoutExtension(exe);
+                return name;
+            }
+            catch { return null; }
+        }
 
         public static void FocusExisting()
         {
