@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.9
+- Barre du haut : les menus sont remplacés par les icônes des tuiles de l’accueil (nom en info-bulle). Titulaires et remplaçants partagent l’icône de l’annuaire, avec une pastille « T » ou « R ».
+
 ## 1.6.8
 - Planning (écran et PDF de l’agenda) : seuls les jours du lundi au vendredi sont affichés, les samedis et dimanches n’apparaissent plus.
 

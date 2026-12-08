@@ -1603,6 +1603,18 @@ async function installUpdate(r) {
   syncSnapshot();
   $('#brand').onclick = () => go('home');
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
+  // Barre du haut : icônes des tuiles (nom en info-bulle) ; T / R distinguent titulaires et remplaçants
+  const NAV_ICONES = {
+    titulaire: [ICONS.people, 'Titulaires', 'T'], remplacant: [ICONS.people, 'Remplaçants', 'R'], historique: [ICONS.history, 'Contrats (historique)'],
+    planning: [ICONS.calendar, 'Planning des absences'], domicile: [ICONS.house, 'Soins à domicile'], parametres: [ICONS.gear, 'Paramètres'],
+  };
+  $$('#topnav [data-nav]').forEach((b) => {
+    const x = NAV_ICONES[b.dataset.nav];
+    if (!x) return;
+    b.innerHTML = x[0] + (x[2] ? `<span class="nav-lettre">${x[2]}</span>` : '');
+    b.title = x[1]; b.setAttribute('aria-label', x[1]);
+    b.classList.add('nav-icone');
+  });
   $$('#topnav [data-nav]').forEach((b) => b.onclick = () => {
     const n = b.dataset.nav;
     if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n }); else go(n);

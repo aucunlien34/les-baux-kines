@@ -347,3 +347,9 @@ html, body { min-width: 0; }
 /* Vacances scolaires (zone C) dans le calendrier de saisie */
 .cal-day.vac::before { content: ''; position: absolute; top: 2px; left: 3px; right: 3px; height: 3px; border-radius: 2px; background: #6fa8cf; opacity: .85; }
 .lg-vac { background: #6fa8cf; height: 4px; vertical-align: 2px; }
+
+/* Barre du haut : boutons en icônes */
+.topnav button.nav-icone { position: relative; padding: 6px 9px; display: inline-flex; align-items: center; justify-content: center; }
+.topnav button.nav-icone svg { display: block; }
+.nav-lettre { position: absolute; right: 3px; bottom: 2px; min-width: 13px; height: 13px; padding: 0 2px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 9px; font-weight: 800; line-height: 13px; text-align: center; }
+.topnav button.on .nav-lettre { background: var(--accent-2, var(--accent)); }
