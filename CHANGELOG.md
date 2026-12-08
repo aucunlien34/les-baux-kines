@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 1.6.3
+- Couleur du titulaire visible : pastille dans l’en-tête de sa fiche (elle suit la couleur choisie) et devant son nom dans l’annuaire.
+- Le nom du contrat généré se termine par « - à signer » (le contrat signé importé garde le même nom, terminé par « - signé »).
+- Planning : 12 mois affichés par défaut.
+- Planning PDF (agenda ou liste) : une fenêtre demande la période (mois de début et de fin), proposée d’après l’affichage ; la mise en page de l’agenda s’y choisit aussi.
+
 ## 1.6.2
 - Nouvelle organisation du dossier de chaque titulaire : Contrats › 2026 › À signer et Contrats › 2026 › Signés. L’année est celle du début du remplacement.
 

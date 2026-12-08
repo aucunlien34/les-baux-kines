@@ -371,6 +371,10 @@ function openPersonEditor(person, role, onSaved) {
   };
   const pastille = (c) => `<i class="coul-mini" style="--c:${c}"></i>`;
   const dessinerCouleurs = () => {
+    const h2 = $('header h2', m.el);
+    let dot = $('.fiche-coul', h2);
+    if (!dot) { dot = document.createElement('i'); dot.className = 'fiche-coul'; dot.title = 'Couleur du titulaire'; h2.prepend(dot); }
+    dot.style.setProperty('--c', couleur);
     const cases = [...PLAN_COULEURS];
     if (!cases.includes(couleur)) cases.push(couleur);
     $('#coulChoix', m.el).innerHTML = cases.map((c) => {
@@ -681,7 +685,7 @@ function habituels(tId) {
 
 function fileNameFor(d) {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
-  return cleanName(`${d.debut || 'AAAA-MM-JJ'} - REMPLA ${T ? P.label(T) : '[Titulaire]'} par ${R ? P.label(R) : '[Remplaçant]'}`) + '.pdf';
+  return cleanName(`${d.debut || 'AAAA-MM-JJ'} - REMPLA ${T ? P.label(T) : '[Titulaire]'} par ${R ? P.label(R) : '[Remplaçant]'} - à signer`) + '.pdf';
 }
 
 function renderContrat(main) {
@@ -1194,7 +1198,7 @@ function renderAnnuaire(main) {
         const n = S.data.contrats.filter((c) => (role === 'titulaire' ? c.titulaireId : c.remplacantId) === p.id).length;
         const miss = missingFields(p);
         return `<tr>
-          <td><b>${esc(P.label(p))}</b>${p.archive ? `<div class="muted small">Archivé le ${esc(D.fr(p.archive))}</div>` : ''}${!p.archive && miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
+          <td>${role === 'titulaire' ? `<i class="pl-dot" style="--c:${couleurTitulaire(p.id)}" title="Couleur du titulaire"></i>` : ''}<b>${esc(P.label(p))}</b>${p.archive ? `<div class="muted small">Archivé le ${esc(D.fr(p.archive))}</div>` : ''}${!p.archive && miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
           <td>${esc(p.cdo || '—')}${p.numeroOrdre ? `<div class="muted small">n° ${esc(p.numeroOrdre)}</div>` : ''}</td>
           <td class="small">${esc(p.email || '')}<div class="muted">${esc(P.ville(p))}</div></td>
           <td>${n ? `<span class="tag">${n}</span>` : '<span class="muted">0</span>'}</td>
@@ -1339,7 +1343,7 @@ async function importerSigne(c) {
   try {
     const dirs = await creerSousDossiers(base, anneeContrat(c.debut));
     const ext = (nomFichier(src).match(/\.[^.]+$/) || ['.pdf'])[0].toLowerCase();
-    const racine = nomFichier(c.fichier).replace(/\.pdf$/i, '') || fileNameFor(c).replace(/\.pdf$/i, '');
+    const racine = (nomFichier(c.fichier) || fileNameFor(c)).replace(/\.pdf$/i, '').replace(/ - à signer$/i, '');
     const remplacer = c.signe && nomFichier(c.signe).toLowerCase() === (racine + ' - signé' + ext).toLowerCase();
     const r = await api.copyInto({ src, dir: dirs.signes, fileName: `${racine} - signé${ext}`, mode: remplacer ? 'replace' : 'keep' });
     if (!r.ok) { toast(r.error || 'Le rangement a échoué.', 'err'); return false; }

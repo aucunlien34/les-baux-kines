@@ -237,8 +237,54 @@ function listePDFHTML({ mois, periodes, titre, sousTitre, tIds }) {
     '.pl-lm { break-inside: auto; } .pl-lm h2 { break-after: avoid; } .pl-lt { font-size: 11px; }');
 }
 
-async function planningPDF(type) {
+// Demande la période du PDF (mois de début et de fin), proposée d'après l'affichage
+function demanderPeriodePDF(type) {
   const st = S.plan;
+  const fin = listeMois(st.debut, st.nb).pop();
+  const finTxt = `${fin[0]}-${String(fin[1] + 1).padStart(2, '0')}`;
+  return new Promise((resolve) => {
+    let done = false;
+    const m = modal({
+      title: type === 'agenda' ? 'Agenda PDF : période' : 'Liste PDF : période',
+      body: `<div class="grid2">
+          <label class="field"><span>Du mois</span><input type="month" id="pdfDu" value="${st.debut}"></label>
+          <label class="field"><span>Au mois (inclus)</span><input type="month" id="pdfAu" value="${finTxt}"></label>
+        </div>
+        ${type === 'agenda' ? `<label class="field" style="margin-top:12px"><span>Mise en page</span>
+          <select id="pdfFormat">
+            <option value="auto" ${st.format === 'auto' ? 'selected' : ''}>Automatique</option>
+            <option value="2" ${st.format === '2' ? 'selected' : ''}>2 mois par page</option>
+            <option value="1" ${st.format === '1' ? 'selected' : ''}>1 mois par page</option></select></label>` : ''}
+        <p class="hint" id="pdfInfo" style="margin-top:10px"></p>`,
+      footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Générer le PDF</button>',
+      onClose: () => { if (!done) resolve(null); },
+    });
+    const du = $('#pdfDu', m.el), au = $('#pdfAu', m.el), info = $('#pdfInfo', m.el), okBtn = $('[data-ok]', m.el);
+    const nbMois = () => {
+      if (!du.value || !au.value) return 0;
+      const [y0, m0] = du.value.split('-').map(Number), [y1, m1] = au.value.split('-').map(Number);
+      return (y1 - y0) * 12 + (m1 - m0) + 1;
+    };
+    const maj = () => {
+      const n = nbMois();
+      okBtn.disabled = n < 1 || n > 36;
+      info.textContent = n < 1 ? 'Le mois de fin doit être après le mois de début.' : n > 36 ? 'Au plus 36 mois.' : `${n} mois.`;
+    };
+    du.oninput = au.oninput = maj; maj();
+    $('[data-c]', m.el).onclick = () => m.close();
+    okBtn.onclick = () => {
+      done = true;
+      const r = { debut: du.value, nb: nbMois(), format: type === 'agenda' ? $('#pdfFormat', m.el).value : st.format };
+      m.close(); resolve(r);
+    };
+  });
+}
+
+async function planningPDF(type) {
+  const choix = await demanderPeriodePDF(type);
+  if (!choix) return;
+  const st = { ...S.plan, ...choix };
+  if (type === 'agenda') S.plan.format = choix.format;
   const mois = listeMois(st.debut, st.nb);
   const [from, to] = bornesMois(mois);
   const periodes = periodesAbsence(st.tIds, from, to);
@@ -269,7 +315,7 @@ async function planningPDF(type) {
 // Écran
 // --------------------------------------------------------------------
 function renderPlanning(main) {
-  const st = S.plan || (S.plan = { tIds: [], debut: D.today().slice(0, 7), nb: 4, vue: 'agenda', format: 'auto' });
+  const st = S.plan || (S.plan = { tIds: [], debut: D.today().slice(0, 7), nb: 12, vue: 'agenda', format: 'auto' });
   const titus = P.list('titulaire');
   st.tIds = st.tIds.filter((id) => P.get(id));
   const mois = listeMois(st.debut, st.nb);
@@ -296,10 +342,6 @@ function renderPlanning(main) {
           <select id="plNb" style="width:auto">${[1, 2, 3, 4, 6, 12].map((n) => `<option value="${n}" ${n === st.nb ? 'selected' : ''}>sur ${n} mois</option>`).join('')}</select>
           <div class="tabs"><button class="${st.vue === 'agenda' ? 'on' : ''}" data-vue="agenda">Agenda</button><button class="${st.vue === 'liste' ? 'on' : ''}" data-vue="liste">Liste par mois</button></div>
           <span style="flex:1"></span>
-          <select id="plFormat" style="width:auto" title="Mise en page de l’agenda PDF">
-            <option value="auto" ${st.format === 'auto' ? 'selected' : ''}>Agenda PDF : mise en page auto</option>
-            <option value="2" ${st.format === '2' ? 'selected' : ''}>2 mois par page</option>
-            <option value="1" ${st.format === '1' ? 'selected' : ''}>1 mois par page</option></select>
           <button class="btn" data-pdf="agenda">Agenda PDF</button>
           <button class="btn" data-pdf="liste">Liste PDF</button>
         </div>
@@ -322,7 +364,6 @@ function renderPlanning(main) {
   });
   $('#plDebut').onchange = (e) => { if (e.target.value) { st.debut = e.target.value; render(); } };
   $('#plNb').onchange = (e) => { st.nb = Number(e.target.value); render(); };
-  $('#plFormat').onchange = (e) => { st.format = e.target.value; };
   $$('[data-vue]', main).forEach((b) => b.onclick = () => { st.vue = b.dataset.vue; render(); });
   $$('[data-pdf]', main).forEach((b) => b.onclick = async () => {
     b.disabled = true;
