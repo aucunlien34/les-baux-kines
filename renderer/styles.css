@@ -71,7 +71,7 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .field > span { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .field .hint { font-size: 12px; color: var(--ink-2); font-weight: 400; }
 .full { grid-column: 1 / -1; }
-input[type=text], input[type=email], input[type=number], input[type=date], input[type=search], select, textarea {
+input[type=text], input[type=email], input[type=tel], input[type=number], input[type=date], input[type=search], select, textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); outline: none;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -312,3 +312,8 @@ html, body { min-width: 0; }
 .pair-row { justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .pin-input { font-size: 30px !important; letter-spacing: .4em; text-align: center; font-variant-numeric: lining-nums tabular-nums; max-width: 240px; }
 @media (max-width: 720px) { .pair-grid { grid-template-columns: 1fr; } }
+
+/* Soins à domicile : adresse (Google Maps) et téléphone cliquables */
+.dom-contact { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
+.dom-lien { background: none; border: 0; padding: 1px 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
+.dom-lien:hover { text-decoration: underline; }

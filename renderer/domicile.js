@@ -49,7 +49,7 @@ function renderDomiciles(main) {
         return `<tr class="${x.postOp ? 'dom-postop' : ''}">
           <td><b>${esc(x.patient)}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}
             ${x.motif ? `<div class="small">${esc(x.motif)}</div>` : ''}
-            ${x.adresse || x.telephone ? `<div class="muted small">${esc((x.adresse || '').replace(/\n/g, ', '))}${x.adresse && x.telephone ? ' · ' : ''}${esc(x.telephone || '')}</div>` : ''}</td>
+            ${x.adresse || x.telephone ? `<div class="dom-contact small">${x.adresse ? `<button class="dom-lien" data-maps="${esc(x.adresse)}" title="Ouvrir dans Google Maps">📍 ${esc(x.adresse.replace(/\n/g, ', '))}</button>` : ''}${x.telephone ? `<button class="dom-lien" data-tel="${esc(telFormat(x.telephone))}" title="Cliquer pour copier le numéro">📞 ${esc(telFormat(x.telephone))}</button>` : ''}</div>` : ''}</td>
           <td class="small">${x.dateAppel ? esc(D.fr(x.dateAppel)) : '—'}</td>
           <td class="small">${x.dateDebut ? esc(D.dayShort(x.dateDebut)) + '/' + D.parse(x.dateDebut).getFullYear() : '—'}</td>
           <td><b>${f}</b> × / sem.</td>
@@ -71,6 +71,26 @@ function renderDomiciles(main) {
   $('#domMoi').onchange = async (e) => { S.data.settings.moi = e.target.value; await persist(); };
   $$('[data-edit]', el).forEach((b) => b.onclick = () => openDomicileEditor(S.data.domiciles.find((x) => x.id === b.dataset.edit)));
   $$('[data-dom]', el).forEach((b) => b.onclick = () => basculerJour(b.dataset.dom, b.dataset.j));
+  bindContacts(el);
+}
+
+// Téléphone français écrit par paires (0612345678 → 06 12 34 56 78)
+function telFormat(t) {
+  const v = String(t || '').trim();
+  const d = v.replace(/[^\d+]/g, '');
+  if (/^0\d{9}$/.test(d)) return d.replace(/(\d{2})(?=\d)/g, '$1 ');
+  if (/^\+33\d{9}$/.test(d)) return '+33 ' + d.slice(3, 4) + ' ' + d.slice(4).replace(/(\d{2})(?=\d)/g, '$1 ');
+  return v;
+}
+const mapsUrl = (adresse) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(adresse || '').replace(/\s*\n\s*/g, ', '));
+
+function bindContacts(root) {
+  $$('[data-maps]', root).forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); api.openUrl(mapsUrl(b.dataset.maps)); });
+  $$('[data-tel]', root).forEach((b) => b.onclick = async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    try { await navigator.clipboard.writeText(b.dataset.tel); toast('Numéro copié : ' + b.dataset.tel, 'ok'); }
+    catch (err) { toast(b.dataset.tel); }
+  });
 }
 
 async function basculerJour(id, j) {
@@ -115,8 +135,9 @@ function openDomicileEditor(item) {
           <span><b>Post-opératoire</b> <span class="muted small">(le patient sera signalé par l’étiquette</span> <span class="tag postop">Post-op</span><span class="muted small">)</span></span></label>
         <label class="field"><span>Fréquence <span class="hint">(nombre de fois par semaine, du lundi au vendredi)</span></span>
           <select name="frequence">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === domFreq(x) ? 'selected' : ''}>${n} fois par semaine</option>`).join('')}</select></label>
-        <label class="field"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(x.telephone)}"></label>
-        <label class="field full"><span>Adresse</span><textarea name="adresse" rows="2" placeholder="N° et rue&#10;Code postal Ville">${esc(x.adresse)}</textarea></label>
+        <label class="field"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(telFormat(x.telephone))}" placeholder="06 12 34 56 78"></label>
+        <label class="field full"><span>Adresse</span><textarea name="adresse" rows="2" placeholder="N° et rue&#10;Code postal Ville">${esc(x.adresse)}</textarea>
+          <button type="button" class="link-btn small" data-voirmaps style="align-self:flex-start">📍 Voir sur Google Maps</button></label>
         <label class="field full"><span>Notes</span><textarea name="notes" rows="2">${esc(x.notes)}</textarea></label>
       </form>`,
     footer: `${isNew ? '' : `<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>
@@ -125,10 +146,16 @@ function openDomicileEditor(item) {
   });
   const f = $('#df', m.el);
   bindCaps(f.adresse, 'adresse');
+  f.telephone.addEventListener('blur', () => { f.telephone.value = telFormat(f.telephone.value); });
+  const voir = $('[data-voirmaps]', m.el);
+  const majVoir = () => { voir.style.visibility = f.adresse.value.trim() ? 'visible' : 'hidden'; };
+  majVoir(); f.adresse.addEventListener('input', majVoir);
+  voir.onclick = (e) => { e.preventDefault(); api.openUrl(mapsUrl(CAP.adresse(f.adresse.value.trim()))); };
   const lire = () => {
     const fd = new FormData(f);
     for (const k of ['patient', 'telephone', 'adresse', 'dateAppel', 'dateDebut', 'motif', 'notes']) x[k] = String(fd.get(k) || '').trim();
     x.adresse = CAP.adresse(x.adresse);
+    x.telephone = telFormat(x.telephone);
     x.postOp = !!fd.get('postOp');
     x.frequence = Number(fd.get('frequence')) || 1;
   };

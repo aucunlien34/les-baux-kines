@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.5.3
+- Soins à domicile : cliquez sur l’adresse du patient pour l’ouvrir dans Google Maps (aussi depuis sa fiche, « Voir sur Google Maps »).
+- Le numéro de téléphone du patient est affiché dans la liste, écrit par paires (06 12 34 56 78) ; un clic le copie.
+
 ## 1.5.2
 - Mise à jour sans installateur : l’application télécharge la nouvelle version (archive vérifiée), remplace elle-même ses fichiers et redémarre en quelques secondes. Les antivirus (Bitdefender…) ne bloquent plus la mise à jour. Vos données sont sauvegardées juste avant, comme d’habitude.
 
