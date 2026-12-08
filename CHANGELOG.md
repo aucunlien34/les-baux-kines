@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.5.8
+- Annuaire : les titulaires et les remplaçants peuvent être archivés (bouton « Archiver » dans la liste ou dans la fiche). Une fiche archivée n’apparaît plus dans les listes de choix (nouveau contrat, planning, soins à domicile) ; ses contrats restent dans l’historique. Le bouton « Archivés » de l’annuaire les affiche, avec « Restaurer » pour les remettre.
+
 ## 1.5.7
 - Correction : dans la fiche, une signature ne déborde plus de son cadre, quelle que soit la forme de l’image.
 - Signature importée : les marges blanches ou transparentes autour du trait sont retirées automatiquement, pour une signature bien visible à l’écran et sur le contrat.

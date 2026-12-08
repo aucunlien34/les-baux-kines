@@ -19,7 +19,7 @@ function couleursTitulaires() {
   }
   return map;
 }
-function couleurTitulaire(id) { return couleursTitulaires()[id] || PLAN_COULEURS[0]; }
+function couleurTitulaire(id) { const p = P.get(id); return couleursTitulaires()[id] || (p && p.couleur) || PLAN_COULEURS[0]; }
 // « DUPONT A. »
 const nomCourt = (p) => (p ? `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);

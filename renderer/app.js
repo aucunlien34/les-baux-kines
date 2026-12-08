@@ -52,8 +52,10 @@ async function persist() {
 
 const P = {
   get: (id) => S.data.personnes.find((p) => p.id === id) || null,
-  list: (role) => S.data.personnes.filter((p) => p.role === role)
+  // Les fiches archivées n'apparaissent plus dans les listes de choix (option tous: true pour les inclure)
+  list: (role, opts = {}) => S.data.personnes.filter((p) => p.role === role && (opts.tous || !p.archive))
     .sort((a, b) => norm(a.nom + ' ' + a.prenom).localeCompare(norm(b.nom + ' ' + b.prenom))),
+  archives: (role) => P.list(role, { tous: true }).filter((p) => p.archive),
   label: (p) => (p ? `${(p.nom || '').toUpperCase()} ${p.prenom || ''}`.trim() : '—'),
   display: (p) => (p ? nomComplet(p) : '—'),
   folderName: (p) => cleanName(P.label(p)),
@@ -341,7 +343,7 @@ function openPersonEditor(person, role, onSaved) {
         <label class="field full"><span>Notes <span class="hint">(internes, n’apparaissent pas sur le contrat)</span></span>
           <textarea name="notes" rows="2">${esc(p.notes)}</textarea></label>
       </form>`,
-    footer: `${!isNew ? '<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>' : ''}
+    footer: `${!isNew ? `<button class="btn danger" data-del>Supprimer</button><button class="btn" data-arch style="margin-right:auto">${p.archive ? 'Restaurer' : 'Archiver'}</button>` : ''}
       <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
   });
   const f = $('#pf', m.el);
@@ -455,6 +457,11 @@ function openPersonEditor(person, role, onSaved) {
 
   $('[data-cancel]', m.el).onclick = () => m.close();
   if (!isNew) {
+    $('[data-arch]', m.el).onclick = async () => {
+      const cible = P.get(p.id);
+      if (!cible) return;
+      if (await archiverPersonne(cible, !cible.archive)) { m.close(); onSaved && onSaved(cible); render(); }
+    };
     $('[data-del]', m.el).onclick = async () => {
       const n = S.data.contrats.filter((c) => c.titulaireId === p.id || c.remplacantId === p.id).length;
       const ok = await ask({ title: 'Supprimer de l’annuaire ?', message: `${esc(P.display(p))} sera retiré(e) de l’annuaire.${n ? `<br><br>Les ${n} contrat(s) de l’historique et leurs PDF sont conservés.` : ''}`, ok: 'Supprimer', danger: true });
@@ -1100,8 +1107,27 @@ async function openContratFile(c) {
 // ====================================================================
 // ANNUAIRE
 // ====================================================================
+async function archiverPersonne(p, archiver) {
+  const qui = esc(P.display(p));
+  if (archiver) {
+    const ok = await ask({
+      title: 'Archiver cette fiche ?',
+      message: `<b>${qui}</b> n’apparaîtra plus dans les listes (nouveau contrat, planning, soins à domicile).<br><br>
+        Ses contrats restent dans l’historique, ses PDF ne sont pas touchés, et la fiche peut être restaurée à tout moment (Annuaire → Archivés).`,
+      ok: 'Archiver',
+    });
+    if (!ok) return false;
+    p.archive = D.today();
+  } else delete p.archive;
+  await persist();
+  toast(archiver ? `${P.display(p)} archivé(e).` : `${P.display(p)} restauré(e) dans l’annuaire.`, 'ok');
+  return true;
+}
+
 function renderAnnuaire(main) {
   const role = S.annuaireTab;
+  const voirArch = !!S.annuaireArch;
+  const nbArch = P.archives(role).length;
   main.innerHTML = `
     <div class="page">
       <div class="page-head"><h1>Annuaire</h1>
@@ -1112,17 +1138,21 @@ function renderAnnuaire(main) {
           <button class="${role === 'remplacant' ? 'on' : ''}" data-tab="remplacant">Remplaçants (${P.list('remplacant').length})</button>
         </div>
         <input type="search" id="q" placeholder="Rechercher…">
+        ${nbArch || voirArch ? `<button class="btn sm ${voirArch ? 'primary' : ''}" data-arch>${voirArch ? '← Retour aux fiches actives' : `🗄 Archivés (${nbArch})`}</button>` : ''}
       </div>
+      ${voirArch ? '<div class="notice info" style="margin:0 0 12px">Fiches archivées : elles n’apparaissent plus dans les listes de choix. « Restaurer » les remet dans l’annuaire.</div>' : ''}
       <div id="alist"></div>
     </div>`;
-  $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.annuaireTab = b.dataset.tab; render(); });
+  $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.annuaireTab = b.dataset.tab; S.annuaireArch = false; render(); });
+  const arch = $('[data-arch]', main);
+  if (arch) arch.onclick = () => { S.annuaireArch = !voirArch; render(); };
   $('[data-new]', main).onclick = () => openPersonEditor(null, role, () => render());
   const draw = () => {
     const q = norm($('#q').value);
-    const list = P.list(role).filter((p) => !q || norm(`${p.nom} ${p.prenom} ${p.cdo} ${p.email} ${p.adresse}`).includes(q));
+    const list = (voirArch ? P.archives(role) : P.list(role)).filter((p) => !q || norm(`${p.nom} ${p.prenom} ${p.cdo} ${p.email} ${p.adresse}`).includes(q));
     const el = $('#alist');
     if (!list.length) {
-      el.innerHTML = `<div class="empty-state">${P.list(role).length ? 'Aucun résultat.' : `Aucun ${role === 'titulaire' ? 'titulaire' : 'remplaçant'} enregistré pour l’instant.<br>Les fiches créées depuis un contrat apparaissent aussi ici.`}</div>`;
+      el.innerHTML = `<div class="empty-state">${voirArch ? (nbArch ? 'Aucun résultat.' : 'Aucune fiche archivée.') : P.list(role).length ? 'Aucun résultat.' : `Aucun ${role === 'titulaire' ? 'titulaire' : 'remplaçant'} enregistré pour l’instant.<br>Les fiches créées depuis un contrat apparaissent aussi ici.`}</div>`;
       return;
     }
     el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr>
@@ -1131,17 +1161,20 @@ function renderAnnuaire(main) {
         const n = S.data.contrats.filter((c) => (role === 'titulaire' ? c.titulaireId : c.remplacantId) === p.id).length;
         const miss = missingFields(p);
         return `<tr>
-          <td><b>${esc(P.label(p))}</b>${miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
+          <td><b>${esc(P.label(p))}</b>${p.archive ? `<div class="muted small">Archivé le ${esc(D.fr(p.archive))}</div>` : ''}${!p.archive && miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
           <td>${esc(p.cdo || '—')}${p.numeroOrdre ? `<div class="muted small">n° ${esc(p.numeroOrdre)}</div>` : ''}</td>
           <td class="small">${esc(p.email || '')}<div class="muted">${esc(P.ville(p))}</div></td>
           <td>${n ? `<span class="tag">${n}</span>` : '<span class="muted">0</span>'}</td>
           <td>${p.signature ? `<img src="${p.signature}" style="height:24px;max-width:90px;object-fit:contain">` : '<span class="muted small">—</span>'}</td>
           <td><div class="acts">
-            <button class="btn sm" data-contrat="${p.id}">Nouveau contrat</button>
+            ${p.archive ? `<button class="btn sm primary" data-restore="${p.id}">Restaurer</button>` : `<button class="btn sm" data-contrat="${p.id}">Nouveau contrat</button>`}
             ${role === 'titulaire' ? `<button class="btn sm" data-folder="${p.id}">Dossier</button>` : ''}
-            <button class="btn sm" data-edit="${p.id}">Modifier</button></div></td></tr>`;
+            <button class="btn sm" data-edit="${p.id}">Modifier</button>
+            ${p.archive ? '' : `<button class="btn sm" data-archive="${p.id}" title="Retirer des listes sans supprimer">Archiver</button>`}</div></td></tr>`;
       }).join('')}</tbody></table></div>`;
     $$('[data-edit]', el).forEach((b) => b.onclick = () => openPersonEditor(P.get(b.dataset.edit), role, () => render()));
+    $$('[data-archive]', el).forEach((b) => b.onclick = async () => { if (await archiverPersonne(P.get(b.dataset.archive), true)) render(); });
+    $$('[data-restore]', el).forEach((b) => b.onclick = async () => { await archiverPersonne(P.get(b.dataset.restore), false); if (!P.archives(role).length) S.annuaireArch = false; render(); });
     $$('[data-contrat]', el).forEach((b) => b.onclick = () => go('contrat', { reset: true, [role === 'titulaire' ? 'titulaireId' : 'remplacantId']: b.dataset.contrat }));
     $$('[data-folder]', el).forEach((b) => b.onclick = async () => {
       const p = P.get(b.dataset.folder);
@@ -1158,7 +1191,7 @@ function renderAnnuaire(main) {
 // HISTORIQUE
 // ====================================================================
 function renderHistorique(main) {
-  const titus = P.list('titulaire');
+  const titus = P.list('titulaire', { tous: true });
   main.innerHTML = `
     <div class="page">
       <div class="page-head"><h1>Historique des contrats</h1></div>
