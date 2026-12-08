@@ -1,5 +1,8 @@
 # Nouveautés
 
+## 1.6.8
+- Planning (écran et PDF de l’agenda) : seuls les jours du lundi au vendredi sont affichés, les samedis et dimanches n’apparaissent plus.
+
 ## 1.6.7
 - Remplaçants : plus de signature ni de paraphe enregistrés, ils signent et paraphent eux-mêmes chaque contrat. Les signatures déjà enregistrées pour des remplaçants sont supprimées.
 - Fiche remplaçant : nouveau champ « Téléphone » (mis en forme automatiquement), affiché dans l’annuaire et au moment du contrat.

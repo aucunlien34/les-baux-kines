@@ -98,7 +98,7 @@ function maxSimultane(periodes, from, to) {
 const PLAN_CSS = `
 .pl-mois { display: flex; flex-direction: column; min-height: 0; }
 .pl-titre { font-family: Georgia, serif; font-size: 17px; font-weight: 600; margin: 0 0 6px; }
-.pl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, .5fr) minmax(0, .5fr); border-top: 1px solid #d9d2c6; border-left: 1px solid #d9d2c6; }
+.pl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid #d9d2c6; border-left: 1px solid #d9d2c6; }
 .pl-h { font-size: 11px; font-weight: 600; color: #6b655c; text-align: center; padding: 3px 0; background: #f3efe8; border-right: 1px solid #d9d2c6; border-bottom: 1px solid #d9d2c6; }
 .pl-c { border-right: 1px solid #d9d2c6; border-bottom: 1px solid #d9d2c6; padding: 2px 3px; overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 .pl-c.pl-we { background: #f6f3ee; }
@@ -129,21 +129,25 @@ const PLAN_CSS = `
 (function () { const s = document.createElement('style'); s.textContent = PLAN_CSS; document.head.appendChild(s); })();
 
 function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
-  const premier = new Date(y, m, 1), nbJ = new Date(y, m + 1, 0).getDate();
-  const decal = (premier.getDay() + 6) % 7;
-  const semaines = Math.ceil((decal + nbJ) / 7);
+  // Du lundi au vendredi seulement : samedis et dimanches ne sont pas affichés
+  const nbJ = new Date(y, m + 1, 0).getDate();
+  const jours = [];
+  for (let d = 1; d <= nbJ; d++) { const col = (new Date(y, m, d).getDay() + 6) % 7; if (col < 5) jours.push([d, col]); }
+  const decal = jours[0][1];
+  const semaines = Math.ceil((decal + jours.length) / 5);
   const today = D.today(), feries = D.holidays(y);
-  const vide = (i) => `<div class="pl-c pl-out ${i % 7 >= 5 ? 'pl-we' : ''}"></div>`;
+  const vide = () => '<div class="pl-c pl-out"></div>';
   let cells = '';
-  for (let i = 0; i < decal; i++) cells += vide(i);
-  for (let d = 1; d <= nbJ; d++) {
-    const iso = D.iso(new Date(y, m, d)), col = (decal + d - 1) % 7;
+  for (let i = 0; i < decal; i++) cells += vide();
+  for (const [d, col] of jours) {
+    const iso = D.iso(new Date(y, m, d));
+    const premierAffiche = d === jours[0][0];
     const evs = periodes.filter((p) => iso >= p.debut && iso <= p.fin);
     const vac = D.vacance(iso);
-    // Nom des vacances : au premier jour, au 1er du mois et chaque lundi (nom court dans les colonnes du week-end)
-    const vacNom = vac && (iso === vac.debut || d === 1 || col === 0) ? (col >= 5 || vac.nom.startsWith('Pont') ? vac.nom : 'Vacances : ' + vac.nom) : '';
+    // Nom des vacances : premier jour affiché du mois, chaque lundi, ou début en semaine
+    const vacNom = vac && (iso === vac.debut || premierAffiche || col === 0) ? (vac.nom.startsWith('Pont') ? vac.nom : 'Vacances : ' + vac.nom) : '';
     const montres = evs.length > maxParJour ? evs.slice(0, maxParJour - 1) : evs;
-    cells += `<div class="pl-c ${col >= 5 ? 'pl-we' : ''} ${feries[iso] ? 'pl-hol' : ''} ${vac ? 'pl-vac' : ''} ${ecran && iso === today ? 'pl-today' : ''}" data-day="${iso}"${vac ? ` title="Vacances scolaires zone C : ${esc(vac.nom)} (${esc(D.range(vac.debut, vac.fin))})"` : ''}>
+    cells += `<div class="pl-c ${feries[iso] ? 'pl-hol' : ''} ${vac ? 'pl-vac' : ''} ${ecran && iso === today ? 'pl-today' : ''}" data-day="${iso}"${vac ? ` title="Vacances scolaires zone C : ${esc(vac.nom)} (${esc(D.range(vac.debut, vac.fin))})"` : ''}>
       <div class="pl-n">${d}${feries[iso] ? `<span class="pl-f">${esc(feries[iso])}</span>` : vacNom ? `<span class="pl-v">${esc(vacNom)}</span>` : ''}</div>
       ${montres.map((p) => {
         const T = P.get(p.titulaireId);
@@ -154,11 +158,11 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
       ${evs.length > montres.length ? `<div class="pl-more">+ ${evs.length - montres.length} autre${evs.length - montres.length > 1 ? 's' : ''}</div>` : ''}
     </div>`;
   }
-  for (let i = decal + nbJ; i < semaines * 7; i++) cells += vide(i);
+  for (let i = decal + jours.length; i < semaines * 5; i++) cells += vide();
   return `<div class="pl-mois">
       <div class="pl-titre">${capFirst(MOIS[m])} ${y}</div>
       <div class="pl-grid" style="grid-template-rows:auto repeat(${semaines}, minmax(0, 1fr))">
-        ${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map((j) => `<div class="pl-h">${j}</div>`).join('')}
+        ${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => `<div class="pl-h">${j}</div>`).join('')}
         ${cells}
       </div></div>`;
 }
