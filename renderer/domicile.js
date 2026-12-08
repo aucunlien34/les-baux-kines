@@ -49,7 +49,7 @@ function renderDomiciles(main) {
         return `<tr class="${x.postOp ? 'dom-postop' : ''}">
           <td><b>${esc(x.patient)}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}
             ${x.motif ? `<div class="small">${esc(x.motif)}</div>` : ''}
-            ${x.adresse || x.telephone ? `<div class="dom-contact small">${x.adresse ? `<button class="dom-lien" data-maps="${esc(x.adresse)}" title="Ouvrir dans Google Maps">📍 ${esc(x.adresse.replace(/\n/g, ', '))}</button>` : ''}${x.telephone ? `<button class="dom-lien" data-tel="${esc(telFormat(x.telephone))}" title="Cliquer pour copier le numéro">📞 ${esc(telFormat(x.telephone))}</button>` : ''}</div>` : ''}</td>
+            ${x.adresse || x.telephone ? `<div class="dom-contact small">${x.adresse ? `<button class="dom-lien" data-maps="${esc(adresseComplete(x))}" title="Ouvrir dans Google Maps">📍 ${esc(adresseComplete(x).replace(/\n/g, ', '))}</button>` : ''}${x.telephone ? `<button class="dom-lien" data-tel="${esc(telFormat(x.telephone))}" title="Cliquer pour copier le numéro">📞 ${esc(telFormat(x.telephone))}</button>` : ''}</div>` : ''}</td>
           <td class="small">${x.dateAppel ? esc(D.fr(x.dateAppel)) : '—'}</td>
           <td class="small">${x.dateDebut ? esc(D.dayShort(x.dateDebut)) + '/' + D.parse(x.dateDebut).getFullYear() : '—'}</td>
           <td><b>${f}</b> × / sem.</td>
@@ -83,6 +83,23 @@ function telFormat(t) {
   if (/^\+33\d{9}$/.test(d)) return '+33 ' + d.slice(3, 4) + ' ' + d.slice(4).replace(/(\d{2})(?=\d)/g, '$1 ');
   return v;
 }
+// Adresse du patient : rue (x.adresse) + ville (x.ville, Poussan si vide)
+const VILLE_DEFAUT = '34560 Poussan';
+// Anciennes fiches (adresse sur plusieurs lignes) : la dernière ligne avec un code postal devient la ville
+function separerAdresse(x) {
+  if (x.ville !== undefined) return { rue: String(x.adresse || '').trim(), ville: String(x.ville || '').trim() };
+  const lignes = String(x.adresse || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const i = lignes.length > 1 ? lignes.length - 1 : -1;
+  if (i > 0 && /\b\d{5}\b|^[A-ZÀ-Ü]/.test(lignes[i])) return { rue: lignes.slice(0, i).join('\n'), ville: lignes[i] };
+  // Une seule ligne « rue, ville » : la partie après la dernière virgule est la ville (sauf si c'est un n° de rue)
+  const m = lignes.length === 1 && lignes[0].match(/^(.*\S)\s*,\s*([^,]+)$/);
+  if (m && !/^\d+\s*(bis|ter)?\s+\D/i.test(m[2])) return { rue: m[1], ville: m[2] };
+  return { rue: lignes.join('\n'), ville: '' };
+}
+function adresseComplete(x) {
+  const { rue, ville } = separerAdresse(x);
+  return rue ? `${rue}\n${ville || VILLE_DEFAUT}` : '';
+}
 const mapsUrl = (adresse) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(String(adresse || '').replace(/\s*\n\s*/g, ', '));
 
 function bindContacts(root) {
@@ -110,8 +127,8 @@ function ficheMailTexte(x, dest) {
   if (!x.termine) L.push(reste > 0 ? `Reste à pourvoir : ${reste} jour${reste > 1 ? 's' : ''} par semaine` : 'Prise en charge complète.');
   if (x.telephone) L.push('Téléphone : ' + telFormat(x.telephone));
   if (x.adresse) {
-    L.push('Adresse : ' + x.adresse.replace(/\s*\n\s*/g, ', '));
-    L.push('Itinéraire : ' + mapsUrl(x.adresse));
+    L.push('Adresse : ' + adresseComplete(x).replace(/\s*\n\s*/g, ', '));
+    L.push('Itinéraire : ' + mapsUrl(adresseComplete(x)));
   }
   if (x.dateAppel) L.push('Appel du ' + D.fr(x.dateAppel));
   if (x.notes) L.push('', 'Notes : ' + x.notes);
@@ -200,7 +217,8 @@ async function basculerJour(id, j) {
 
 function openDomicileEditor(item) {
   const isNew = !item;
-  const x = item ? structuredClone(item) : { id: uid(), patient: '', telephone: '', adresse: '', dateAppel: D.today(), dateDebut: '', motif: '', postOp: false, frequence: 2, jours: {}, termine: '', notes: '' };
+  const x = item ? structuredClone(item) : { id: uid(), patient: '', telephone: '', adresse: '', ville: '', dateAppel: D.today(), dateDebut: '', motif: '', postOp: false, frequence: 2, jours: {}, termine: '', notes: '' };
+  const adr0 = separerAdresse(x);
   const m = modal({
     title: isNew ? 'Nouvelle demande de soins à domicile' : x.patient,
     body: `
@@ -214,8 +232,9 @@ function openDomicileEditor(item) {
         <label class="field"><span>Fréquence <span class="hint">(nombre de fois par semaine, du lundi au vendredi)</span></span>
           <select name="frequence">${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${n === domFreq(x) ? 'selected' : ''}>${n} fois par semaine</option>`).join('')}</select></label>
         <label class="field"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(telFormat(x.telephone))}" placeholder="06 12 34 56 78"></label>
-        <label class="field full"><span>Adresse</span><textarea name="adresse" rows="2" placeholder="N° et rue&#10;Code postal Ville">${esc(x.adresse)}</textarea>
-          <button type="button" class="link-btn small" data-voirmaps style="align-self:flex-start">📍 Voir sur Google Maps</button></label>
+        <label class="field"><span>Adresse</span><input type="text" name="adresse" value="${esc(adr0.rue.replace(/\n/g, ', '))}" placeholder="N° et rue"></label>
+        <label class="field"><span>Ville</span><input type="text" name="ville" value="${esc(adr0.ville)}" placeholder="${VILLE_DEFAUT}"></label>
+        <div class="full"><button type="button" class="link-btn small" data-voirmaps>📍 Voir sur Google Maps</button></div>
         <label class="field full"><span>Notes</span><textarea name="notes" rows="2">${esc(x.notes)}</textarea></label>
       </form>`,
     footer: `${isNew ? '' : `<button class="btn danger" data-del style="margin-right:auto">Supprimer</button>
@@ -224,16 +243,17 @@ function openDomicileEditor(item) {
       <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
   });
   const f = $('#df', m.el);
-  bindCaps(f.adresse, 'adresse');
+  bindCaps(f.adresse, 'adresse'); bindCaps(f.ville, 'adresse');
   f.telephone.addEventListener('blur', () => { f.telephone.value = telFormat(f.telephone.value); });
   const voir = $('[data-voirmaps]', m.el);
-  const majVoir = () => { voir.style.visibility = f.adresse.value.trim() ? 'visible' : 'hidden'; };
+  const majVoir = () => { voir.parentElement.style.display = f.adresse.value.trim() ? '' : 'none'; };
   majVoir(); f.adresse.addEventListener('input', majVoir);
-  voir.onclick = (e) => { e.preventDefault(); api.openUrl(mapsUrl(CAP.adresse(f.adresse.value.trim()))); };
+  voir.onclick = (e) => { e.preventDefault(); api.openUrl(mapsUrl(adresseComplete({ adresse: CAP.adresse(f.adresse.value.trim()), ville: CAP.adresse(f.ville.value.trim()) }))); };
   const lire = () => {
     const fd = new FormData(f);
-    for (const k of ['patient', 'telephone', 'adresse', 'dateAppel', 'dateDebut', 'motif', 'notes']) x[k] = String(fd.get(k) || '').trim();
+    for (const k of ['patient', 'telephone', 'adresse', 'ville', 'dateAppel', 'dateDebut', 'motif', 'notes']) x[k] = String(fd.get(k) || '').trim();
     x.adresse = CAP.adresse(x.adresse);
+    x.ville = CAP.adresse(x.ville) || (x.adresse ? VILLE_DEFAUT : ''); // case vide : Poussan
     x.telephone = telFormat(x.telephone);
     x.postOp = !!fd.get('postOp');
     x.frequence = Number(fd.get('frequence')) || 1;

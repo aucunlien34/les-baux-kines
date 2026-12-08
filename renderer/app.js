@@ -1603,9 +1603,9 @@ async function installUpdate(r) {
   syncSnapshot();
   $('#brand').onclick = () => go('home');
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
-  // Barre du haut : icônes des tuiles (nom en info-bulle) ; T / R distinguent titulaires et remplaçants
+  // Barre du haut : icônes des tuiles (nom en info-bulle)
   const NAV_ICONES = {
-    titulaire: [ICONS.people, 'Titulaires', 'T'], remplacant: [ICONS.people, 'Remplaçants', 'R'], historique: [ICONS.history, 'Contrats (historique)'],
+    annuaire: [ICONS.people, 'Annuaire (titulaires et remplaçants)'], historique: [ICONS.history, 'Contrats (historique)'],
     planning: [ICONS.calendar, 'Planning des absences'], domicile: [ICONS.house, 'Soins à domicile'], parametres: [ICONS.gear, 'Paramètres'],
   };
   $$('#topnav [data-nav]').forEach((b) => {

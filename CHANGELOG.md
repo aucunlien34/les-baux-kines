@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.10
+- Barre du haut : une seule icône « Annuaire » pour les titulaires et les remplaçants (elle rouvre le dernier onglet utilisé).
+- Soins à domicile : l’adresse du patient a une case « Ville » à part. Vide, elle vaut « 34560 Poussan » (écrit en grisé dans la case). Les adresses déjà saisies sont découpées automatiquement en rue + ville.
+
 ## 1.6.9
 - Barre du haut : les menus sont remplacés par les icônes des tuiles de l’accueil (nom en info-bulle). Titulaires et remplaçants partagent l’icône de l’annuaire, avec une pastille « T » ou « R ».
 
