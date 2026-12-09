@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.16
+
+- Anniversaires : à l’ouverture de l’application, une fenêtre signale l’anniversaire d’un titulaire (date de naissance de sa fiche), avec son âge. Affichée une fois par jour sur chaque PC. Né un 29 février : fêté le 28 les années non bissextiles.
+
 ## 1.6.15
 
 - Doublons fusionnés automatiquement (au démarrage et à chaque synchronisation) :

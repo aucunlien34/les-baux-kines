@@ -190,6 +190,38 @@ function toast(msg, kind = '', actions = []) {
   setTimeout(() => t.remove(), actions.length ? 9000 : 4000);
 }
 
+// Anniversaire d'un titulaire (date de naissance de sa fiche) : fenêtre à l'ouverture, une fois par jour sur ce PC.
+// Né un 29 février : fêté le 28 février les années non bissextiles.
+function anniversairesDuJour(iso = D.today()) {
+  const [an, mm, jj] = iso.split('-').map(Number);
+  const bissextile = (an % 4 === 0 && an % 100 !== 0) || an % 400 === 0;
+  return P.list('titulaire').filter((p) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.naissanceDate || '');
+    if (!m) return false;
+    let [m2, j2] = [Number(m[2]), Number(m[3])];
+    if (m2 === 2 && j2 === 29 && !bissextile) j2 = 28;
+    return m2 === mm && j2 === jj;
+  }).map((p) => ({ p, age: an - Number(p.naissanceDate.slice(0, 4)) }));
+}
+function annoncerAnniversaires() {
+  const today = D.today();
+  if (S.data.settings.annivVu === today) return;
+  const liste = anniversairesDuJour(today);
+  if (!liste.length) return;
+  S.data.settings.annivVu = today; // propre à ce PC (non synchronisé)
+  persist();
+  const lignes = liste.map(({ p, age }) => `<div style="font-size:1.15em;margin:6px 0"><b>${esc(P.display(p))}</b>${age > 0 && age < 120 ? ` <span class="muted">(${age} ans)</span>` : ''}</div>`).join('');
+  const m = modal({
+    title: liste.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour',
+    body: `<div style="text-align:center;line-height:1.5"><div style="font-size:48px;line-height:1.2">🎂🎉</div>
+      <p>${liste.length > 1 ? 'C’est aujourd’hui l’anniversaire de :' : 'C’est aujourd’hui l’anniversaire de'}</p>${lignes}
+      <p class="muted small" style="margin-top:12px">${liste.length > 1 ? 'Pensez à le leur souhaiter !' : 'Pensez à le lui souhaiter !'}</p></div>`,
+    footer: '<button class="btn primary" data-ok>Fermer</button>',
+  });
+  m.el.querySelector('[data-ok]').onclick = () => m.close();
+  m.el.querySelector('[data-ok]').focus();
+}
+
 function modal({ title, body, footer = '', wide = false, onClose }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
@@ -1675,6 +1707,7 @@ async function installUpdate(r) {
   if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }
   render();
   demarrerSync();
+  setTimeout(annoncerAnniversaires, 800);
   // Vacances scolaires : calendrier officiel actualisé en arrière-plan (au plus une fois par semaine)
   VACANCES.actualiser().then((nouveau) => { if (nouveau && ['planning', 'contrat'].includes(S.view)) render(); });
   // Vérification au démarrage ; en cas d'échec réseau, nouvelles tentatives après 20 s, 1 min, 5 min
