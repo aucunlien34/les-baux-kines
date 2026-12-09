@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.13
+
+- « Refaire » un contrat reprend tout le contrat à l’identique : dates de début et de fin, date limite de versement, « fait le / à », rétrocession, rayon, pénalité… Il suffit de modifier le ou les éléments voulus. Si la fin change, la date de versement suit avec le même écart.
+
 ## 1.6.12
 
 - Retirer un contrat de l’historique (erreur, coquille) ne fait plus disparaître l’absence du planning : la période reste comme absence du titulaire.

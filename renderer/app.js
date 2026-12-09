@@ -582,14 +582,18 @@ function newDraft(opts = {}) {
   if (opts.remplacantId) d.remplacantId = opts.remplacantId;
   if (opts.debut) { d.debut = opts.debut; d.fin = opts.fin || ''; }
   else if (!opts.from) proposerAbsence(d);
-  if (opts.from) { // « Refaire » depuis l'historique : mêmes parties et conditions, nouvelles dates
+  if (opts.from) { // « Refaire » depuis l'historique : contrat repris à l'identique (dates comprises), on ne change que ce qu'on veut
     const c = opts.from;
     if (P.get(c.titulaireId)) d.titulaireId = c.titulaireId;
     if (P.get(c.remplacantId)) d.remplacantId = c.remplacantId;
     Object.assign(d, {
+      debut: c.debut || '', fin: c.fin || '', faitLe: c.faitLe || d.faitLe,
       retro: c.retro || '', rayon: c.rayon || '', cdoConciliation: c.cdoConciliation || '', penalite: c.penalite || '',
-      faitA: c.faitA || '', versMode: c.dateVersement ? `j:${D.diffDays(c.fin, c.dateVersement)}` : '1m',
+      faitA: c.faitA || '',
+      versMode: c.dateVersement && c.fin ? `j:${D.diffDays(c.fin, c.dateVersement)}` : '1m',
     });
+    // Date limite de versement reprise telle quelle (elle suit la fin si on change la fin)
+    d.dateVersement = c.dateVersement || versementFrom(d.fin, d.versMode);
     d.touched = { retro: true, rayon: true, cdoConciliation: true, penalite: true, faitA: true, dateVersement: true };
   }
   autoFill(d);
