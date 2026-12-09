@@ -190,7 +190,7 @@ function toast(msg, kind = '', actions = []) {
   setTimeout(() => t.remove(), actions.length ? 9000 : 4000);
 }
 
-// Anniversaire d'un titulaire (date de naissance de sa fiche) : fenêtre à l'ouverture, une fois par jour sur ce PC.
+// Anniversaire d'un titulaire (date de naissance de sa fiche) : fenêtre à chaque ouverture de l'application.
 // Né un 29 février : fêté le 28 février les années non bissextiles.
 function anniversairesDuJour(iso = D.today()) {
   const [an, mm, jj] = iso.split('-').map(Number);
@@ -204,12 +204,8 @@ function anniversairesDuJour(iso = D.today()) {
   }).map((p) => ({ p, age: an - Number(p.naissanceDate.slice(0, 4)) }));
 }
 function annoncerAnniversaires() {
-  const today = D.today();
-  if (S.data.settings.annivVu === today) return;
-  const liste = anniversairesDuJour(today);
+  const liste = anniversairesDuJour();
   if (!liste.length) return;
-  S.data.settings.annivVu = today; // propre à ce PC (non synchronisé)
-  persist();
   const lignes = liste.map(({ p, age }) => `<div style="font-size:1.15em;margin:6px 0"><b>${esc(P.display(p))}</b>${age > 0 && age < 120 ? ` <span class="muted">(${age} ans)</span>` : ''}</div>`).join('');
   const m = modal({
     title: liste.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour',

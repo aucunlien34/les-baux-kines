@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.17
+
+- Anniversaires : la fenêtre s’affiche désormais à chaque ouverture de l’application le jour de l’anniversaire (et plus une seule fois par jour).
+
 ## 1.6.16
 
 - Anniversaires : à l’ouverture de l’application, une fenêtre signale l’anniversaire d’un titulaire (date de naissance de sa fiche), avec son âge. Affichée une fois par jour sur chaque PC. Né un 29 février : fêté le 28 les années non bissextiles.
