@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.6.15
+
+- Doublons fusionnés automatiquement (au démarrage et à chaque synchronisation) :
+  - fiches de l’annuaire en double (même rôle, même nom et prénom, saisies sur deux PC avant l’association) : une seule fiche est gardée, complétée avec les informations des autres ; contrats, absences, soins à domicile et conditions mémorisées y sont rattachés ;
+  - contrats en double (même titulaire, même remplaçant, mêmes dates) : un seul est gardé (le signé en priorité).
+- Les doublons retirés disparaissent aussi sur les autres PC et ne reviennent pas.
+
 ## 1.6.14
 
 - Synchronisation : correction de l’alerte « Écoute impossible sur le port 47812 » après une mise à jour automatique. L’ancienne version libère désormais ses ports avant de relancer la nouvelle, et si le port est encore occupé au démarrage, l’appli réessaie toute seule toutes les 5 secondes.

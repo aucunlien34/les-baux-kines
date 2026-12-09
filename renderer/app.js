@@ -1645,7 +1645,9 @@ async function installUpdate(r) {
 (async function init() {
   S.info = await api.info();
   S.data = normalize(await api.loadData());
+  const doublons = dedoublonner(S.data); // fiches et contrats en double (saisis sur deux PC avant l'association)
   syncSnapshot();
+  if (doublons) { await api.saveData(S.data); setTimeout(() => toast(`${doublons} doublon(s) fusionné(s) dans l’annuaire et l’historique.`, 'ok'), 1500); }
   $('#brand').onclick = () => go('home');
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
   // Barre du haut : icônes des tuiles (nom en info-bulle)

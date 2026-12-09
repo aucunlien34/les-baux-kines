@@ -86,9 +86,90 @@ function syncMerge(local, remote) {
   return out;
 }
 
+// --------------------------------------------------------------------
+// Doublons : même personne saisie sur deux PC avant l'association (identifiants différents),
+// même contrat en double. Fusion déterministe (même résultat sur chaque PC) :
+//  - fiches : même rôle + même nom + même prénom → une seule fiche (plus petit identifiant),
+//    champs vides complétés par les autres ; les contrats, absences, soins à domicile et
+//    conditions mémorisées sont rattachés à la fiche gardée ;
+//  - contrats : même titulaire, même remplaçant, mêmes dates → un seul (le signé, sinon le plus récent).
+// Les fiches et contrats retirés sont notés comme supprimés pour disparaître aussi sur l'autre PC.
+// Renvoie le nombre de doublons fusionnés.
+// --------------------------------------------------------------------
+function dedoublonner(data) {
+  const now = new Date().toISOString();
+  const nk = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  data.supprimes = data.supprimes || {};
+  let n = 0;
+  // 1) Fiches
+  const groupes = new Map();
+  for (const p of data.personnes || []) {
+    if (!nk(p.nom)) continue;
+    const k = p.role + '|' + nk(p.nom) + '|' + nk(p.prenom);
+    if (!groupes.has(k)) groupes.set(k, []);
+    groupes.get(k).push(p);
+  }
+  const remap = {};
+  for (const g of groupes.values()) {
+    if (g.length < 2) continue;
+    const id = g.map((p) => p.id).sort()[0];
+    const recents = [...g].sort((a, b) => (b.maj || '').localeCompare(a.maj || '') || String(a.id).localeCompare(String(b.id)));
+    const fiche = { ...recents[0] };
+    for (const autre of recents.slice(1)) for (const [k, v] of Object.entries(autre)) {
+      if (k === 'archive') continue;
+      if ((fiche[k] === undefined || fiche[k] === '' || fiche[k] === null) && v !== '' && v != null) fiche[k] = v;
+    }
+    // Archivée seulement si toutes les fiches l'étaient
+    if (g.some((p) => !p.archive)) delete fiche.archive;
+    fiche.id = id; fiche.maj = now;
+    for (const p of g) if (p.id !== id) { remap[p.id] = id; data.supprimes[p.id] = now; n++; }
+    data.personnes = data.personnes.filter((p) => !g.includes(p) || p === recents[0]);
+    data.personnes[data.personnes.indexOf(recents[0])] = fiche;
+  }
+  const re = (id) => remap[id] || id;
+  if (Object.keys(remap).length) {
+    for (const c of [...(data.contrats || []), ...(data.contratsArchives || [])]) {
+      if (remap[c.titulaireId] || remap[c.remplacantId]) { c.titulaireId = re(c.titulaireId); c.remplacantId = re(c.remplacantId); c.maj = now; }
+    }
+    for (const a of data.absences || []) if (remap[a.titulaireId]) { a.titulaireId = re(a.titulaireId); a.maj = now; }
+    for (const x of data.domiciles || []) {
+      let ch = false;
+      for (const j of Object.keys(x.jours || {})) if (remap[x.jours[j]]) { x.jours[j] = re(x.jours[j]); ch = true; }
+      if (ch) x.maj = now;
+    }
+    const memo = {};
+    for (const [k, v] of Object.entries(data.memo || {})) {
+      const k2 = k.split('|').map(re).join('|');
+      if (!memo[k2] || (v.savedAt || '') > (memo[k2].savedAt || '')) memo[k2] = v;
+    }
+    data.memo = memo;
+    if (data.settings && remap[data.settings.moi]) data.settings.moi = re(data.settings.moi);
+  }
+  // 2) Contrats
+  const parCle = new Map();
+  for (const c of data.contrats || []) {
+    if (!c.debut || !c.fin) continue;
+    const k = [c.titulaireId, c.remplacantId, c.debut, c.fin].join('|');
+    if (!parCle.has(k)) parCle.set(k, []);
+    parCle.get(k).push(c);
+  }
+  for (const g of parCle.values()) {
+    if (g.length < 2) continue;
+    g.sort((a, b) => (!!b.signe - !!a.signe) || (!!b.fichier - !!a.fichier) || (b.createdAt || '').localeCompare(a.createdAt || '') || String(a.id).localeCompare(String(b.id)));
+    const garde = g[0];
+    for (const c of g.slice(1)) {
+      if (!garde.signe && c.signe) { garde.signe = c.signe; garde.signeLe = c.signeLe; garde.maj = now; }
+      data.supprimes[c.id] = now; n++;
+    }
+    data.contrats = data.contrats.filter((c) => !g.includes(c) || c === garde);
+  }
+  return n;
+}
+
 // Intègre des données reçues ; renvoie true si quelque chose a changé ici
 async function fusionner(remote) {
   const merged = syncMerge(S.data, remote);
+  dedoublonner(merged);
   if (syncCanon(syncPart(merged)) === syncCanon(syncPart(S.data))) return false;
   S.data = merged;
   syncSnapshot();
