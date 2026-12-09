@@ -144,6 +144,13 @@ namespace LesBauxKines
 
         // ---------------- Synchronisation directe entre PC (Reseau.cs) ----------------
         Lan lan;
+
+        // Fermeture : ports réseau libérés tout de suite (avant la relance après une mise à jour)
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            try { if (lan != null) lan.Stop(); } catch { }
+            base.OnFormClosed(e);
+        }
         int lanSeq;
         readonly Dictionary<int, TaskCompletionSource<string>> lanWait = new Dictionary<int, TaskCompletionSource<string>>();
 

@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.14
+
+- Synchronisation : correction de l’alerte « Écoute impossible sur le port 47812 » après une mise à jour automatique. L’ancienne version libère désormais ses ports avant de relancer la nouvelle, et si le port est encore occupé au démarrage, l’appli réessaie toute seule toutes les 5 secondes.
+
 ## 1.6.13
 
 - « Refaire » un contrat reprend tout le contrat à l’identique : dates de début et de fin, date limite de versement, « fait le / à », rétrocession, rayon, pénalité… Il suffit de modifier le ou les éléments voulus. Si la fin change, la date de versement suit avec le même écart.

@@ -126,27 +126,78 @@ namespace LesBauxKines
         }
 
         // ---------------- Démarrage : écoute TCP + UDP, annonces ----------------
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+
+        // Les sockets ne doivent pas être hérités par les programmes lancés par l'appli (mise à jour,
+        // relance) : sinon le port reste occupé par un autre processus et la nouvelle version ne peut plus écouter.
+        static void NonHeritable(Socket s)
+        {
+            try { SetHandleInformation(s.Handle, 1 /* HANDLE_FLAG_INHERIT */, 0); } catch { }
+        }
+
+        IPAddress BindAddr { get { return test ? IPAddress.Loopback : IPAddress.Any; } } // en test : seulement en local
+        Timer retryTimer;
+        volatile bool stopped;
+
         public void Start()
         {
-            // En test : seulement en local (pas de fenêtre du pare-feu)
-            IPAddress bindAddr = test ? IPAddress.Loopback : IPAddress.Any;
-            try
+            if (!StartTcp())
             {
-                tcp = new TcpListener(bindAddr, tcpPort);
-                tcp.Start();
-                Task.Run(() => AcceptLoop());
+                // Port encore occupé (ancienne version en cours de fermeture…) : nouvel essai toutes les 5 s
+                retryTimer = new Timer(_ =>
+                {
+                    if (stopped || tcp != null) return;
+                    if (StartTcp()) { var t = retryTimer; if (t != null) t.Dispose(); Announce(true); }
+                }, null, 5000, 5000);
             }
-            catch (Exception ex) { ListenError = "Écoute impossible sur le port " + tcpPort + " : " + ex.Message; }
             try
             {
                 udp = new UdpClient();
+                NonHeritable(udp.Client);
                 udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 udp.EnableBroadcast = true;
-                udp.Client.Bind(new IPEndPoint(bindAddr, udpPort));
+                udp.Client.Bind(new IPEndPoint(BindAddr, udpPort));
                 Task.Run(() => UdpLoop());
             }
             catch (Exception ex) { if (ListenError == null) ListenError = "Découverte réseau impossible : " + ex.Message; }
             announceTimer = new Timer(_ => Announce(false), null, 500, 60000);
+        }
+
+        bool StartTcp()
+        {
+            lock (gate)
+            {
+                if (tcp != null) return true;
+                TcpListener l = null;
+                try
+                {
+                    l = new TcpListener(BindAddr, tcpPort);
+                    l.ExclusiveAddressUse = true;
+                    NonHeritable(l.Server);
+                    l.Start();
+                    tcp = l;
+                    ListenError = null;
+                    Task.Run(() => AcceptLoop());
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    try { if (l != null) l.Stop(); } catch { }
+                    ListenError = "Écoute impossible sur le port " + tcpPort + " : " + ex.Message;
+                    return false;
+                }
+            }
+        }
+
+        // Fermeture de l'appli : libère les ports avant une éventuelle relance
+        public void Stop()
+        {
+            stopped = true;
+            try { if (retryTimer != null) retryTimer.Dispose(); } catch { }
+            try { if (announceTimer != null) announceTimer.Dispose(); } catch { }
+            try { if (tcp != null) tcp.Stop(); } catch { }
+            try { if (udp != null) udp.Close(); } catch { }
         }
 
         // Annonce : « LBK1|HELLO|id|nom|portTCP » ; « QUERY » demande aux autres de s'annoncer
@@ -380,6 +431,7 @@ namespace LesBauxKines
                 try { c = await tcp.AcceptTcpClientAsync(); }
                 catch (ObjectDisposedException) { return; }
                 catch { }
+                if (stopped) return;
                 if (c == null) { await Task.Delay(500); continue; }
                 var _ = Task.Run(() => Serve(c));
             }
