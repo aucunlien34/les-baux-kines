@@ -37,6 +37,7 @@ const DEFAULT_DATA = () => ({
   },
   personnes: [],
   contrats: [],
+  contratsArchives: [], // contrats retirés de l'historique : { ...contrat, id: 'ar-…', idOrigine, retireLe }
   memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
   absences: [], // planning : { id, titulaireId, debut, fin, motif, note }
   domiciles: [], // soins à domicile : { id, patient, dateAppel, dateDebut, motif, postOp, frequence, jours: {1..5: idTitulaire}, termine }
@@ -1234,6 +1235,20 @@ function renderAnnuaire(main) {
 // ====================================================================
 // HISTORIQUE
 // ====================================================================
+// Contrat retiré de l'historique : déplacé dans l'archive (nouvel identifiant, pour la synchronisation)
+function archiverContrat(c) {
+  S.data.contrats = S.data.contrats.filter((x) => x.id !== c.id);
+  S.data.contratsArchives = S.data.contratsArchives || [];
+  S.data.contratsArchives.push({ ...c, id: 'ar-' + c.id + '-' + Date.now().toString(36), idOrigine: c.id, retireLe: new Date().toISOString() });
+}
+function restaurerContrat(a) {
+  if (!a) return;
+  const { idOrigine, retireLe, maj, ...c } = a;
+  c.id = idOrigine && !S.data.contrats.some((x) => x.id === idOrigine) ? idOrigine : uid();
+  S.data.contratsArchives = S.data.contratsArchives.filter((x) => x.id !== a.id);
+  S.data.contrats.push(c);
+}
+
 function renderHistorique(main) {
   const titus = P.list('titulaire', { tous: true });
   main.innerHTML = `
@@ -1245,8 +1260,9 @@ function renderHistorique(main) {
         <input type="search" id="q" placeholder="Rechercher un nom…">
       </div>
       <div id="hlist"></div>
+      <div id="harch"></div>
     </div>`;
-  const draw = async () => {
+  let draw = async () => {
     const fT = $('#fT').value, q = norm($('#q').value);
     const list = S.data.contrats
       .filter((c) => (!fT || c.titulaireId === fT) && (!q || norm(c.titulaireNom + ' ' + c.remplacantNom).includes(q)))
@@ -1278,11 +1294,36 @@ function renderHistorique(main) {
     $$('[data-redo]', el).forEach((b) => b.onclick = () => go('contrat', { from: byId(b.dataset.redo) }));
     $$('[data-del]', el).forEach((b) => b.onclick = async () => {
       const c = byId(b.dataset.del);
-      if (!await ask({ title: 'Retirer de l’historique ?', message: `Le contrat ${esc(D.range(c.debut, c.fin))} (${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}) sera retiré de l’historique.<br><br>Le fichier PDF n’est <b>pas</b> supprimé.`, ok: 'Retirer', danger: true })) return;
-      S.data.contrats = S.data.contrats.filter((x) => x.id !== c.id);
+      if (!await ask({ title: 'Retirer de l’historique ?', message: `Le contrat ${esc(D.range(c.debut, c.fin))} (${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}) sera retiré de l’historique et rangé dans les <b>contrats retirés</b> (en bas de cette page), d’où il pourra être restauré.<br><br>Le fichier PDF n’est <b>pas</b> supprimé et l’absence reste au planning.`, ok: 'Retirer', danger: true })) return;
+      garderAbsence(c);
+      archiverContrat(c);
       await persist(); draw();
     });
   };
+  // Contrats retirés : conservés dans une archive, restaurables
+  const drawArch = () => {
+    const el = $('#harch'), arch = S.data.contratsArchives || [];
+    if (!el) return;
+    if (!arch.length) { el.innerHTML = ''; return; }
+    const liste = [...arch].sort((a, b) => (b.retireLe || '').localeCompare(a.retireLe || ''));
+    el.innerHTML = `<details style="margin-top:18px"${S.archOuvert ? ' open' : ''}><summary class="muted" style="cursor:pointer">Contrats retirés de l’historique (${arch.length})</summary>
+      <div class="table-wrap" style="margin-top:8px"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Retiré le</th><th></th></tr></thead><tbody>
+      ${liste.map((c) => `<tr><td><b>${esc(D.range(c.debut, c.fin))}</b> <span class="muted small">${c.debut ? D.parse(c.debut).getFullYear() : ''}</span></td>
+        <td>${esc(c.titulaireNom || '')}</td><td>${esc(c.remplacantNom || '')}</td>
+        <td class="small">${c.retireLe ? esc(D.fr(c.retireLe.slice(0, 10))) : ''}</td>
+        <td><div class="acts">${c.fichier ? `<button class="btn sm" data-aopen="${c.id}">Ouvrir</button>` : ''}<button class="btn sm" data-restore="${c.id}">Restaurer</button></div></td></tr>`).join('')}
+      </tbody></table></div></details>`;
+    $('details', el).ontoggle = (e) => { S.archOuvert = e.target.open; };
+    const byA = (id) => arch.find((x) => x.id === id);
+    $$('[data-aopen]', el).forEach((b) => b.onclick = () => openContratFile(byA(b.dataset.aopen)));
+    $$('[data-restore]', el).forEach((b) => b.onclick = async () => {
+      restaurerContrat(byA(b.dataset.restore));
+      await persist(); draw();
+      toast('Contrat remis dans l’historique.', 'ok');
+    });
+  };
+  const draw0 = draw;
+  draw = async () => { await draw0(); drawArch(); };
   $('#fT').onchange = draw;
   $('#q').oninput = draw;
   const imp = $('[data-import-signe]', main);
@@ -1519,7 +1560,7 @@ function normalize(d) {
   const personnes = (d.personnes || []).map((p) => (p.cdo ? { ...p, cdo: DEP.canon(p.cdo) } : p));
   return {
     ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes, contrats: d.contrats || [], memo: d.memo || {},
-    absences: d.absences || [], domiciles: d.domiciles || [], supprimes: d.supprimes || {},
+    absences: d.absences || [], domiciles: d.domiciles || [], supprimes: d.supprimes || {}, contratsArchives: d.contratsArchives || [],
   };
 }
 

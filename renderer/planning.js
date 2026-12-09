@@ -402,6 +402,26 @@ function renderPlanning(main) {
   $$('[data-abspdf]', main).forEach((b) => b.onclick = () => openContratFile(S.data.contrats.find((x) => x.id === b.dataset.abspdf)));
 }
 
+// Contrat retiré de l'historique (erreur, coquille) : sa période reste au planning des absences.
+// Les jours ouvrés qui ne sont couverts par aucune absence saisie deviennent des absences.
+function garderAbsence(c) {
+  if (!c || !c.titulaireId || !c.debut || !c.fin) return 0;
+  const abs = S.data.absences.filter((a) => a.titulaireId === c.titulaireId && a.debut && a.fin);
+  const libre = (d) => estOuvre(d) && !abs.some((a) => d >= a.debut && d <= a.fin);
+  let n = 0, debut = null, fin = null;
+  const ajouter = () => {
+    if (!debut) return;
+    S.data.absences.push({ id: uid(), titulaireId: c.titulaireId, debut, fin: finVendredi(debut, fin), motif: '', note: '' });
+    n++; debut = fin = null;
+  };
+  for (let d = c.debut; d <= c.fin; d = D.addDays(d, 1)) {
+    if (libre(d)) { if (!debut) debut = d; fin = d; }
+    else if (estOuvre(d) || abs.some((a) => d >= a.debut && d <= a.fin)) ajouter(); // week-ends et fériés ne coupent pas la période
+  }
+  ajouter();
+  return n;
+}
+
 // Absence qui se termine un samedi ou un dimanche : fin ramenée au vendredi
 // (sauf si l'absence ne compte que des jours de week-end)
 function finVendredi(debut, fin) {

@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.6.12
+
+- Retirer un contrat de l’historique (erreur, coquille) ne fait plus disparaître l’absence du planning : la période reste comme absence du titulaire.
+- Les contrats retirés sont conservés dans une archive, en bas de l’historique (« Contrats retirés de l’historique »), d’où ils peuvent être ouverts ou restaurés. L’archive est synchronisée entre les PC.
+
 ## 1.6.11
 
 - Synchronisation : un PC associé est affiché « en ligne » dès qu’un échange direct réussit (avant, il restait « hors ligne » si les annonces réseau étaient filtrées).

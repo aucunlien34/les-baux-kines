@@ -10,7 +10,7 @@
 'use strict';
 
 const SYNC = {
-  COLL: ['personnes', 'contrats', 'absences', 'domiciles'],
+  COLL: ['personnes', 'contrats', 'absences', 'domiciles', 'contratsArchives'],
   PARTAGES: ['retro', 'rayon', 'faitA', 'departement'], // valeurs par défaut communes au cabinet
   hashes: new Map(),
   settingsHash: '',
