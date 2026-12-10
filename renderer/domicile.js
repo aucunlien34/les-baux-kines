@@ -10,7 +10,7 @@ const initiales = (p) => (p ? `${(p.prenom || '').charAt(0)}${(p.nom || '').char
 
 function renderDomiciles(main) {
   const tab = S.domTab || 'cours';
-  const titus = P.list('titulaire');
+  const titus = P.list('titulaire', { parPrenom: true });
   const moi = P.get(S.data.settings.moi) ? S.data.settings.moi : '';
   const enCours = S.data.domiciles.filter((x) => !x.termine), termines = S.data.domiciles.filter((x) => x.termine);
   const list = (tab === 'cours' ? enCours : termines).slice().sort((a, b) => {
@@ -152,7 +152,7 @@ function ficheMailTexte(x, dest) {
 
 function envoyerFiche(x) {
   if (!x) return;
-  const titus = P.list('titulaire');
+  const titus = P.list('titulaire', { parPrenom: true });
   if (!titus.length) return toast('Aucun titulaire dans l’annuaire.', 'err');
   const moi = S.data.settings.moi;
   const defaut = (titus.find((t) => t.id !== moi && t.email) || titus.find((t) => t.email) || titus[0]).id;

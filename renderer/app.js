@@ -54,9 +54,10 @@ async function persist() {
 
 const P = {
   get: (id) => S.data.personnes.find((p) => p.id === id) || null,
-  // Les fiches archivées n'apparaissent plus dans les listes de choix (option tous: true pour les inclure)
+  // Les fiches archivées n'apparaissent plus dans les listes de choix (option tous: true pour les inclure).
+  // Ordre alphabétique du nom (listes « NOM Prénom ») ; parPrenom: true pour les listes affichées « Prénom NOM ».
   list: (role, opts = {}) => S.data.personnes.filter((p) => p.role === role && (opts.tous || !p.archive))
-    .sort((a, b) => norm(a.nom + ' ' + a.prenom).localeCompare(norm(b.nom + ' ' + b.prenom))),
+    .sort((a, b) => (opts.parPrenom ? norm(a.prenom + ' ' + a.nom).localeCompare(norm(b.prenom + ' ' + b.nom)) : 0) || norm(a.nom + ' ' + a.prenom).localeCompare(norm(b.nom + ' ' + b.prenom))),
   archives: (role) => P.list(role, { tous: true }).filter((p) => p.archive),
   label: (p) => (p ? `${(p.nom || '').toUpperCase()} ${p.prenom || ''}`.trim() : '—'),
   display: (p) => (p ? nomComplet(p) : '—'),

@@ -192,7 +192,7 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
 }
 
 function legendeHTML(tIds) {
-  const titus = P.list('titulaire').filter((t) => !tIds.length || tIds.includes(t.id));
+  const titus = P.list('titulaire', { parPrenom: true }).filter((t) => !tIds.length || tIds.includes(t.id));
   return `<div class="pl-leg">
     ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</span>`).join('')}
     <span><i style="--c:#6b655c"></i>remplacé (› remplaçant)</span>
@@ -351,7 +351,7 @@ async function planningPDF(type) {
 // --------------------------------------------------------------------
 function renderPlanning(main) {
   const st = S.plan || (S.plan = { tIds: [], debut: D.today().slice(0, 7), nb: 12, vue: 'agenda', format: 'auto' });
-  const titus = P.list('titulaire');
+  const titus = P.list('titulaire', { parPrenom: true });
   st.tIds = st.tIds.filter((id) => P.get(id));
   const mois = listeMois(st.debut, st.nb);
   const [from, to] = bornesMois(mois);

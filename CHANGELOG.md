@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.22
+
+- Ordre alphabétique cohérent avec l’affichage : les listes qui montrent « Prénom NOM » (soins à domicile « Je coche pour », légende, envoi par e-mail, filtres et légende du planning) sont triées par prénom ; celles qui montrent « NOM Prénom » (contrat, absences, historique, annuaire) restent triées par nom. Les couleurs des kinés ne changent pas.
+
 ## 1.6.21
 
 - Menus déroulants de titulaires (contrat, soins à domicile « Je coche pour », planning, historique…) : la couleur de chaque kiné apparaît en barre sur le côté de son nom dans la liste, et sur le côté du menu une fois le titulaire choisi.
