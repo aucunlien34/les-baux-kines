@@ -20,6 +20,30 @@ function couleursTitulaires() {
   return map;
 }
 function couleurTitulaire(id) { const p = P.get(id); return couleursTitulaires()[id] || (p && p.couleur) || PLAN_COULEURS[0]; }
+
+// Menus déroulants : une barre de la couleur du kiné sur le côté de chaque titulaire proposé,
+// et sur le côté du menu pour le titulaire choisi. Appliqué automatiquement à tous les menus.
+function teinterMenus(root = document) {
+  for (const sel of root.querySelectorAll('select')) {
+    let n = 0;
+    for (const o of sel.options) {
+      const p = o.value && P.get(o.value);
+      if (p && p.role === 'titulaire') { o.classList.add('opt-kine'); o.style.setProperty('--c', couleurTitulaire(p.id)); n++; }
+      else if (o.classList.contains('opt-kine')) { o.classList.remove('opt-kine'); o.style.removeProperty('--c'); }
+    }
+    sel.classList.toggle('sel-kine', n > 0);
+    const choisi = n && sel.value && P.get(sel.value);
+    if (choisi && choisi.role === 'titulaire') { sel.classList.add('sel-choisi'); sel.style.setProperty('--c', couleurTitulaire(choisi.id)); }
+    else { sel.classList.remove('sel-choisi'); sel.style.removeProperty('--c'); }
+  }
+}
+function surveillerMenus() {
+  let prevu = false;
+  const planifier = () => { if (prevu) return; prevu = true; queueMicrotask(() => { prevu = false; try { teinterMenus(); } catch {} }); };
+  new MutationObserver(planifier).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') planifier(); }, true);
+  planifier();
+}
 // « DUPONT A. »
 const nomCourt = (p) => (p ? `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);

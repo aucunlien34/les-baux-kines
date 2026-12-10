@@ -1714,6 +1714,7 @@ async function installUpdate(r) {
   const corrigees = absencesAuVendredi();
   if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }
   render();
+  surveillerMenus();
   demarrerSync();
   setTimeout(annoncerAnniversaires, 800);
   // Vacances scolaires : calendrier officiel actualisé en arrière-plan (au plus une fois par semaine)

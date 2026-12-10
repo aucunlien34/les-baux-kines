@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.21
+
+- Menus déroulants de titulaires (contrat, soins à domicile « Je coche pour », planning, historique…) : la couleur de chaque kiné apparaît en barre sur le côté de son nom dans la liste, et sur le côté du menu une fois le titulaire choisi.
+
 ## 1.6.20
 
 - Soins à domicile : la date d’appel est désormais toujours colorée, même s’il n’y a qu’une demande ou si toutes ont été appelées le même jour. Vert pour une demande récente, puis jaune, orange et rouge à mesure qu’elle vieillit (rouge = la plus ancienne, ou 14 jours et plus).

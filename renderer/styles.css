@@ -76,6 +76,21 @@ input[type=text], input[type=email], input[type=tel], input[type=number], input[
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px var(--accent-soft); }
 textarea { resize: vertical; min-height: 58px; }
+/* Couleur du kiné sur le côté des menus de titulaires */
+select.sel-choisi { border-left: 7px solid var(--c); }
+select.sel-choisi:focus { border-left-color: var(--c); }
+@supports (appearance: base-select) {
+  select.sel-kine, select.sel-kine::picker(select) { appearance: base-select; }
+  select.sel-kine { display: inline-flex; align-items: center; }
+  select.sel-kine::picker-icon { color: var(--ink-2); }
+  select.sel-kine::picker(select) { border: 1px solid var(--line); border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.15); padding: 4px; max-height: 60vh; }
+  select.sel-kine option { padding: 6px 10px; border-radius: 6px; display: flex; align-items: center; gap: 8px; }
+  select.sel-kine option:hover, select.sel-kine option:focus { background: var(--accent-soft); }
+  select.sel-kine option:checked { font-weight: 600; }
+  select.sel-kine option::checkmark { display: none; }
+  select.sel-kine option.opt-kine::before { content: ''; flex: none; width: 6px; align-self: stretch; min-height: 18px; border-radius: 3px; background: var(--c); }
+  select.sel-kine option:not(.opt-kine)::before { content: ''; flex: none; width: 6px; }
+}
 .suffix { position: relative; }
 .suffix input { padding-right: 38px; }
 .suffix em { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--ink-2); }
