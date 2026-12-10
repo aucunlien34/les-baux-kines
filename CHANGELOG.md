@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.18
+
+- Anniversaires : la fenêtre signale aussi l’anniversaire d’un remplaçant lorsqu’il est au cabinet ce jour-là (contrat de remplacement en cours), avec le nom du titulaire remplacé.
+
 ## 1.6.17
 
 - Anniversaires : la fenêtre s’affiche désormais à chaque ouverture de l’application le jour de l’anniversaire (et plus une seule fois par jour).

@@ -190,23 +190,35 @@ function toast(msg, kind = '', actions = []) {
   setTimeout(() => t.remove(), actions.length ? 9000 : 4000);
 }
 
-// Anniversaire d'un titulaire (date de naissance de sa fiche) : fenêtre à chaque ouverture de l'application.
+// Anniversaire d'un titulaire, ou d'un remplaçant présent au cabinet ce jour-là (contrat de remplacement en cours),
+// d'après la date de naissance de sa fiche : fenêtre à chaque ouverture de l'application.
 // Né un 29 février : fêté le 28 février les années non bissextiles.
 function anniversairesDuJour(iso = D.today()) {
   const [an, mm, jj] = iso.split('-').map(Number);
   const bissextile = (an % 4 === 0 && an % 100 !== 0) || an % 400 === 0;
-  return P.list('titulaire').filter((p) => {
+  const estLeJour = (p) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.naissanceDate || '');
     if (!m) return false;
     let [m2, j2] = [Number(m[2]), Number(m[3])];
     if (m2 === 2 && j2 === 29 && !bissextile) j2 = 28;
     return m2 === mm && j2 === jj;
-  }).map((p) => ({ p, age: an - Number(p.naissanceDate.slice(0, 4)) }));
+  };
+  const age = (p) => an - Number(p.naissanceDate.slice(0, 4));
+  const titulaires = P.list('titulaire').filter(estLeJour).map((p) => ({ p, age: age(p) }));
+  // Remplaçants : seulement s'ils sont au cabinet ce jour-là (un contrat de remplacement en cours)
+  const remplacants = P.list('remplacant').filter(estLeJour).map((p) => {
+    const cs = S.data.contrats.filter((c) => c.remplacantId === p.id && c.debut && c.fin && c.debut <= iso && iso <= c.fin);
+    if (!cs.length) return null;
+    const pour = [...new Set(cs.map((c) => (P.get(c.titulaireId) ? P.display(P.get(c.titulaireId)) : c.titulaireNom)).filter(Boolean))];
+    return { p, age: age(p), remplace: pour };
+  }).filter(Boolean);
+  return [...titulaires, ...remplacants];
 }
 function annoncerAnniversaires() {
   const liste = anniversairesDuJour();
   if (!liste.length) return;
-  const lignes = liste.map(({ p, age }) => `<div style="font-size:1.15em;margin:6px 0"><b>${esc(P.display(p))}</b>${age > 0 && age < 120 ? ` <span class="muted">(${age} ans)</span>` : ''}</div>`).join('');
+  const lignes = liste.map(({ p, age, remplace }) => `<div style="font-size:1.15em;margin:6px 0"><b>${esc(P.display(p))}</b>${age > 0 && age < 120 ? ` <span class="muted">(${age} ans)</span>` : ''}
+    ${remplace ? `<div class="muted small">${p.civilite === 'Madame' ? 'remplaçante' : 'remplaçant'} de ${esc(remplace.join(', '))}</div>` : ''}</div>`).join('');
   const m = modal({
     title: liste.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour',
     body: `<div style="text-align:center;line-height:1.5"><div style="font-size:48px;line-height:1.2">🎂🎉</div>
