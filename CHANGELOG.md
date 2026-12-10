@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.20
+
+- Soins à domicile : la date d’appel est désormais toujours colorée, même s’il n’y a qu’une demande ou si toutes ont été appelées le même jour. Vert pour une demande récente, puis jaune, orange et rouge à mesure qu’elle vieillit (rouge = la plus ancienne, ou 14 jours et plus).
+
 ## 1.6.19
 
 - Soins à domicile : la date d’appel des demandes en cours est colorée selon leur ancienneté, comparées entre elles (la plus récente en vert, la plus ancienne en rouge) ; l’infobulle indique depuis combien de jours le patient a appelé.

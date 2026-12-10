@@ -39,12 +39,13 @@ function renderDomiciles(main) {
   // Ancienneté des demandes en cours, comparées entre elles : la plus récente en vert, la plus ancienne en rouge
   const ageJours = (x) => (x.dateAppel ? Math.max(0, Math.round((D.parse(D.today()) - D.parse(x.dateAppel)) / 86400000)) : null);
   const ages = enCours.map(ageJours).filter((a) => a !== null);
-  const amin = Math.min(...ages), amax = Math.max(...ages);
+  // Échelle : la demande la plus ancienne, et au moins 14 jours (des demandes toutes récentes restent vertes)
+  const echelle = Math.max(14, ...ages);
   const dateAppelHtml = (x) => {
     if (!x.dateAppel) return '—';
     const a = ageJours(x);
-    if (x.termine || ages.length < 2 || amax === amin) return esc(D.fr(x.dateAppel));
-    const r = (a - amin) / (amax - amin), h = Math.round(120 - 120 * r);
+    if (x.termine) return esc(D.fr(x.dateAppel));
+    const h = Math.round(120 - 120 * Math.min(1, a / echelle));
     return `<span class="dom-age" style="--h:${h}" title="${a ? `Appel il y a ${a} jour${a > 1 ? 's' : ''}` : 'Appel aujourd’hui'}">${esc(D.fr(x.dateAppel))}</span>`;
   };
 
