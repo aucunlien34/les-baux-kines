@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.19
+
+- Soins à domicile : la date d’appel des demandes en cours est colorée selon leur ancienneté, comparées entre elles (la plus récente en vert, la plus ancienne en rouge) ; l’infobulle indique depuis combien de jours le patient a appelé.
+
 ## 1.6.18
 
 - Anniversaires : la fenêtre signale aussi l’anniversaire d’un remplaçant lorsqu’il est au cabinet ce jour-là (contrat de remplacement en cours), avec le nom du titulaire remplacé.

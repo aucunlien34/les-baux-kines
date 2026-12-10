@@ -36,6 +36,18 @@ function renderDomiciles(main) {
       <div id="dlist"></div>
     </div>`;
 
+  // Ancienneté des demandes en cours, comparées entre elles : la plus récente en vert, la plus ancienne en rouge
+  const ageJours = (x) => (x.dateAppel ? Math.max(0, Math.round((D.parse(D.today()) - D.parse(x.dateAppel)) / 86400000)) : null);
+  const ages = enCours.map(ageJours).filter((a) => a !== null);
+  const amin = Math.min(...ages), amax = Math.max(...ages);
+  const dateAppelHtml = (x) => {
+    if (!x.dateAppel) return '—';
+    const a = ageJours(x);
+    if (x.termine || ages.length < 2 || amax === amin) return esc(D.fr(x.dateAppel));
+    const r = (a - amin) / (amax - amin), h = Math.round(120 - 120 * r);
+    return `<span class="dom-age" style="--h:${h}" title="${a ? `Appel il y a ${a} jour${a > 1 ? 's' : ''}` : 'Appel aujourd’hui'}">${esc(D.fr(x.dateAppel))}</span>`;
+  };
+
   const el = $('#dlist', main);
   if (!list.length) {
     el.innerHTML = `<div class="empty-state">${tab === 'cours' ? 'Aucune demande de soins à domicile en cours.<br>Cliquez sur « Nouvelle demande » à chaque appel de patient.' : 'Aucun patient terminé.'}</div>`;
@@ -50,7 +62,7 @@ function renderDomiciles(main) {
           <td><b>${esc(x.patient)}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}
             ${x.motif ? `<div class="small">${esc(x.motif)}</div>` : ''}
             ${x.adresse || x.telephone ? `<div class="dom-contact small">${x.adresse ? `<button class="dom-lien" data-maps="${esc(adresseComplete(x))}" title="Ouvrir dans Google Maps">📍 ${esc(adresseComplete(x).replace(/\n/g, ', '))}</button>` : ''}${x.telephone ? `<button class="dom-lien" data-tel="${esc(telFormat(x.telephone))}" title="Cliquer pour copier le numéro">📞 ${esc(telFormat(x.telephone))}</button>` : ''}</div>` : ''}</td>
-          <td class="small">${x.dateAppel ? esc(D.fr(x.dateAppel)) : '—'}</td>
+          <td class="small">${dateAppelHtml(x)}</td>
           <td class="small">${x.dateDebut ? esc(D.dayShort(x.dateDebut)) + '/' + D.parse(x.dateDebut).getFullYear() : '—'}</td>
           <td><b>${f}</b> × / sem.</td>
           ${JOURS_DOM.map(([j, , long]) => {

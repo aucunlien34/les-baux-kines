@@ -317,6 +317,7 @@ html, body { min-width: 0; }
 .dom-contact { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; }
 .dom-lien { background: none; border: 0; padding: 1px 0; color: var(--accent); cursor: pointer; font: inherit; text-align: left; }
 .dom-lien:hover { text-decoration: underline; }
+.dom-age { display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 600; white-space: nowrap; background: hsl(var(--h) 70% 90%); color: hsl(var(--h) 65% 28%); border: 1px solid hsl(var(--h) 55% 72%); }
 
 /* Envoi de la fiche par e-mail */
 .mail-choix { display: grid; gap: 8px; }
