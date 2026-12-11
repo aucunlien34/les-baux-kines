@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.7.8
+
+- **Scan depuis le téléphone** : l’écran reste allumé pendant le scan et l’envoi au PC (plus de mise en veille entre deux pages).
+
 ## 1.7.7
 
 - **Rognage des pages scannées** : bouton ✂ (ou toucher la vignette) pour placer les 4 coins du document ; la page est redressée (perspective corrigée). Une loupe, affichée dans le coin opposé pour ne pas être cachée par le doigt, permet de viser précisément.
