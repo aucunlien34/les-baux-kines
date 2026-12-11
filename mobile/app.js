@@ -83,7 +83,7 @@ function retour() {
 $('#retour').onclick = () => {
   const enScan = S.pile.length && [ecranScan, ecranBureau].includes(S.pile[S.pile.length - 1][0]);
   if (S.pages.length && enScan && !confirm('Abandonner les pages photographiées ?')) return;
-  if (enScan) S.pages = [];
+  if (enScan) { viderPages(); sauverScan(); }
   retour();
 };
 $('#rafraichir').onclick = async () => {
@@ -99,7 +99,14 @@ async function demarrer() {
   const m = /^#pair=(\d{5})/.exec(location.hash);
   if (m) return ecranAssociation(m[1]);
   if (!jeton()) return ecranAssociation('');
-  if (await charger()) { S.pile = []; aller(accueil); }
+  if (await charger()) {
+    S.pile = []; aller(accueil);
+    const ctx = await restaurerScan();
+    if (ctx) {
+      if (ctx.bureau) aller(ecranBureau); else aller(ecranScan, ctx.contrat);
+      toast('Pages du scan récupérées', 2500);
+    }
+  }
 }
 
 // Données du PC. L'application du téléphone est fournie par le PC à chaque ouverture : elle est donc
@@ -109,7 +116,7 @@ async function charger() {
   if (!S.etat) ecran.innerHTML = '<div class="centre muted">Connexion au PC…</div>';
   try {
     const e = await api('/api/etat');
-    if (S.version && e.version && e.version !== S.version) { location.reload(); return false; }
+    if (S.version && e.version && e.version !== S.version && !S.pages.length) { location.reload(); return false; }
     S.version = e.version || S.version;
     S.etat = e;
     return true;
@@ -209,7 +216,7 @@ function accueil() {
     <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et déposés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
   $('#tDom').onclick = () => aller(ecranDomiciles);
-  $('#tBureau').onclick = () => { S.pages = []; S.nomScan = ''; aller(ecranBureau); };
+  $('#tBureau').onclick = () => { viderPages(); S.nomScan = ''; aller(ecranBureau); };
 }
 
 // ---------------- Contrats ----------------
@@ -224,7 +231,7 @@ function ecranContrats() {
         <span class="l1">${esc(c.periode)}${c.enCours ? ' <span class="tag terre">en cours</span>' : ''}${c.signe ? ' <span class="tag ok">signé</span>' : ''}</span>
         <span class="l2">${esc(c.titulaire)} / ${esc(c.remplacant)}</span></span></button>`).join('') : '');
     $('#liste').innerHTML = (groupe('À signer', l.filter((c) => !c.signe)) + groupe('Déjà signés', l.filter((c) => c.signe))) || '<div class="vide">Aucun contrat.</div>';
-    $$('[data-c]').forEach((b) => b.onclick = () => { S.pages = []; aller(ecranScan, b.dataset.c); });
+    $$('[data-c]').forEach((b) => b.onclick = () => { viderPages(); aller(ecranScan, b.dataset.c); });
   };
   $('#q').oninput = dessiner;
   dessiner();
@@ -286,7 +293,8 @@ function dessinerScan() {
   $$('[data-g]').forEach((b) => b.onclick = () => { const i = +b.dataset.g; [S.pages[i - 1], S.pages[i]] = [S.pages[i], S.pages[i - 1]]; dessinerScan(); });
   $('#bEnvoyer').onclick = envoyerScan;
   const nom = $('#nomScan');
-  if (nom) nom.oninput = () => { S.nomScan = nom.value; };
+  if (nom) nom.oninput = () => { S.nomScan = nom.value; sauverScan(); };
+  sauverScan();
   $$('[data-pc]').forEach((b) => b.onclick = () => {
     S.pcBureau = b.dataset.pc;
     try { localStorage.setItem(PC_BUREAU, S.pcBureau); } catch {}
@@ -294,7 +302,47 @@ function dessinerScan() {
   });
 }
 
-// Photo → image réduite (2000 px au plus) gardée en mémoire seulement
+// Pages du scan enregistrées sur le téléphone (IndexedDB) à chaque changement : quand l'appareil
+// photo s'ouvre, Android ferme souvent le navigateur pour libérer de la mémoire ; au retour la page
+// se recharge et les pages déjà prises seraient perdues. Effacées à l'envoi ou à l'abandon.
+const BD = (() => {
+  let p;
+  const ouvrir = () => p || (p = new Promise((ok, ko) => {
+    const r = indexedDB.open('lbk-scan', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('s');
+    r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
+  }));
+  const tx = async (mode, f) => {
+    const db = await ouvrir();
+    return new Promise((ok, ko) => {
+      const t = db.transaction('s', mode); const r = f(t.objectStore('s'));
+      t.oncomplete = () => ok(r && r.result); t.onerror = () => ko(t.error); t.onabort = () => ko(t.error);
+    });
+  };
+  return { lire: (k) => tx('readonly', (s) => s.get(k)), ecrire: (k, v) => tx('readwrite', (s) => s.put(v, k)), effacer: (k) => tx('readwrite', (s) => s.delete(k)) };
+})();
+let sauvegarde = Promise.resolve();
+function sauverScan() {
+  const c = contratScan;
+  const v = S.pages.length && c ? { pages: S.pages.map((p) => ({ blob: p.blob, rot: p.rot })), bureau: !!c.libre, contrat: c.libre ? '' : c.id,
+    nom: S.nomScan || '', doc: S.doc, t: Date.now() } : null;
+  sauvegarde = sauvegarde.then(() => (v ? BD.ecrire('scan', v) : BD.effacer('scan'))).catch(() => {});
+  return sauvegarde;
+}
+async function restaurerScan() {
+  try {
+    const v = await BD.lire('scan');
+    if (!v || !v.pages || !v.pages.length || Date.now() - v.t > 2 * 86400000) return null;
+    if (!v.bureau && !S.etat.contrats.some((x) => x.id === v.contrat)) return null;
+    viderPages();
+    S.pages = v.pages.map((p) => ({ blob: p.blob, rot: p.rot || 0, src: URL.createObjectURL(p.blob) }));
+    S.nomScan = v.nom || ''; S.doc = v.doc !== false;
+    return v;
+  } catch { return null; }
+}
+function viderPages() { S.pages.forEach((p) => { try { URL.revokeObjectURL(p.src); } catch {} }); S.pages = []; }
+
+// Photo → image réduite (2000 px au plus), en JPEG
 function chargerImage(fichier) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(fichier);
@@ -305,7 +353,7 @@ function chargerImage(fichier) {
       cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       URL.revokeObjectURL(url);
-      resolve(cv.toDataURL('image/jpeg', 0.9));
+      cv.toBlob((b) => { cv.width = cv.height = 0; b ? resolve(b) : reject(new Error('Image illisible')); }, 'image/jpeg', 0.9);
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible')); };
     img.src = url;
@@ -316,7 +364,7 @@ async function ajouterPhotos(fichiers) {
   if (!fichiers || !fichiers.length || !contratScan) return;
   toast(fichiers.length > 1 ? 'Préparation des pages…' : 'Préparation de la page…', 1200);
   for (const f of fichiers) {
-    try { S.pages.push({ src: await chargerImage(f), rot: 0 }); } catch { toast('Une image n’a pas pu être lue.'); }
+    try { const b = await chargerImage(f); S.pages.push({ blob: b, src: URL.createObjectURL(b), rot: 0 }); await sauverScan(); } catch { toast('Une image n’a pas pu être lue.'); }
   }
   dessinerScan();
   window.scrollTo(0, document.body.scrollHeight);
@@ -377,7 +425,7 @@ async function envoyerScan() {
     const corps = c.libre ? { bureau: true, pc: S.pcBureau || '', nom: (S.nomScan || '').trim(), pages } : { contratId: c.id, remplacer: c.signe, pages };
     const r = await envoyer('/api/scan', corps, (f) => { $('#prog').style.width = 30 + f * 65 + '%'; });
     $('#prog').style.width = '100%';
-    S.pages = [];
+    viderPages(); sauverScan();
     if (!c.libre) c.signe = true;
     entete(c.libre ? 'Document déposé' : 'Contrat déposé', '', false, false);
     $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>${c.libre ? 'PDF déposé sur le Bureau' + (r.pc ? ' de « ' + esc(r.pc) + ' »' : '') : 'Contrat signé déposé sur le Bureau du PC'}</b></p>

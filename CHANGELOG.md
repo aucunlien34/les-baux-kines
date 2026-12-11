@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.7.6
+
+- **Scan de plusieurs pages depuis le téléphone** : les pages déjà photographiées ne sont plus perdues quand Android ferme le navigateur pendant la prise de vue ; l’application les retrouve au retour et on peut enchaîner la page suivante.
+
 ## 1.7.5
 
 - **L’application reste active en arrière-plan** : la croix ne ferme plus l’application, elle la range dans la **zone de notification**, près de l’horloge. La synchronisation entre les PC et l’application mobile continuent de fonctionner.
