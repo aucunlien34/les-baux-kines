@@ -264,7 +264,7 @@ function dessinerScan() {
       <p class="small muted" style="margin:12px 2px 0">Nom du fichier (facultatif) :</p>
       <input class="champ" id="nomScan" value="${esc(S.nomScan || '')}" maxlength="80" placeholder="Scan du ${new Date().toLocaleDateString('fr-FR')}" autocomplete="off" style="margin-bottom:4px">` : ''}
     <div class="actions">
-      <button class="btn primary" id="bPhoto">📷 Photographier</button>
+      <button class="btn primary" id="bPhoto">📷 ${S.pages.length ? 'Page suivante' : 'Photographier'}</button>
       <button class="btn" id="bPhotos">🖼 Photos</button>
     </div>
     <label class="check"><input type="checkbox" id="doc" ${S.doc ? 'checked' : ''}><span>Rendu « document » (noir et blanc, contrasté)</span></label>
@@ -278,8 +278,8 @@ function dessinerScan() {
         </div></div>`).join('')}</div>`
       : `<div class="vide">Photographiez chaque page ${c.libre ? 'du document' : 'du contrat signé'}, dans l’ordre.<br><span class="small">Posez la feuille à plat, bien éclairée, en remplissant l’écran.</span></div>`}
     <div class="pied"><button class="btn primary large" id="bEnvoyer" ${S.pages.length ? '' : 'disabled'}>Envoyer au PC${S.pages.length ? ` (${S.pages.length} page${S.pages.length > 1 ? 's' : ''})` : ''}</button></div>`;
-  $('#bPhoto').onclick = () => { $('#inCamera').value = ''; $('#inCamera').click(); };
-  $('#bPhotos').onclick = () => { $('#inPhotos').value = ''; $('#inPhotos').click(); };
+  $('#bPhoto').onclick = () => choisirPhotos(true);
+  $('#bPhotos').onclick = () => choisirPhotos(false);
   $('#doc').onchange = (e) => { S.doc = e.target.checked; dessinerScan(); };
   $$('[data-r]').forEach((b) => b.onclick = () => { const p = S.pages[+b.dataset.r]; p.rot = (p.rot + 90) % 360; dessinerScan(); });
   $$('[data-x]').forEach((b) => b.onclick = () => { if (confirm('Supprimer la page ' + (+b.dataset.x + 1) + ' ?')) { S.pages.splice(+b.dataset.x, 1); dessinerScan(); } });
@@ -321,8 +321,18 @@ async function ajouterPhotos(fichiers) {
   dessinerScan();
   window.scrollTo(0, document.body.scrollHeight);
 }
-$('#inCamera').onchange = (e) => ajouterPhotos([...e.target.files]);
-$('#inPhotos').onchange = (e) => ajouterPhotos([...e.target.files]);
+// Un champ fichier NEUF à chaque fois : sur iPhone (appli de l'écran d'accueil), un champ « appareil photo »
+// déjà utilisé ne rouvre souvent plus l'appareil photo à la page suivante.
+function choisirPhotos(camera) {
+  document.querySelectorAll('input.lbk-fichier').forEach((x) => x.remove());
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.className = 'lbk-fichier';
+  if (camera) inp.setAttribute('capture', 'environment'); else inp.multiple = true;
+  inp.style.cssText = 'position:fixed;left:-1000px;top:0;width:1px;height:1px;opacity:0';
+  inp.onchange = () => { const f = [...(inp.files || [])]; inp.remove(); ajouterPhotos(f); };
+  document.body.appendChild(inp);
+  inp.click();
+}
 
 // Page finale : rotation, et rendu « document » (niveaux de gris, blanc du papier rétabli, contraste)
 function preparerPage(p, doc) {
@@ -390,7 +400,9 @@ function ecranDomiciles() {
   const l = S.etat.domiciles;
   const ages = l.map((x) => x.ageJours).filter((a) => a != null);
   const echelle = Math.max(14, ...ages);
-  $('#ecran').innerHTML = l.length ? l.map((x) => {
+  const nonPourvus = l.filter((x) => x.aPourvoir > 0).length;
+  const resume = nonPourvus && S.etat.resume ? `<button class="btn whatsapp large" id="bResume" style="margin-bottom:12px">📋 Résumé ${nonPourvus > 1 ? 'des ' + nonPourvus + ' demandes' : 'de la demande'} à pourvoir</button>` : '';
+  $('#ecran').innerHTML = resume + (l.length ? l.map((x) => {
     const h = x.ageJours == null ? null : Math.round(120 - 120 * Math.min(1, x.ageJours / echelle));
     return `<button class="item" data-d="${esc(x.id)}"><span class="bande" style="--c:${x.aPourvoir ? 'var(--terre)' : 'var(--ok)'}"></span><span class="corps">
       <span class="l1">${esc(x.patient)}${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}</span>
@@ -398,12 +410,14 @@ function ecranDomiciles() {
       <span class="l2">${x.dateAppel ? `<span class="tag age" style="--h:${h}">Appel ${esc(x.dateAppel)}</span> ` : ''}${x.aPourvoir ? `<span class="tag terre">${x.aPourvoir} jour${x.aPourvoir > 1 ? 's' : ''} à pourvoir</span>` : '<span class="tag ok">Complet</span>'}</span>
       <span class="jours">${x.jours.map((j) => `<span>${esc(j.court)}<i class="${j.initiales ? 'pris' : ''}" style="--c:${esc(j.couleur)}">${esc(j.initiales)}</i></span>`).join('')}</span>
     </span></button>`;
-  }).join('') : '<div class="vide">Aucune demande de soins à domicile en cours.</div>';
+  }).join('') : '<div class="vide">Aucune demande de soins à domicile en cours.</div>');
   $$('[data-d]').forEach((b) => b.onclick = () => aller(ecranWhatsApp, b.dataset.d));
+  if ($('#bResume')) $('#bResume').onclick = () => aller(ecranWhatsApp, '*');
 }
 
+// id = '*' : résumé de toutes les demandes non pourvues, en un seul message
 function ecranWhatsApp(id) {
-  const x = S.etat.domiciles.find((d) => d.id === id);
+  const x = id === '*' ? (S.etat.resume ? { patient: 'Domiciles à pourvoir', texte: S.etat.resume } : null) : S.etat.domiciles.find((d) => d.id === id);
   if (!x) return retour();
   entete(x.patient, 'Envoyer par WhatsApp', true, false);
   const titus = S.etat.titulaires.filter((t) => t.id !== S.etat.moi);

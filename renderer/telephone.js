@@ -35,6 +35,25 @@ function ficheWhatsApp(x) {
   return L.join('\n');
 }
 
+// Résumé de toutes les demandes non pourvues, en un seul message WhatsApp (de la plus ancienne à la plus récente)
+function resumeWhatsApp(liste) {
+  const l = liste.filter((x) => domFreq(x) - domPris(x) > 0)
+    .sort((a, b) => String(a.dateAppel || '9999').localeCompare(String(b.dateAppel || '9999')));
+  if (!l.length) return '';
+  const L = [`*Soins à domicile à pourvoir* (${l.length} patient${l.length > 1 ? 's' : ''})`];
+  l.forEach((x, i) => {
+    const reste = domFreq(x) - domPris(x);
+    L.push('', `*${i + 1}. ${x.patient || '—'}*` + (x.postOp ? ' — *POST-OP*' : ''));
+    if (x.motif) L.push(x.motif);
+    const pris = JOURS_DOM.filter(([j]) => x.jours && P.get(x.jours[j])).map(([j, court]) => court + ' ' + initiales(P.get(x.jours[j])));
+    L.push(`${reste} jour${reste > 1 ? 's' : ''} à pourvoir sur ${domFreq(x)} par semaine` + (pris.length ? ' (pris : ' + pris.join(', ') + ')' : ''));
+    const dates = [x.dateDebut ? 'début le ' + D.fr(x.dateDebut) : '', x.dateAppel ? 'appel du ' + D.fr(x.dateAppel) : ''].filter(Boolean).join(' · ');
+    if (dates) L.push(dates.charAt(0).toUpperCase() + dates.slice(1));
+    if (x.adresse) L.push('📍 ' + adresseComplete(x).replace(/\s*\n\s*/g, ', '));
+  });
+  return L.join('\n');
+}
+
 // Données envoyées au téléphone
 async function etatMobile() {
   const today = D.today();
@@ -61,7 +80,8 @@ async function etatMobile() {
   let pairs = [];
   try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
-  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires };
+  const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
+  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume };
 }
 
 // Contrat scanné par le téléphone : PDF (assemblé par le PC) rangé comme contrat signé

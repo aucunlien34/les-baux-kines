@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.7.3
+
+- Application mobile, **scan** : le bouton « Photographier » rouvre bien l’appareil photo pour chaque page, sur iPhone. Avant, il ne marchait qu’une fois et il fallait passer par « Photos ». Après la première page, il devient « Page suivante ».
+- Application mobile, **soins à domicile** : nouveau bouton **« Résumé des demandes à pourvoir »**. Il prépare un seul message WhatsApp avec toutes les demandes non pourvues, de la plus ancienne à la plus récente. Pour chaque patient : post-op, motif, jours à pourvoir et jours déjà pris, date de début, date d’appel et adresse.
+
 ## 1.7.2
 
 - Application mobile, **nouvelle tuile « Scanner vers le Bureau »** : le téléphone sert de scanner pour n’importe quel document.
