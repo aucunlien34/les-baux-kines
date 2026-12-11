@@ -149,6 +149,7 @@ namespace LesBauxKines
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
             try { if (lan != null) lan.Stop(); } catch { }
+            try { if (mdns != null) mdns.Stop(); } catch { }
             base.OnFormClosed(e);
         }
         int lanSeq;
@@ -165,8 +166,17 @@ namespace LesBauxKines
             mobile.OnApi = (route, data) => AttendreInterface("mobile:request", new Dictionary<string, object> { { "route", route }, { "data", data } }, "Le PC n'a pas répondu à temps.");
             lan.Mobile = mobile;
             lan.Start();
+            // Nom fixe « baux-kines.local » (en test : seulement si LBK_MDNS_NAME est indiqué)
+            string nomMdns = Environment.GetEnvironmentVariable("LBK_MDNS_NAME") ?? (Environment.GetEnvironmentVariable("LBK_DATA_DIR") == null ? "baux-kines" : null);
+            if (!string.IsNullOrEmpty(nomMdns))
+            {
+                mdns = new Mdns(nomMdns + ".local");
+                mdns.Start();
+                if (mdns.Erreur == null) mobile.NomReseau = mdns.Nom; else mobile.NomErreur = mdns.Erreur;
+            }
         }
         MobileServer mobile;
+        Mdns mdns;
 
         // Requête traitée par l'interface (qui répond avec « lan:reply »)
         async Task<string> AttendreInterface(string ev, Dictionary<string, object> data, string delai)
@@ -332,6 +342,7 @@ namespace LesBauxKines
                 case "mobile:stopPairing": mobile.StopPairing(); return true;
                 case "mobile:list": return mobile.List();
                 case "mobile:remove": mobile.Remove(Str(args, "id")); return true;
+                case "mobile:setPhones": mobile.SetPhones(args as System.Collections.IEnumerable); return true;
                 case "lan:unpair": lan.Unpair(Str(args, "id")); return true;
                 case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));
                 case "lan:reply":
@@ -632,6 +643,7 @@ namespace LesBauxKines
                 "New-NetFirewallRule -DisplayName 'Les Baux Kinés' -Direction Inbound -Action Allow -Program $exe -Profile Any | Out-Null;" +
                 "New-NetFirewallRule -DisplayName 'Les Baux Kinés - synchro TCP 47812' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 47812 -Profile Any | Out-Null;" +
                 "New-NetFirewallRule -DisplayName 'Les Baux Kinés - découverte UDP 47811' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 47811 -Profile Any | Out-Null;" +
+                "New-NetFirewallRule -DisplayName 'Les Baux Kinés - nom baux-kines.local (mDNS UDP 5353)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 5353 -Program $exe -Profile Any | Out-Null;" +
                 "exit 0";
             if (Environment.GetEnvironmentVariable("LBK_FIREWALL_DRYRUN") == "1") return ps; // tests : script seulement
             var psi = new ProcessStartInfo("powershell.exe",

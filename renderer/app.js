@@ -41,6 +41,7 @@ const DEFAULT_DATA = () => ({
   memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
   absences: [], // planning : { id, titulaireId, debut, fin, motif, note }
   domiciles: [], // soins à domicile : { id, patient, dateAppel, dateDebut, motif, postOp, frequence, jours: {1..5: idTitulaire}, termine }
+  telephones: [], // téléphones associés (appli mobile) : { id, name, tokenHash, pairedAt } — partagés entre les PC
   supprimes: {}, // synchronisation : id → date de suppression
   settingsMaj: '',
 });
@@ -50,6 +51,7 @@ const S = { data: null, info: null, view: 'home', draft: null, annuaireTab: 'tit
 async function persist() {
   try { syncStamp(); await api.saveData(S.data); } catch (e) { toast('Erreur d’enregistrement : ' + e.message, 'err'); }
   planSync();
+  pousserTelephones();
 }
 
 const P = {
@@ -1736,7 +1738,7 @@ function normalize(d) {
   const personnes = (d.personnes || []).map((p) => (p.cdo ? { ...p, cdo: DEP.canon(p.cdo) } : p));
   return {
     ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) }, personnes, contrats: d.contrats || [], memo: d.memo || {},
-    absences: d.absences || [], domiciles: d.domiciles || [], supprimes: d.supprimes || {}, contratsArchives: d.contratsArchives || [],
+    absences: d.absences || [], domiciles: d.domiciles || [], supprimes: d.supprimes || {}, contratsArchives: d.contratsArchives || [], telephones: d.telephones || [],
   };
 }
 
@@ -1847,6 +1849,7 @@ async function installUpdate(r) {
   if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }
   render();
   surveillerMenus();
+  initTelephones();
   demarrerSync();
   setTimeout(annoncerAnniversaires, 800);
   // Vacances scolaires : calendrier officiel actualisé en arrière-plan (au plus une fois par semaine)

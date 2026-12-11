@@ -1,5 +1,15 @@
 # Nouveautés
 
+## 1.7.1
+
+- Application mobile, **association plus simple et plus solide** :
+  - le PC a désormais une **adresse fixe sur le Wi-Fi : baux-kines.local:47812**. L’application installée sur l’iPhone retrouve le PC toute seule, même si la box change l’adresse du PC ;
+  - association avec un **code à 5 chiffres** tapé dans l’application du téléphone, comme entre les PC (le QR code reste possible) ;
+  - un téléphone associé sur un PC est **reconnu par tous les PC du cabinet** (synchronisé) : il marche avec le PC allumé, quel qu’il soit. « Retirer » le retire partout ;
+  - si le PC ne répond pas, le téléphone **réessaie tout seul** toutes les 5 secondes ;
+  - l’application du téléphone **se met à jour toute seule** en même temps que celle du PC.
+- « Réparer le pare-feu… » autorise aussi l’adresse baux-kines.local.
+
 ## 1.7.0
 
 - **Nouvelle application mobile** (iPhone et Android), fournie par ce PC sur le Wi-Fi du cabinet. Elle s’installe sur l’écran d’accueil du téléphone, sans passer par l’App Store.

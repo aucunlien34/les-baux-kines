@@ -42,6 +42,8 @@ namespace LesBauxKines
         int codeFails;
 
         public Action<string, object> Emit = delegate { };
+        public string NomErreur;
+        public string NomReseau;                           // « baux-kines.local » (Mdns.cs), adresse fixe pour le téléphone
         public Func<string, string, Task<string>> OnApi;   // (route, données JSON) → réponse JSON préparée par l'interface
 
         public MobileServer(string dataDir, string webDir, int port)
@@ -87,24 +89,50 @@ namespace LesBauxKines
 
         public object StartPairing()
         {
-            var b = new byte[6];
+            // Code à 5 chiffres, comme pour l'association entre PC (5 essais, 10 minutes)
+            var b = new byte[4];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(b);
-            const string alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-            code = new string(b.Select(x => alpha[x % alpha.Length]).ToArray());
+            code = (BitConverter.ToUInt32(b, 0) % 100000).ToString("D5");
             codeUntil = DateTime.UtcNow.AddMinutes(10);
             codeFails = 0;
             string test = Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? "127.0.0.1" : null;
             var adr = test != null ? new List<string> { test } : Adresses();
+            var hotes = new List<string>();
+            if (!string.IsNullOrEmpty(NomReseau)) hotes.Add(NomReseau);
+            hotes.AddRange(adr);
             return new Dictionary<string, object> {
-                { "code", code }, { "port", port },
-                { "urls", adr.Select(a => "http://" + a + ":" + port + "/#pair=" + code).ToArray() },
+                { "code", code }, { "port", port }, { "nom", NomReseau }, { "nomErreur", NomErreur },
+                { "hotes", hotes.Select(h => h + ":" + port).ToArray() },
+                { "urls", hotes.Select(h => "http://" + h + ":" + port + "/#pair=" + code).ToArray() },
             };
         }
         public void StopPairing() { code = null; }
 
         public object List()
         {
-            lock (gate) return phones.Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "pairedAt", p.PairedAt }, { "lastSeen", p.LastSeen } }).ToArray();
+            lock (gate) return phones.Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "tokenHash", p.TokenHash }, { "pairedAt", p.PairedAt }, { "lastSeen", p.LastSeen } }).ToArray();
+        }
+
+        // Liste des téléphones associés, tenue par l'interface (synchronisée entre les PC du cabinet) :
+        // un téléphone associé sur un PC est accepté par tous les PC associés.
+        public void SetPhones(System.Collections.IEnumerable liste)
+        {
+            var nouv = new List<MobilePhone>();
+            if (liste != null)
+                foreach (object o in liste)
+                {
+                    var d = o as Dictionary<string, object>;
+                    if (d == null) continue;
+                    Func<string, string> v = (k) => d.ContainsKey(k) ? d[k] as string : null;
+                    if (string.IsNullOrEmpty(v("id")) || string.IsNullOrEmpty(v("tokenHash"))) continue;
+                    nouv.Add(new MobilePhone { Id = v("id"), Name = v("name") ?? "Téléphone", TokenHash = v("tokenHash"), PairedAt = v("pairedAt") });
+                }
+            lock (gate)
+            {
+                foreach (var p in nouv) { var ancien = phones.FirstOrDefault(x => x.Id == p.Id); if (ancien != null) p.LastSeen = ancien.LastSeen; }
+                phones = nouv;
+            }
+            Save();
         }
         public void Remove(string id)
         {
@@ -166,7 +194,8 @@ namespace LesBauxKines
                     var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps));
                     string c = req.ContainsKey("code") ? req["code"] as string : null;
                     if (code == null || DateTime.UtcNow > codeUntil) { await Repondre(s, 403, "application/json", Err("QR code expiré : sur le PC, cliquez à nouveau sur « Associer un téléphone ».")); return; }
-                    if (c == null || c.ToUpperInvariant() != code)
+                    if (c != null) c = new string(c.Where(char.IsDigit).ToArray());
+                    if (c == null || c != code)
                     {
                         if (++codeFails >= 5) code = null;
                         await Repondre(s, 403, "application/json", Err("Code incorrect.")); return;
@@ -180,7 +209,7 @@ namespace LesBauxKines
                     lock (gate) phones.Add(p);
                     Save();
                     code = null;
-                    Emit("mobile:paired", new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name } });
+                    Emit("mobile:paired", new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "tokenHash", p.TokenHash }, { "pairedAt", p.PairedAt } });
                     await Repondre(s, 200, "application/json", Json(new Dictionary<string, object> { { "token", token }, { "pc", Environment.MachineName } }));
                     return;
                 }

@@ -57,7 +57,7 @@ async function etatMobile() {
   const titulaires = P.list('titulaire', { parPrenom: true }).map((t) => ({
     id: t.id, nom: P.display(t), prenom: t.prenom || '', tel: numeroWhatsApp(t.telephone), couleur: couleurTitulaire(t.id),
   }));
-  return { pc: (S.info && S.info.machine) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires };
+  return { pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires };
 }
 
 // Contrat scanné par le téléphone : PDF (assemblé par le PC) rangé comme contrat signé
@@ -84,14 +84,43 @@ window.addEventListener('lbk:mobile:request', async (e) => {
 });
 
 // --------------------------------------------------------------------
-// Paramètres : téléphones associés, association par QR code
+// Téléphones associés : liste enregistrée dans les données (synchronisée entre les PC du cabinet),
+// transmise au serveur du PC (qui n'accepte que ces téléphones)
 // --------------------------------------------------------------------
+function pousserTelephones() {
+  if (!S.data) return;
+  api.mobileSetPhones((S.data.telephones || []).map(({ id, name, tokenHash, pairedAt }) => ({ id, name, tokenHash, pairedAt }))).catch(() => {});
+}
+
+// Démarrage : reprend les téléphones associés avant la version 1.7.1 (connus de ce PC seulement)
+async function initTelephones() {
+  try {
+    const locaux = await api.mobileList();
+    let ajout = false;
+    for (const t of locaux || []) {
+      if (!t.tokenHash || S.data.supprimes[t.id] || S.data.telephones.some((x) => x.id === t.id)) continue;
+      S.data.telephones.push({ id: t.id, name: t.name, tokenHash: t.tokenHash, pairedAt: t.pairedAt || '' });
+      ajout = true;
+    }
+    if (ajout) await persist(); else pousserTelephones();
+  } catch {}
+}
+
+// Nouveau téléphone associé sur ce PC : ajouté aux données (puis envoyé aux autres PC par la synchro)
+window.addEventListener('lbk:mobile:paired', async (e) => {
+  const t = e.detail || {};
+  if (!S.data || !t.id || !t.tokenHash) return;
+  if (!S.data.telephones.some((x) => x.id === t.id)) S.data.telephones.push({ id: t.id, name: t.name || 'Téléphone', tokenHash: t.tokenHash, pairedAt: t.pairedAt || '' });
+  await persist();
+  if (S.view === 'parametres') renderTelephones();
+});
+
 function telephoneSectionHTML() {
   return `
     <section class="card"><h3>Application mobile (téléphone)</h3>
       <p class="muted small" style="margin-top:-6px">Depuis un téléphone (iPhone ou Android) : <b>scanner un contrat signé</b> (plusieurs pages, rangées en un seul PDF sur ce PC)
-        et <b>envoyer une demande de soins à domicile par WhatsApp</b>. Le téléphone doit être sur le <b>même Wi-Fi</b> que ce PC, et Les Baux Kinés ouvert sur ce PC.
-        Aucun PDF n’est conservé sur le téléphone.</p>
+        et <b>envoyer une demande de soins à domicile par WhatsApp</b>. Le téléphone doit être sur le <b>Wi-Fi du cabinet</b>, et Les Baux Kinés ouvert sur un des PC.
+        Aucun PDF n’est conservé sur le téléphone. L’application du téléphone se met à jour toute seule avec celle du PC.</p>
       <div id="telBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-tel-pair>Associer un téléphone…</button></div>
     </section>`;
@@ -100,17 +129,21 @@ function telephoneSectionHTML() {
 async function renderTelephones() {
   const box = $('#telBox');
   if (!box) return;
-  let liste = [];
-  try { liste = await api.mobileList(); } catch {}
+  let locaux = [];
+  try { locaux = await api.mobileList(); } catch {}
   if (!$('#telBox')) return;
-  const quand = (s) => (s ? `${D.fr(s.slice(0, 10))} à ${s.slice(11, 16)}` : '—');
+  const vu = Object.fromEntries((locaux || []).map((t) => [t.id, t.lastSeen]));
+  const quand = (s) => (s ? `${D.fr(s.slice(0, 10))} à ${s.slice(11, 16)}` : '');
+  const liste = [...(S.data.telephones || [])].sort((a, b) => (b.pairedAt || '').localeCompare(a.pairedAt || ''));
   box.innerHTML = liste.length ? `<div class="table-wrap"><table class="list" style="min-width:0"><tbody>
-      ${liste.map((t) => `<tr><td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt))} · dernière connexion le ${esc(quand(t.lastSeen))}</div></td>
+      ${liste.map((t) => `<tr><td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}</div></td>
         <td style="text-align:right"><button class="btn sm danger" data-tel-del="${esc(t.id)}">Retirer</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="muted small">Aucun téléphone associé.</div>';
+    </tbody></table></div>
+    <p class="hint">Ces téléphones sont acceptés par tous les PC associés du cabinet.</p>` : '<div class="muted small">Aucun téléphone associé.</div>';
   $$('[data-tel-del]', box).forEach((b) => b.onclick = async () => {
-    if (!await ask({ title: 'Retirer ce téléphone ?', message: 'Il ne pourra plus accéder aux données de ce PC (il faudra l’associer à nouveau).', ok: 'Retirer', danger: true })) return;
-    await api.mobileRemove(b.dataset.telDel);
+    if (!await ask({ title: 'Retirer ce téléphone ?', message: 'Il ne pourra plus accéder aux données du cabinet (sur aucun des PC). Il faudra l’associer à nouveau avec un code.', ok: 'Retirer', danger: true })) return;
+    S.data.telephones = S.data.telephones.filter((x) => x.id !== b.dataset.telDel);
+    await persist();
     renderTelephones();
   });
 }
@@ -124,38 +157,45 @@ function bindTelephoneSection(main) {
 async function associerTelephone() {
   let r;
   try { r = await api.mobileStartPairing(); } catch (e) { return toast('Association impossible : ' + e.message, 'err'); }
-  const urls = r.urls || [];
-  const qrSvg = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); };
+  const urls = r.urls || [], hotes = r.hotes || [];
+  const qrSvg = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
+  const adresse = hotes[0] || '';
+  const ips = hotes.filter((h) => !r.nom || !h.startsWith(r.nom));
   let fini = false;
   const m = modal({
     title: 'Associer un téléphone',
     wide: true,
-    body: urls.length ? `<div class="tel-pair">
+    body: hotes.length ? `
+      <div class="tel-code-bloc">
+        <div class="muted small">Code à taper dans l’application du téléphone</div>
+        <div class="tel-code">${esc(r.code.slice(0, 3))} ${esc(r.code.slice(3))}</div>
+        <div class="muted small">valable 10 minutes</div>
+      </div>
+      <ol class="tel-etapes">
+        <li>Sur le téléphone connecté au <b>Wi-Fi du cabinet</b>, ouvrez <b>Safari</b> (iPhone) ou <b>Chrome</b> (Android) et tapez l’adresse :<br>
+          <code class="tel-adresse">${esc(adresse)}</code>
+          ${r.nom && ips.length ? `<div class="small muted">Si la page ne s’ouvre pas (Android notamment) : <code>${esc(ips[0])}</code></div>` : ''}</li>
+        <li>Tapez le <b>code ci-dessus</b> et touchez « Associer ».</li>
+        <li><b>iPhone</b> : touchez <b>Partager</b> <span class="muted">(carré avec une flèche)</span> puis <b>« Sur l’écran d’accueil »</b>.
+          <b>Android</b> : menu <b>⋮</b> puis <b>« Ajouter à l’écran d’accueil »</b>.</li>
+      </ol>
+      <details class="tel-qr-details"><summary class="muted small">Ou bien : viser un QR code avec l’appareil photo (adresse et code déjà remplis)</summary>
         <div class="tel-qr" id="telQr">${qrSvg(urls[0])}</div>
-        <div>
-          <ol class="tel-etapes">
-            <li>Sur le téléphone, ouvrez l’<b>appareil photo</b> et visez ce QR code, puis touchez le lien qui apparaît.</li>
-            <li><b>iPhone</b> : dans Safari, touchez <b>Partager</b> <span class="muted">(carré avec une flèche)</span> puis <b>« Sur l’écran d’accueil »</b>.<br>
-              <b>Android</b> : dans Chrome, menu <b>⋮</b> puis <b>« Ajouter à l’écran d’accueil »</b>.</li>
-            <li>Ouvrez ensuite <b>Les Baux Kinés</b> depuis l’icône de l’écran d’accueil.</li>
-          </ol>
-          <p class="muted small">Le téléphone doit être connecté au <b>même Wi-Fi</b> que ce PC. Ce QR code est valable 10 minutes.</p>
-          ${urls.length > 1 ? `<label class="field"><span>Réseau de ce PC</span><select id="telUrl">${urls.map((u, i) => `<option value="${i}">${esc(u.replace(/^http:\/\//, '').replace(/\/#.*$/, ''))}</option>`).join('')}</select>
-            <span class="hint">Si le téléphone n’arrive pas à ouvrir la page, essayez une autre adresse.</span></label>` : ''}
-          <p class="small muted" style="margin-top:8px">Adresse : <code id="telLien">${esc(urls[0])}</code></p>
-        </div></div>`
+        ${urls.length > 1 ? `<select id="telUrl" style="width:auto;margin-top:8px">${urls.map((u, i) => `<option value="${i}">${esc(hotes[i])}</option>`).join('')}</select>` : ''}
+      </details>
+      <p class="hint" style="margin-top:12px">Une fois associé, le téléphone se reconnecte tout seul, même si l’adresse du PC change ou si c’est l’autre PC du cabinet qui est allumé.</p>`
       : '<div class="notice warn">Ce PC n’est connecté à aucun réseau : branchez-le au réseau du cabinet (ou au Wi-Fi), puis réessayez.</div>',
     footer: '<button class="btn" data-c>Fermer</button>',
     onClose: () => { fini = true; window.removeEventListener('lbk:mobile:paired', onPaired); api.mobileStopPairing().catch(() => {}); },
   });
   const sel = $('#telUrl', m.el);
-  if (sel) sel.onchange = () => { const u = urls[Number(sel.value)]; $('#telQr', m.el).innerHTML = qrSvg(u); $('#telLien', m.el).textContent = u; };
+  if (sel) sel.onchange = () => { $('#telQr', m.el).innerHTML = qrSvg(urls[Number(sel.value)]); };
   $('[data-c]', m.el).onclick = () => m.close();
   const onPaired = (e) => {
     if (fini) return;
     m.close();
     toast(`Téléphone « ${(e.detail && e.detail.name) || ''} » associé.`, 'ok');
-    renderTelephones();
   };
   window.addEventListener('lbk:mobile:paired', onPaired);
 }
+

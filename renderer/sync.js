@@ -10,7 +10,7 @@
 'use strict';
 
 const SYNC = {
-  COLL: ['personnes', 'contrats', 'absences', 'domiciles', 'contratsArchives'],
+  COLL: ['personnes', 'contrats', 'absences', 'domiciles', 'contratsArchives', 'telephones'],
   PARTAGES: ['retro', 'rayon', 'faitA', 'departement'], // valeurs par défaut communes au cabinet
   hashes: new Map(),
   settingsHash: '',
@@ -174,6 +174,7 @@ async function fusionner(remote) {
   S.data = merged;
   syncSnapshot();
   await api.saveData(S.data);
+  pousserTelephones();
   // Affichage mis à jour, sauf si une fenêtre de saisie est ouverte
   if (!document.querySelector('.overlay')) render();
   return true;

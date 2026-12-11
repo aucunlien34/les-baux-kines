@@ -94,59 +94,74 @@ $('#rafraichir').onclick = async () => {
 
 // ---------------- Démarrage ----------------
 async function demarrer() {
-  const m = /^#pair=([A-Za-z0-9]+)/.exec(location.hash);
+  clearTimeout(S.relance);
+  const m = /^#pair=(\d{5})/.exec(location.hash);
   if (m) return ecranAssociation(m[1]);
-  if (!jeton()) return ecranNonAssocie();
+  if (!jeton()) return ecranAssociation('');
   if (await charger()) { S.pile = []; aller(accueil); }
 }
 
+// Données du PC. L'application du téléphone est fournie par le PC à chaque ouverture : elle est donc
+// toujours à jour. Si le PC a été mis à jour pendant qu'elle était ouverte, elle se recharge.
 async function charger() {
   const ecran = $('#ecran');
   if (!S.etat) ecran.innerHTML = '<div class="centre muted">Connexion au PC…</div>';
   try {
-    S.etat = await api('/api/etat');
+    const e = await api('/api/etat');
+    if (S.version && e.version && e.version !== S.version) { location.reload(); return false; }
+    S.version = e.version || S.version;
+    S.etat = e;
     return true;
   } catch (e) {
-    if (e.nonAssocie) { oublierJeton(); ecranNonAssocie(e.message); return false; }
+    if (e.nonAssocie) { oublierJeton(); ecranAssociation('', 'Ce téléphone n’est plus associé : tapez un nouveau code.'); return false; }
     ecranInjoignable(e);
     return false;
   }
 }
 
+// PC injoignable : nouvel essai automatique toutes les 5 secondes
 function ecranInjoignable(e) {
   entete('Les Baux Kinés', '', false, false);
   $('#ecran').innerHTML = `<div class="centre"><div class="gros">📡</div>
-      <p><b>${e.reseau ? 'Le PC du cabinet ne répond pas.' : esc(e.message)}</b></p></div>
+      <p><b>${e.reseau ? 'Recherche du PC du cabinet…' : esc(e.message)}</b></p>
+      <p class="muted small" id="relance"></p></div>
     ${e.reseau ? `<div class="notice warn"><ul class="etapes" style="margin:0">
       <li>Le téléphone doit être connecté au <b>Wi-Fi du cabinet</b> (pas en 4G/5G).</li>
-      <li><b>Les Baux Kinés</b> doit être ouvert sur le PC.</li>
-      <li>Si l’adresse du PC a changé, associez à nouveau le téléphone (Paramètres du PC › Application mobile).</li></ul></div>` : ''}
-    <button class="btn primary large" id="reessayer">Réessayer</button>`;
+      <li><b>Les Baux Kinés</b> doit être ouvert sur un des PC du cabinet.</li></ul></div>` : ''}
+    <button class="btn primary large" id="reessayer">Réessayer maintenant</button>`;
   $('#reessayer').onclick = demarrer;
+  let n = 5;
+  const tic = () => {
+    if (!$('#relance')) return;
+    if (n <= 0) return demarrer();
+    $('#relance').textContent = `Nouvel essai dans ${n} s`;
+    n--; S.relance = setTimeout(tic, 1000);
+  };
+  tic();
 }
 
-function ecranNonAssocie(msg) {
-  entete('Les Baux Kinés');
-  $('#ecran').innerHTML = `<div class="centre"><div class="gros">🔗</div><p><b>Ce téléphone n’est pas associé au PC du cabinet.</b></p>
-      ${msg ? `<p class="muted small">${esc(msg)}</p>` : ''}</div>
-    <ol class="etapes">
-      <li>Sur le PC : <b>Paramètres › Application mobile › Associer un téléphone</b>.</li>
-      <li>Avec l’appareil photo du téléphone, visez le QR code affiché et touchez le lien.</li>
-    </ol>`;
-}
-
-function ecranAssociation(code) {
+// Association (ou nouvelle association) : code à 5 chiffres affiché par le PC, comme entre les PC
+function ecranAssociation(code, msg) {
   entete('Associer ce téléphone');
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const defaut = ios ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Téléphone Android' : 'Téléphone';
-  $('#ecran').innerHTML = `<p>Donnez un nom à ce téléphone (il apparaîtra dans les Paramètres du PC) :</p>
+  $('#ecran').innerHTML = `
+    ${msg ? `<div class="notice warn">${esc(msg)}</div>` : ''}
+    <p>Sur un PC du cabinet : <b>Paramètres › Application mobile › Associer un téléphone</b>. Tapez ici le <b>code à 5 chiffres</b> affiché :</p>
+    <input class="champ code" id="code" value="${esc(code)}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="one-time-code" placeholder="•••••">
+    <p class="small muted" style="margin-bottom:0">Nom de ce téléphone (affiché sur le PC) :</p>
     <input class="champ" id="nomTel" value="${esc(defaut)}" maxlength="60" autocomplete="off">
     <button class="btn primary large" id="associer">Associer</button>
     <div id="msg"></div>`;
+  const champ = $('#code');
+  champ.oninput = () => { champ.value = champ.value.replace(/\D/g, '').slice(0, 5); };
+  if (!code) setTimeout(() => champ.focus(), 300);
   $('#associer').onclick = async () => {
+    const c = champ.value;
+    if (c.length !== 5) { $('#msg').innerHTML = '<div class="notice err">Le code comporte 5 chiffres.</div>'; return; }
     const b = $('#associer'); b.disabled = true; b.textContent = 'Association…';
     try {
-      const r = await api('/api/pair', { method: 'POST', body: JSON.stringify({ code, name: $('#nomTel').value.trim() }) });
+      const r = await api('/api/pair', { method: 'POST', body: JSON.stringify({ code: c, name: $('#nomTel').value.trim() }) });
       try { localStorage.setItem(JETON, r.token); } catch {}
       history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(r.token));
       ecranInstaller(r.pc);
@@ -156,6 +171,14 @@ function ecranAssociation(code) {
     }
   };
 }
+
+// Retour sur l'application (après WhatsApp, l'appareil photo…) : données actualisées, sauf pendant un scan
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !S.etat || S.pages.length) return;
+  const haut = S.pile[S.pile.length - 1];
+  if (!haut || ![accueil, ecranContrats, ecranDomiciles].includes(haut[0])) return;
+  if (await charger()) haut[0](...haut[1]);
+});
 
 function ecranInstaller(pc) {
   entete('Téléphone associé');
@@ -321,7 +344,7 @@ async function envoyerScan() {
       <button class="btn primary large" id="fin">Terminé</button>`;
     $('#fin').onclick = async () => { S.pile = []; await charger(); aller(accueil); };
   } catch (e) {
-    if (e.nonAssocie) { oublierJeton(); return ecranNonAssocie(e.message); }
+    if (e.nonAssocie) { oublierJeton(); return ecranAssociation('', 'Ce téléphone n’est plus associé : tapez un nouveau code.'); }
     $('#retour').hidden = false;
     dessinerScan();
     $('#ecran').insertAdjacentHTML('afterbegin', `<div class="notice err"><b>Envoi impossible :</b> ${esc(e.reseau ? 'le PC ne répond pas (Wi-Fi du cabinet ? Les Baux Kinés ouvert sur le PC ?)' : e.message)}<br>Les pages sont toujours là : réessayez.</div>`);
