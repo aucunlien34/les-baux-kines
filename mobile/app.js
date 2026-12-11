@@ -81,8 +81,9 @@ function retour() {
   ecran(...args);
 }
 $('#retour').onclick = () => {
-  if (S.pages.length && S.pile.length && S.pile[S.pile.length - 1][0] === ecranScan && !confirm('Abandonner les pages photographiées ?')) return;
-  if (S.pile.length && S.pile[S.pile.length - 1][0] === ecranScan) S.pages = [];
+  const enScan = S.pile.length && [ecranScan, ecranBureau].includes(S.pile[S.pile.length - 1][0]);
+  if (S.pages.length && enScan && !confirm('Abandonner les pages photographiées ?')) return;
+  if (enScan) S.pages = [];
   retour();
 };
 $('#rafraichir').onclick = async () => {
@@ -201,11 +202,14 @@ function accueil() {
   $('#ecran').innerHTML = `
     <button class="tuile" id="tScan"><span class="ico">📄</span><span><b>Scanner un contrat signé</b>
       <span class="muted small">${aSigner ? aSigner + ' contrat' + (aSigner > 1 ? 's' : '') + ' en attente de signature' : 'Aucun contrat en attente'}</span></span></button>
+    <button class="tuile" id="tBureau"><span class="ico">🖨️</span><span><b>Scanner vers le Bureau</b>
+      <span class="muted small">Le téléphone sert de scanner : le PDF est déposé sur le Bureau du PC</span></span></button>
     <button class="tuile" id="tDom"><span class="ico">🏠</span><span><b>Soins à domicile</b>
       <span class="muted small">${e.domiciles.length ? e.domiciles.length + ' demande' + (e.domiciles.length > 1 ? 's' : '') + ' en cours' + (aPourvoir ? ' · ' + aPourvoir + ' à pourvoir' : '') : 'Aucune demande en cours'} — envoi par WhatsApp</span></span></button>
-    <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : le contrat scanné est assemblé et rangé sur le PC.</p>`;
+    <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et rangés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
   $('#tDom').onclick = () => aller(ecranDomiciles);
+  $('#tBureau').onclick = () => { S.pages = []; S.nomScan = ''; aller(ecranBureau); };
 }
 
 // ---------------- Contrats ----------------
@@ -236,10 +240,29 @@ function ecranScan(id) {
   dessinerScan();
 }
 
+// Scan libre : PDF déposé sur le Bureau du PC choisi (en dehors de tout dossier)
+const PC_BUREAU = 'lbk-pc-bureau';
+function ecranBureau() {
+  contratScan = { libre: true };
+  const pcs = S.etat.pcs || [];
+  let choisi = '';
+  try { choisi = localStorage.getItem(PC_BUREAU) || ''; } catch {}
+  if (!pcs.some((p) => p.id === choisi)) choisi = (pcs[0] || {}).id || '';
+  S.pcBureau = choisi;
+  entete('Scanner vers le Bureau', 'Le PDF sera déposé sur le Bureau', true, false);
+  dessinerScan();
+}
+
 function dessinerScan() {
   const c = contratScan;
+  const pcs = S.etat.pcs || [];
   $('#ecran').innerHTML = `
     ${c.signe ? '<div class="notice warn">Ce contrat a déjà un fichier signé : le nouveau scan le <b>remplacera</b>.</div>' : ''}
+    ${c.libre ? `
+      ${pcs.length > 1 ? `<h2 style="margin-top:4px">Bureau de quel PC ?</h2><div class="choix" id="pcs">${pcs.map((p) => `<button data-pc="${esc(p.id)}" class="${p.id === S.pcBureau ? 'on' : ''}" ${p.enLigne ? '' : 'disabled'}>💻 ${esc(p.nom)}${p.enLigne ? '' : ' (hors ligne)'}</button>`).join('')}</div>`
+        : `<p class="muted small" style="margin-top:0">Destination : Bureau du PC <b>${esc((pcs[0] || {}).nom || '')}</b></p>`}
+      <p class="small muted" style="margin:12px 2px 0">Nom du fichier (facultatif) :</p>
+      <input class="champ" id="nomScan" value="${esc(S.nomScan || '')}" maxlength="80" placeholder="Scan du ${new Date().toLocaleDateString('fr-FR')}" autocomplete="off" style="margin-bottom:4px">` : ''}
     <div class="actions">
       <button class="btn primary" id="bPhoto">📷 Photographier</button>
       <button class="btn" id="bPhotos">🖼 Photos</button>
@@ -253,7 +276,7 @@ function dessinerScan() {
           <button data-r="${i}" aria-label="Pivoter">↻</button>
           <button data-x="${i}" aria-label="Supprimer">🗑</button>
         </div></div>`).join('')}</div>`
-      : '<div class="vide">Photographiez chaque page du contrat signé, dans l’ordre.<br><span class="small">Posez la feuille à plat, bien éclairée, en remplissant l’écran.</span></div>'}
+      : `<div class="vide">Photographiez chaque page ${c.libre ? 'du document' : 'du contrat signé'}, dans l’ordre.<br><span class="small">Posez la feuille à plat, bien éclairée, en remplissant l’écran.</span></div>`}
     <div class="pied"><button class="btn primary large" id="bEnvoyer" ${S.pages.length ? '' : 'disabled'}>Envoyer au PC${S.pages.length ? ` (${S.pages.length} page${S.pages.length > 1 ? 's' : ''})` : ''}</button></div>`;
   $('#bPhoto').onclick = () => { $('#inCamera').value = ''; $('#inCamera').click(); };
   $('#bPhotos').onclick = () => { $('#inPhotos').value = ''; $('#inPhotos').click(); };
@@ -262,6 +285,13 @@ function dessinerScan() {
   $$('[data-x]').forEach((b) => b.onclick = () => { if (confirm('Supprimer la page ' + (+b.dataset.x + 1) + ' ?')) { S.pages.splice(+b.dataset.x, 1); dessinerScan(); } });
   $$('[data-g]').forEach((b) => b.onclick = () => { const i = +b.dataset.g; [S.pages[i - 1], S.pages[i]] = [S.pages[i], S.pages[i - 1]]; dessinerScan(); });
   $('#bEnvoyer').onclick = envoyerScan;
+  const nom = $('#nomScan');
+  if (nom) nom.oninput = () => { S.nomScan = nom.value; };
+  $$('[data-pc]').forEach((b) => b.onclick = () => {
+    S.pcBureau = b.dataset.pc;
+    try { localStorage.setItem(PC_BUREAU, S.pcBureau); } catch {}
+    $$('[data-pc]').forEach((x) => x.classList.toggle('on', x === b));
+  });
 }
 
 // Photo → image réduite (2000 px au plus) gardée en mémoire seulement
@@ -334,15 +364,18 @@ async function envoyerScan() {
     const pages = [];
     for (let i = 0; i < n; i++) { $('#etape').textContent = `Préparation de la page ${i + 1} sur ${n}`; pages.push(await preparerPage(S.pages[i], S.doc)); $('#prog').style.width = ((i + 1) / n) * 30 + '%'; }
     $('#etape').textContent = 'Envoi';
-    const r = await envoyer('/api/scan', { contratId: c.id, remplacer: c.signe, pages }, (f) => { $('#prog').style.width = 30 + f * 65 + '%'; });
+    const corps = c.libre ? { bureau: true, pc: S.pcBureau || '', nom: (S.nomScan || '').trim(), pages } : { contratId: c.id, remplacer: c.signe, pages };
+    const r = await envoyer('/api/scan', corps, (f) => { $('#prog').style.width = 30 + f * 65 + '%'; });
     $('#prog').style.width = '100%';
     S.pages = [];
-    c.signe = true;
-    entete('Contrat rangé', '', false, false);
-    $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>Contrat signé rangé sur le PC</b></p>
+    if (!c.libre) c.signe = true;
+    entete(c.libre ? 'Document déposé' : 'Contrat rangé', '', false, false);
+    $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>${c.libre ? 'PDF déposé sur le Bureau' + (r.pc ? ' de « ' + esc(r.pc) + ' »' : '') : 'Contrat signé rangé sur le PC'}</b></p>
         <p class="muted small">${esc(r.fichier || '')}<br>${n} page${n > 1 ? 's' : ''} — rien n’a été gardé sur ce téléphone.</p></div>
-      <button class="btn primary large" id="fin">Terminé</button>`;
+      <button class="btn primary large" id="fin">Terminé</button>
+      ${c.libre ? '<button class="btn large" id="encore" style="margin-top:10px">Scanner un autre document</button>' : ''}`;
     $('#fin').onclick = async () => { S.pile = []; await charger(); aller(accueil); };
+    if ($('#encore')) $('#encore').onclick = () => { S.nomScan = ''; ecranBureau(); };
   } catch (e) {
     if (e.nonAssocie) { oublierJeton(); return ecranAssociation('', 'Ce téléphone n’est plus associé : tapez un nouveau code.'); }
     $('#retour').hidden = false;

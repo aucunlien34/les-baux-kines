@@ -242,6 +242,8 @@ namespace LesBauxKines
                     {
                         string r = await OnApi("scan", json.Serialize(new Dictionary<string, object> {
                             { "contratId", req.ContainsKey("contratId") ? req["contratId"] : null },
+                            { "bureau", req.ContainsKey("bureau") && Convert.ToBoolean(req["bureau"]) },
+                            { "pc", req.ContainsKey("pc") ? req["pc"] : null }, { "nom", req.ContainsKey("nom") ? req["nom"] : null },
                             { "remplacer", req.ContainsKey("remplacer") && Convert.ToBoolean(req["remplacer"]) },
                             { "tmp", tmp }, { "pages", pages.Count }, { "telephone", tel.Name } }));
                         await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));

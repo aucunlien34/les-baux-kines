@@ -74,6 +74,7 @@ namespace LesBauxKines
         public string ListenError;
         public Action<string, object> Emit = delegate { };              // évènement vers l'interface
         public Func<string, Task<string>> OnIncoming;                   // données reçues → données fusionnées
+        public Func<string, string> OnFichier;                           // fichier reçu d'un PC associé → réponse
         public int TcpPort { get { return tcpPort; } }
         public MobileServer Mobile;                                     // appli mobile (requêtes HTTP sur le même port)
 
@@ -392,7 +393,12 @@ namespace LesBauxKines
         }
 
         // ---------------- Synchronisation (côté demandeur) ----------------
-        public async Task<string> SyncWith(string peerId, string payload)
+        public Task<string> SyncWith(string peerId, string payload) { return EnvoyerChiffre(peerId, "sync", payload); }
+
+        // Fichier (document scanné par le téléphone) déposé sur le Bureau d'un PC associé
+        public Task<string> EnvoyerFichier(string peerId, string payload) { return EnvoyerChiffre(peerId, "fichier", payload); }
+
+        async Task<string> EnvoyerChiffre(string peerId, string type, string payload)
         {
             var peer = Peer(peerId);
             if (peer == null) throw new Exception("PC non associé.");
@@ -412,8 +418,8 @@ namespace LesBauxKines
                 {
                     byte[] key = Convert.FromBase64String(peer.Key);
                     var req = Seal(key, payload);
-                    req["t"] = "sync"; req["id"] = cfg.Id;
-                    var r = await Request(a.Item1, a.Item2, req, 60000);
+                    req["t"] = type; req["id"] = cfg.Id;
+                    var r = await Request(a.Item1, a.Item2, req, type == "fichier" ? 120000 : 60000);
                     string res = Open(key, r);
                     if (peer.Addr != a.Item1 || peer.Port != a.Item2) { peer.Addr = a.Item1; peer.Port = a.Item2; Save(); }
                     Vu(peer, a.Item1, a.Item2);
@@ -502,6 +508,15 @@ namespace LesBauxKines
                 pin = null;
                 Emit("lan:paired", new Dictionary<string, object> { { "id", peer.Id }, { "name", peer.Name } });
                 return new Dictionary<string, object> { { "ok", true }, { "proof", Proof(p.Shared, "server", code, p.Nonce) } };
+            }
+            if (t == "fichier")
+            {
+                var peer = Peer(id);
+                if (peer == null) throw new Exception("Ce PC n'est plus associé : refaites l'association.");
+                byte[] key = Convert.FromBase64String(peer.Key);
+                string payload = Open(key, req);
+                if (OnFichier == null) throw new Exception("Application pas encore prête.");
+                return Seal(key, OnFichier(payload));
             }
             if (t == "sync")
             {

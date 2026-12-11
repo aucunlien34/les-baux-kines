@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 1.7.2
+
+- Application mobile, **nouvelle tuile « Scanner vers le Bureau »** : le téléphone sert de scanner pour n’importe quel document.
+  - Photographier les pages (rendu « document », rotation, ordre), donner un nom si on veut, puis envoyer.
+  - Le PDF est déposé **directement sur le Bureau** du PC, en dehors de tout dossier. Sans nom, il s’appelle « Scan AAAA-MM-JJ HHhMM ».
+  - S’il y a plusieurs PC au cabinet, on choisit **sur le Bureau de quel PC** déposer le PDF. Le téléphone retient le dernier PC choisi.
+  - Un fichier existant n’est jamais écrasé : le nouveau devient « nom (2).pdf ». Un message s’affiche sur le PC qui reçoit le PDF.
+  - « Scanner un autre document » permet d’enchaîner les scans.
+
 ## 1.7.1
 
 - Application mobile, **association plus simple et plus solide** :

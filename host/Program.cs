@@ -159,6 +159,7 @@ namespace LesBauxKines
         {
             lan = new Lan(dataDir, Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null);
             lan.Emit = PostEvent;
+            lan.OnFichier = RecevoirFichier;
             lan.OnIncoming = (payload) => AttendreInterface("lan:incoming", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
             // Appli mobile : servie sur le même port que la synchronisation
             mobile = new MobileServer(dataDir, Path.Combine(appDir, "mobile"), lan.TcpPort);
@@ -177,6 +178,35 @@ namespace LesBauxKines
         }
         MobileServer mobile;
         Mdns mdns;
+
+        static string Bureau()
+        {
+            return Environment.GetEnvironmentVariable("LBK_DESKTOP_DIR") ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        }
+
+        // Enregistre un fichier dans un dossier sans écraser : « nom.pdf », sinon « nom (2).pdf »…
+        static string EcrireSansEcraser(string dir, string nom, byte[] data)
+        {
+            Directory.CreateDirectory(dir);
+            foreach (char ch in Path.GetInvalidFileNameChars()) nom = nom.Replace(ch.ToString(), "");
+            if (string.IsNullOrWhiteSpace(nom)) nom = "Scan.pdf";
+            string bas = Path.GetFileNameWithoutExtension(nom), ext = Path.GetExtension(nom);
+            string f = Path.Combine(dir, nom);
+            for (int i = 2; File.Exists(f); i++) f = Path.Combine(dir, bas + " (" + i + ")" + ext);
+            File.WriteAllBytes(f, data);
+            return f;
+        }
+
+        // Document scanné reçu d'un autre PC du cabinet (téléphone connecté à cet autre PC) : posé sur le Bureau
+        string RecevoirFichier(string payload)
+        {
+            var d = json.Deserialize<Dictionary<string, object>>(payload);
+            string nom = d.ContainsKey("nom") ? d["nom"] as string : null;
+            byte[] data = Convert.FromBase64String((string)d["data"]);
+            string f = EcrireSansEcraser(Bureau(), nom ?? "Scan.pdf", data);
+            PostEvent("lan:fichier", new Dictionary<string, object> { { "path", f }, { "telephone", d.ContainsKey("telephone") ? d["telephone"] : null } });
+            return json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(f) }, { "pc", Environment.MachineName } });
+        }
 
         // Requête traitée par l'interface (qui répond avec « lan:reply »)
         async Task<string> AttendreInterface(string ev, Dictionary<string, object> data, string delai)
@@ -342,6 +372,18 @@ namespace LesBauxKines
                 case "mobile:stopPairing": mobile.StopPairing(); return true;
                 case "mobile:list": return mobile.List();
                 case "mobile:remove": mobile.Remove(Str(args, "id")); return true;
+                case "bureau:deposer":
+                {
+                    // Document scanné : sur le Bureau de ce PC (pc vide) ou d'un PC associé
+                    string src = Str(args, "src"), nom = Str(args, "nom"), pc = Str(args, "pc");
+                    if (string.IsNullOrEmpty(pc))
+                    {
+                        string f = EcrireSansEcraser(Bureau(), nom, File.ReadAllBytes(src));
+                        return new Dictionary<string, object> { { "ok", true }, { "path", f }, { "fichier", Path.GetFileName(f) }, { "pc", Environment.MachineName } };
+                    }
+                    string payload = json.Serialize(new Dictionary<string, object> { { "nom", nom }, { "data", Convert.ToBase64String(File.ReadAllBytes(src)) }, { "telephone", Str(args, "telephone") } });
+                    return json.Deserialize<Dictionary<string, object>>(await lan.EnvoyerFichier(pc, payload));
+                }
                 case "mobile:setPhones": mobile.SetPhones(args as System.Collections.IEnumerable); return true;
                 case "lan:unpair": lan.Unpair(Str(args, "id")); return true;
                 case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));

@@ -59,5 +59,6 @@
     mobileList: () => call('mobile:list'),
     mobileRemove: (id) => call('mobile:remove', { id }),
     mobileSetPhones: (liste) => call('mobile:setPhones', liste),
+    deposerBureau: (o) => call('bureau:deposer', o),
   };
 })();

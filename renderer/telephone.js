@@ -57,16 +57,38 @@ async function etatMobile() {
   const titulaires = P.list('titulaire', { parPrenom: true }).map((t) => ({
     id: t.id, nom: P.display(t), prenom: t.prenom || '', tel: numeroWhatsApp(t.telephone), couleur: couleurTitulaire(t.id),
   }));
-  return { pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires };
+  // PC dont le Bureau peut recevoir un scan : celui-ci, puis les PC associés
+  let pairs = [];
+  try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
+  const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
+  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires };
 }
 
 // Contrat scanné par le téléphone : PDF (assemblé par le PC) rangé comme contrat signé
 async function recevoirScan(d) {
+  if (d.bureau) return deposerSurBureau(d);
   const c = S.data.contrats.find((x) => x.id === d.contratId);
   if (!c) throw new Error('Contrat introuvable sur le PC (retiré de l’historique ?).');
   const chemin = await importerSigne(c, d.tmp, { silencieux: true, remplacer: !!d.remplacer, source: 'scanné avec ' + (d.telephone || 'le téléphone') });
   return { ok: true, fichier: nomFichier(chemin), pages: d.pages || 0 };
 }
+
+// Scan libre (le téléphone sert de scanner) : PDF déposé sur le Bureau de ce PC ou d'un PC associé
+async function deposerSurBureau(d) {
+  const maintenant = new Date(), deux = (n) => String(n).padStart(2, '0');
+  const parDefaut = `Scan ${D.today()} ${deux(maintenant.getHours())}h${deux(maintenant.getMinutes())}`;
+  const nom = (cleanName(String(d.nom || '').replace(/.pdf$/i, '')) || parDefaut) + '.pdf';
+  const r = await api.deposerBureau({ src: d.tmp, nom, pc: d.pc || '', telephone: d.telephone || '' });
+  if (!r || !r.ok) throw new Error((r && r.error) || 'Dépôt impossible.');
+  if (!d.pc) toast(`Document scanné (${d.telephone || 'téléphone'}) déposé sur le Bureau : ${r.fichier}`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+  return { ok: true, fichier: r.fichier, pc: r.pc, pages: d.pages || 0 };
+}
+
+// Document scanné envoyé à ce PC depuis un autre PC du cabinet
+window.addEventListener('lbk:lan:fichier', (e) => {
+  const f = (e.detail || {}).path;
+  if (f) toast(`Document scanné déposé sur le Bureau : ${nomFichier(f)}`, 'ok', [['Ouvrir', () => api.openPath(f)], ['Dossier', () => api.showItem(f)]]);
+});
 
 window.addEventListener('lbk:mobile:request', async (e) => {
   const { req, route, data } = e.detail || {};
