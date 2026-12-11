@@ -54,5 +54,9 @@
     lanUnpair: (id) => call('lan:unpair', { id }),
     lanSync: (id, payload) => call('lan:sync', { id, payload }),
     lanReply: (req, payload, error) => call('lan:reply', { req, payload, error: error || '' }),
+    mobileStartPairing: () => call('mobile:startPairing'),
+    mobileStopPairing: () => call('mobile:stopPairing'),
+    mobileList: () => call('mobile:list'),
+    mobileRemove: (id) => call('mobile:remove', { id }),
   };
 })();

@@ -74,6 +74,8 @@ namespace LesBauxKines
         public string ListenError;
         public Action<string, object> Emit = delegate { };              // évènement vers l'interface
         public Func<string, Task<string>> OnIncoming;                   // données reçues → données fusionnées
+        public int TcpPort { get { return tcpPort; } }
+        public MobileServer Mobile;                                     // appli mobile (requêtes HTTP sur le même port)
 
         public Lan(string dataDir, bool test)
         {
@@ -446,7 +448,12 @@ namespace LesBauxKines
                     var stream = c.GetStream();
                     stream.ReadTimeout = 30000;
                     string remote = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString();
-                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(await ReadFrame(stream)));
+                    // Téléphone (HTTP) ou autre PC (trame : longueur sur 4 octets + JSON)
+                    var debut = await ReadExact(stream, 4);
+                    if (Mobile != null && MobileServer.EstHttp(debut)) { await Mobile.Serve(stream, debut, remote); return; }
+                    int n = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(debut, 0));
+                    if (n < 0 || n > 200 * 1024 * 1024) throw new Exception("Trame invalide.");
+                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(await ReadExact(stream, n)));
                     Dictionary<string, object> resp;
                     try { resp = await Handle(req, remote); }
                     catch (Exception ex) { resp = new Dictionary<string, object> { { "err", ex.Message } }; }

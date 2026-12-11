@@ -1,0 +1,333 @@
+// Application mobile « Les Baux Kinés » (dossier mobile/) : servie par le PC sur le réseau du cabinet,
+// sur le même port que la synchronisation entre PC (47812, déjà autorisé dans le pare-feu).
+// Le téléphone s'associe en scannant un QR code affiché par le PC (code à usage unique, 10 minutes),
+// puis présente son jeton à chaque requête.
+//  - GET  /…            : fichiers de l'appli mobile (index.html, app.js…)
+//  - POST /api/pair      : association { code, name } → { token }
+//  - GET  /api/etat      : contrats et soins à domicile (préparés par l'interface du PC)
+//  - POST /api/scan      : pages photographiées (JPEG) → PDF assemblé ici → rangé comme contrat signé
+// Le téléphone ne conserve aucun PDF : il n'envoie que les photos, le PDF est créé sur le PC.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace LesBauxKines
+{
+    class MobilePhone
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string TokenHash { get; set; }
+        public string PairedAt { get; set; }
+        public string LastSeen { get; set; }
+    }
+
+    class MobileServer
+    {
+        readonly string file, webDir;
+        readonly int port;
+        readonly object gate = new object();
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        List<MobilePhone> phones;
+        string code;
+        DateTime codeUntil;
+        int codeFails;
+
+        public Action<string, object> Emit = delegate { };
+        public Func<string, string, Task<string>> OnApi;   // (route, données JSON) → réponse JSON préparée par l'interface
+
+        public MobileServer(string dataDir, string webDir, int port)
+        {
+            file = Path.Combine(dataDir, "telephones.json");
+            this.webDir = webDir;
+            this.port = port;
+            try { if (File.Exists(file)) phones = json.Deserialize<List<MobilePhone>>(File.ReadAllText(file, Encoding.UTF8)); } catch { }
+            if (phones == null) phones = new List<MobilePhone>();
+        }
+
+        void Save()
+        {
+            lock (gate) { try { Fichiers.Ecrire(file, json.Serialize(phones), null); } catch { } }
+        }
+
+        // ---------------- Côté PC (Paramètres) ----------------
+        public static List<string> Adresses()
+        {
+            var res = new List<KeyValuePair<string, bool>>(); // adresse, carte virtuelle
+            try
+            {
+                foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    string d = (ni.Description + " " + ni.Name).ToLowerInvariant();
+                    bool virtuelle = d.Contains("virtual") || d.Contains("vmware") || d.Contains("hyper-v") || d.Contains("vethernet") || d.Contains("bluetooth") || d.Contains("vpn");
+                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                    {
+                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                        string a = ua.Address.ToString();
+                        if (a.StartsWith("169.254.") || a.StartsWith("127.")) continue;
+                        res.Add(new KeyValuePair<string, bool>(a, virtuelle));
+                    }
+                }
+            }
+            catch { }
+            // Cartes réelles d'abord, puis réseaux privés habituels (box, Wi-Fi du cabinet)
+            return res.OrderBy(x => x.Value ? 1 : 0)
+                .ThenBy(x => x.Key.StartsWith("192.168.") ? 0 : x.Key.StartsWith("10.") ? 1 : x.Key.StartsWith("172.") ? 2 : 3)
+                .Select(x => x.Key).Distinct().ToList();
+        }
+
+        public object StartPairing()
+        {
+            var b = new byte[6];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(b);
+            const string alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            code = new string(b.Select(x => alpha[x % alpha.Length]).ToArray());
+            codeUntil = DateTime.UtcNow.AddMinutes(10);
+            codeFails = 0;
+            string test = Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? "127.0.0.1" : null;
+            var adr = test != null ? new List<string> { test } : Adresses();
+            return new Dictionary<string, object> {
+                { "code", code }, { "port", port },
+                { "urls", adr.Select(a => "http://" + a + ":" + port + "/#pair=" + code).ToArray() },
+            };
+        }
+        public void StopPairing() { code = null; }
+
+        public object List()
+        {
+            lock (gate) return phones.Select(p => new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "pairedAt", p.PairedAt }, { "lastSeen", p.LastSeen } }).ToArray();
+        }
+        public void Remove(string id)
+        {
+            lock (gate) phones.RemoveAll(p => p.Id == id);
+            Save();
+        }
+
+        static string Hash(string s)
+        {
+            using (var h = SHA256.Create()) return Convert.ToBase64String(h.ComputeHash(Encoding.UTF8.GetBytes(s ?? "")));
+        }
+
+        // ---------------- HTTP (le début de la requête, 4 octets, a déjà été lu) ----------------
+        public static bool EstHttp(byte[] debut)
+        {
+            string s = Encoding.ASCII.GetString(debut);
+            return s == "GET " || s == "POST" || s == "HEAD" || s == "OPTI";
+        }
+
+        public async Task Serve(Stream s, byte[] debut, string remote)
+        {
+            // En-têtes : jusqu'à la ligne vide (16 Ko au plus)
+            var head = new MemoryStream();
+            head.Write(debut, 0, debut.Length);
+            var one = new byte[1];
+            while (head.Length < 16384)
+            {
+                int r = await s.ReadAsync(one, 0, 1);
+                if (r <= 0) return;
+                head.WriteByte(one[0]);
+                long n = head.Length;
+                if (n >= 4) { var buf = head.GetBuffer(); if (buf[n - 4] == 13 && buf[n - 3] == 10 && buf[n - 2] == 13 && buf[n - 1] == 10) break; }
+            }
+            var lignes = Encoding.UTF8.GetString(head.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.None);
+            var premiere = lignes[0].Split(' ');
+            if (premiere.Length < 2) return;
+            string methode = premiere[0], cible = premiere[1];
+            var hdr = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var l in lignes.Skip(1)) { int i = l.IndexOf(':'); if (i > 0) hdr[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); }
+            string chemin = Uri.UnescapeDataString(cible.Split('?')[0]);
+
+            byte[] corps = new byte[0];
+            string cl;
+            if (hdr.TryGetValue("Content-Length", out cl))
+            {
+                long len;
+                if (!long.TryParse(cl, out len) || len < 0 || len > 120L * 1024 * 1024) { await Repondre(s, 413, "application/json", Err("Envoi trop volumineux.")); return; }
+                corps = await LireExact(s, (int)len);
+            }
+
+            string erreur;
+            try
+            {
+                if (methode == "OPTIONS" || methode == "HEAD") { await Repondre(s, 204, "text/plain", new byte[0]); return; }
+                if (!chemin.StartsWith("/api/")) { await Fichier(s, chemin); return; }
+
+                if (chemin == "/api/pair" && methode == "POST")
+                {
+                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps));
+                    string c = req.ContainsKey("code") ? req["code"] as string : null;
+                    if (code == null || DateTime.UtcNow > codeUntil) { await Repondre(s, 403, "application/json", Err("QR code expiré : sur le PC, cliquez à nouveau sur « Associer un téléphone ».")); return; }
+                    if (c == null || c.ToUpperInvariant() != code)
+                    {
+                        if (++codeFails >= 5) code = null;
+                        await Repondre(s, 403, "application/json", Err("Code incorrect.")); return;
+                    }
+                    var b = new byte[24];
+                    using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(b);
+                    string token = Convert.ToBase64String(b).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+                    string nom = req.ContainsKey("name") && !string.IsNullOrWhiteSpace(req["name"] as string) ? ((string)req["name"]).Trim() : "Téléphone";
+                    if (nom.Length > 60) nom = nom.Substring(0, 60);
+                    var p = new MobilePhone { Id = Guid.NewGuid().ToString("N"), Name = nom, TokenHash = Hash(token), PairedAt = DateTime.Now.ToString("s"), LastSeen = DateTime.Now.ToString("s") };
+                    lock (gate) phones.Add(p);
+                    Save();
+                    code = null;
+                    Emit("mobile:paired", new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name } });
+                    await Repondre(s, 200, "application/json", Json(new Dictionary<string, object> { { "token", token }, { "pc", Environment.MachineName } }));
+                    return;
+                }
+
+                // Toutes les autres requêtes : téléphone associé
+                string tok;
+                hdr.TryGetValue("X-LBK-Token", out tok);
+                MobilePhone tel;
+                lock (gate) tel = string.IsNullOrEmpty(tok) ? null : phones.FirstOrDefault(p => p.TokenHash == Hash(tok));
+                if (tel == null) { await Repondre(s, 401, "application/json", Err("Ce téléphone n'est pas (ou plus) associé à ce PC : refaites l'association depuis les Paramètres du PC.")); return; }
+                tel.LastSeen = DateTime.Now.ToString("s");
+                if (OnApi == null) { await Repondre(s, 503, "application/json", Err("Application PC pas encore prête.")); return; }
+
+                if (chemin == "/api/etat")
+                {
+                    string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name } }));
+                    await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
+                    return;
+                }
+                if (chemin == "/api/scan" && methode == "POST")
+                {
+                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps));
+                    var pages = new List<byte[]>();
+                    var en = req.ContainsKey("pages") ? req["pages"] as System.Collections.IEnumerable : null;
+                    if (en != null) foreach (object o in en) { string b64 = o as string; if (!string.IsNullOrEmpty(b64)) pages.Add(Convert.FromBase64String(b64.Substring(b64.IndexOf(',') + 1))); }
+                    if (pages.Count == 0) { await Repondre(s, 400, "application/json", Err("Aucune page reçue.")); return; }
+                    string tmp = Path.Combine(Path.GetTempPath(), "lbk-scan-" + Guid.NewGuid().ToString("N") + ".pdf");
+                    File.WriteAllBytes(tmp, JpegsEnPdf(pages));
+                    try
+                    {
+                        string r = await OnApi("scan", json.Serialize(new Dictionary<string, object> {
+                            { "contratId", req.ContainsKey("contratId") ? req["contratId"] : null },
+                            { "remplacer", req.ContainsKey("remplacer") && Convert.ToBoolean(req["remplacer"]) },
+                            { "tmp", tmp }, { "pages", pages.Count }, { "telephone", tel.Name } }));
+                        await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
+                    }
+                    finally { try { File.Delete(tmp); } catch { } }
+                    return;
+                }
+                await Repondre(s, 404, "application/json", Err("Requête inconnue."));
+                return;
+            }
+            catch (Exception ex) { erreur = ex.Message; }
+            try { await Repondre(s, 500, "application/json", Err(erreur)); } catch { }
+        }
+
+        byte[] Json(object o) { return Encoding.UTF8.GetBytes(json.Serialize(o)); }
+        byte[] Err(string m) { return Json(new Dictionary<string, object> { { "err", m } }); }
+
+        static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { ".html", "text/html; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".css", "text/css; charset=utf-8" },
+            { ".png", "image/png" }, { ".svg", "image/svg+xml" }, { ".webmanifest", "application/manifest+json" }, { ".json", "application/json" },
+        };
+
+        async Task Fichier(Stream s, string chemin)
+        {
+            string nom = chemin.TrimStart('/');
+            if (nom == "") nom = "index.html";
+            string ext = Path.GetExtension(nom);
+            // Uniquement les fichiers du dossier mobile/ (pas de sous-dossier, pas de « .. »)
+            if (nom.Any(ch => !(char.IsLetterOrDigit(ch) || ch == '.' || ch == '-' || ch == '_')) || nom.Contains("..") || !Types.ContainsKey(ext))
+            { await Repondre(s, 404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Introuvable")); return; }
+            string f = Path.Combine(webDir, nom);
+            if (!File.Exists(f)) { await Repondre(s, 404, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes("Introuvable")); return; }
+            await Repondre(s, 200, Types[ext], File.ReadAllBytes(f));
+        }
+
+        static async Task Repondre(Stream s, int status, string type, byte[] body)
+        {
+            string txt = status == 200 ? "OK" : status == 204 ? "No Content" : status == 401 ? "Unauthorized" : status == 403 ? "Forbidden" : status == 404 ? "Not Found" : status == 413 ? "Payload Too Large" : "Error";
+            var h = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + " " + txt + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length +
+                "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+            await s.WriteAsync(h, 0, h.Length);
+            if (body.Length > 0) await s.WriteAsync(body, 0, body.Length);
+            await s.FlushAsync();
+        }
+
+        static async Task<byte[]> LireExact(Stream s, int n)
+        {
+            var buf = new byte[n];
+            int off = 0;
+            while (off < n)
+            {
+                int r = await s.ReadAsync(buf, off, n - off);
+                if (r <= 0) throw new IOException("Connexion interrompue.");
+                off += r;
+            }
+            return buf;
+        }
+
+        // ---------------- PDF : une page par photo (JPEG intégré tel quel), largeur A4 ----------------
+        static void TailleJpeg(byte[] j, out int w, out int h, out int comp)
+        {
+            w = h = 0; comp = 3;
+            if (j.Length < 4 || j[0] != 0xFF || j[1] != 0xD8) throw new Exception("Image non JPEG.");
+            int i = 2;
+            while (i + 9 < j.Length)
+            {
+                if (j[i] != 0xFF) { i++; continue; }
+                byte m = j[i + 1];
+                if (m == 0xFF) { i++; continue; }
+                if (m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7)) { i += 2; continue; }
+                int len = (j[i + 2] << 8) | j[i + 3];
+                if (m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC)
+                {
+                    h = (j[i + 5] << 8) | j[i + 6];
+                    w = (j[i + 7] << 8) | j[i + 8];
+                    comp = j[i + 9];
+                    return;
+                }
+                i += 2 + len;
+            }
+            throw new Exception("Image JPEG illisible.");
+        }
+
+        public static byte[] JpegsEnPdf(List<byte[]> jpegs)
+        {
+            var ms = new MemoryStream();
+            var offsets = new List<long>();
+            Action<string> w = (t) => { var b = Encoding.ASCII.GetBytes(t); ms.Write(b, 0, b.Length); };
+            Func<string> obj = () => { offsets.Add(ms.Position); return offsets.Count + " 0 obj\n"; };
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            w("%PDF-1.4\n%âã\n");
+            int n = jpegs.Count;
+            // 1 : catalogue, 2 : pages, puis 3 objets par page (page, contenu, image)
+            w(obj() + "<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+            w(obj() + "<< /Type /Pages /Count " + n + " /Kids [" + string.Join(" ", Enumerable.Range(0, n).Select(k => (3 + 3 * k) + " 0 R")) + "] >>\nendobj\n");
+            for (int k = 0; k < n; k++)
+            {
+                int iw, ih, comp;
+                TailleJpeg(jpegs[k], out iw, out ih, out comp);
+                double W = iw > ih ? 842 : 595, H = Math.Round(W * ih / iw, 2);
+                string ws = W.ToString(inv), hs = H.ToString(inv);
+                int page = 3 + 3 * k;
+                w(obj() + "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + ws + " " + hs + "] /Resources << /XObject << /Im0 " + (page + 2) + " 0 R >> >> /Contents " + (page + 1) + " 0 R >>\nendobj\n");
+                string cont = "q " + ws + " 0 0 " + hs + " 0 0 cm /Im0 Do Q";
+                w(obj() + "<< /Length " + cont.Length + " >>\nstream\n" + cont + "\nendstream\nendobj\n");
+                w(obj() + "<< /Type /XObject /Subtype /Image /Width " + iw + " /Height " + ih + " /ColorSpace " + (comp == 1 ? "/DeviceGray" : comp == 4 ? "/DeviceCMYK" : "/DeviceRGB") +
+                  " /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpegs[k].Length + " >>\nstream\n");
+                ms.Write(jpegs[k], 0, jpegs[k].Length);
+                w("\nendstream\nendobj\n");
+            }
+            long xref = ms.Position;
+            w("xref\n0 " + (offsets.Count + 1) + "\n0000000000 65535 f \n");
+            foreach (long o in offsets) w(o.ToString("D10") + " 00000 n \n");
+            w("trailer\n<< /Size " + (offsets.Count + 1) + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+            return ms.ToArray();
+        }
+    }
+}

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Les Baux Kinés</title>
+  <!-- Installation sur l'écran d'accueil (iPhone : Partager › Sur l'écran d'accueil ; Android : Ajouter à l'écran d'accueil) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Baux Kinés">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#2f6f73">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="barre">
+    <button class="retour" id="retour" hidden aria-label="Retour">‹</button>
+    <div class="titre"><b id="titre">Les Baux Kinés</b><span id="sousTitre"></span></div>
+    <button class="rafraichir" id="rafraichir" hidden aria-label="Actualiser">⟳</button>
+  </header>
+  <main id="ecran"></main>
+  <div id="toast" class="toast" hidden></div>
+  <!-- Prises de vue : appareil photo (une page) ou photothèque (plusieurs) -->
+  <input type="file" id="inCamera" accept="image/*" capture="environment" hidden>
+  <input type="file" id="inPhotos" accept="image/*" multiple hidden>
+  <script src="app.js"></script>
+</body>
+</html>

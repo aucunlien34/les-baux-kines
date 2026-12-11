@@ -158,18 +158,28 @@ namespace LesBauxKines
         {
             lan = new Lan(dataDir, Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null);
             lan.Emit = PostEvent;
-            lan.OnIncoming = async (payload) =>
-            {
-                var tcs = new TaskCompletionSource<string>();
-                int id;
-                lock (lanWait) { id = ++lanSeq; lanWait[id] = tcs; }
-                PostEvent("lan:incoming", new Dictionary<string, object> { { "req", id }, { "payload", payload } });
-                var done = await Task.WhenAny(tcs.Task, Task.Delay(45000));
-                lock (lanWait) lanWait.Remove(id);
-                if (done != tcs.Task) throw new Exception("L'autre PC n'a pas répondu à temps.");
-                return await tcs.Task;
-            };
+            lan.OnIncoming = (payload) => AttendreInterface("lan:incoming", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
+            // Appli mobile : servie sur le même port que la synchronisation
+            mobile = new MobileServer(dataDir, Path.Combine(appDir, "mobile"), lan.TcpPort);
+            mobile.Emit = PostEvent;
+            mobile.OnApi = (route, data) => AttendreInterface("mobile:request", new Dictionary<string, object> { { "route", route }, { "data", data } }, "Le PC n'a pas répondu à temps.");
+            lan.Mobile = mobile;
             lan.Start();
+        }
+        MobileServer mobile;
+
+        // Requête traitée par l'interface (qui répond avec « lan:reply »)
+        async Task<string> AttendreInterface(string ev, Dictionary<string, object> data, string delai)
+        {
+            var tcs = new TaskCompletionSource<string>();
+            int id;
+            lock (lanWait) { id = ++lanSeq; lanWait[id] = tcs; }
+            data["req"] = id;
+            PostEvent(ev, data);
+            var done = await Task.WhenAny(tcs.Task, Task.Delay(45000));
+            lock (lanWait) lanWait.Remove(id);
+            if (done != tcs.Task) throw new Exception(delai);
+            return await tcs.Task;
         }
 
         // Évènement envoyé à l'interface (depuis n'importe quel fil)
@@ -318,6 +328,10 @@ namespace LesBauxKines
                     if (!int.TryParse(Str(args, "port"), out port)) port = 47812;
                     return await lan.Pair(Str(args, "addr"), port, Str(args, "pin"));
                 }
+                case "mobile:startPairing": return mobile.StartPairing();
+                case "mobile:stopPairing": mobile.StopPairing(); return true;
+                case "mobile:list": return mobile.List();
+                case "mobile:remove": mobile.Remove(Str(args, "id")); return true;
                 case "lan:unpair": lan.Unpair(Str(args, "id")); return true;
                 case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));
                 case "lan:reply":

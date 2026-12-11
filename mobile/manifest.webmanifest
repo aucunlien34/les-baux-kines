@@ -1,0 +1,13 @@
+{
+  "name": "Les Baux Kinés",
+  "short_name": "Baux Kinés",
+  "description": "Scanner les contrats signés et envoyer les soins à domicile par WhatsApp",
+  "display": "standalone",
+  "background_color": "#f6f3ee",
+  "theme_color": "#2f6f73",
+  "lang": "fr",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

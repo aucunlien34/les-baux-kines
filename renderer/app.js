@@ -360,8 +360,8 @@ function openPersonEditor(person, role, onSaved) {
           <span>Demande d’inscription en cours pour <b>transfert de résidence professionnelle</b> <span class="muted small">(le contrat utilisera la formulation prévue par l’Ordre pour ce cas)</span></span></label>
         <label class="field full"><span>${isT ? 'Adresse professionnelle (cabinet)' : 'Adresse personnelle (« demeurant »)'}</span>
           <textarea name="adresse" rows="3" placeholder="N° et rue&#10;Code postal Ville">${esc(p.adresse)}</textarea></label>
-        <label class="field ${isT ? 'full' : ''}"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
-        ${isT ? '' : `<label class="field"><span>Téléphone</span><input type="tel" name="telephone" value="${esc(p.telephone || '')}" placeholder="06 12 34 56 78"></label>`}
+        <label class="field"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
+        <label class="field"><span>${isT ? 'Portable <span class="hint">(WhatsApp, depuis l’appli mobile)</span>' : 'Téléphone'}</span><input type="tel" name="telephone" value="${esc(p.telephone || '')}" placeholder="06 12 34 56 78"></label>
         ${isT ? `
           <div class="field full"><span>Couleur <span class="hint">(planning des absences et soins à domicile)</span></span>
             <div class="coul-choix" id="coulChoix"></div></div>
@@ -397,7 +397,7 @@ function openPersonEditor(person, role, onSaved) {
   const f = $('#pf', m.el);
   bindDep(f.cdo);
   bindCaps(f.prenom, 'prenom'); bindCaps(f.nom, 'nom'); bindCaps(f.naissanceLieu, 'ville'); bindCaps(f.adresse, 'adresse');
-  if (!isT) f.telephone.onblur = () => { f.telephone.value = telFormat(f.telephone.value); };
+  f.telephone.onblur = () => { f.telephone.value = telFormat(f.telephone.value); };
   const drawSig = () => { $('#sigPrev', m.el).innerHTML = p.signature ? `<img src="${p.signature}">` : 'Aucune signature'; };
   drawSig();
   if (isT) {
@@ -1431,19 +1431,23 @@ function choisirContrat(fichier) {
   });
 }
 
-async function importerSigne(c) {
-  const src = await api.pickFile({ title: c ? `Contrat signé — ${c.titulaireNom} / ${c.remplacantNom}` : 'Choisir le contrat signé' });
+// src : fichier déjà fourni (téléphone) ; opts.silencieux : aucune question sur le PC, erreurs renvoyées ;
+// opts.remplacer : remplace un contrat signé déjà rangé. En mode silencieux, renvoie le chemin du fichier rangé.
+async function importerSigne(c, src = null, opts = {}) {
+  const echec = (m) => { if (opts.silencieux) throw new Error(m); toast(m, 'err'); return false; };
+  if (!src) src = await api.pickFile({ title: c ? `Contrat signé — ${c.titulaireNom} / ${c.remplacantNom}` : 'Choisir le contrat signé' });
   if (!src) return false;
   if (!c) { c = await choisirContrat(src); if (!c) return false; }
-  if (c.signe && await api.exists(c.signe)) {
+  if (c.signe && await api.exists(c.signe) && !opts.remplacer) {
+    if (opts.silencieux) return echec('Ce contrat a déjà un fichier signé.');
     const ok = await ask({ title: 'Contrat déjà signé', message: `Un contrat signé est déjà rangé pour cette période :<br><b>${esc(nomFichier(c.signe))}</b><br><br>Le remplacer par le nouveau fichier ?`, ok: 'Remplacer', focusCancel: true });
     if (!ok) return false;
   }
   // Dossier du titulaire : celui de sa fiche, sinon celui du contrat généré
   const T = P.get(c.titulaireId);
-  let base = T ? await targetDir(T) : null;
+  let base = T && (!opts.silencieux || T.dossier || S.data.settings.rootDir) ? await targetDir(T) : null;
   if (!base) {
-    if (!c.fichier) return false;
+    if (!c.fichier) return echec('Dossier de rangement inconnu : choisissez le dossier principal des contrats dans les Paramètres du PC.');
     base = dossierParent(c.fichier);
     // Remonte jusqu'au dossier du titulaire, quelle que soit l'organisation de la version qui a généré le contrat
     if (['à signer', 'contrats à signer'].includes(nomFichier(base).toLowerCase())) base = dossierParent(base);
@@ -1456,12 +1460,12 @@ async function importerSigne(c) {
     const racine = (nomFichier(c.fichier) || fileNameFor(c)).replace(/\.pdf$/i, '').replace(/ - à signer$/i, '');
     const remplacer = c.signe && nomFichier(c.signe).toLowerCase() === (racine + ' - signé' + ext).toLowerCase();
     const r = await api.copyInto({ src, dir: dirs.signes, fileName: `${racine} - signé${ext}`, mode: remplacer ? 'replace' : 'keep' });
-    if (!r.ok) { toast(r.error || 'Le rangement a échoué.', 'err'); return false; }
+    if (!r.ok) return echec(r.error || 'Le rangement a échoué.');
     c.signe = r.path; c.signeLe = D.today();
     await persist();
-    toast(`Contrat signé rangé dans « ${DOSSIER_CONTRATS} › ${anneeContrat(c.debut)} › ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
-    return true;
-  } catch (e) { toast('Erreur : ' + e.message, 'err'); return false; }
+    toast(`Contrat signé${opts.source ? ' (' + opts.source + ')' : ''} rangé dans « ${DOSSIER_CONTRATS} › ${anneeContrat(c.debut)} › ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+    return opts.silencieux ? r.path : true;
+  } catch (e) { return echec('Erreur : ' + e.message); }
 }
 
 // ---- Contrats déplacés ou renommés à la main ----
@@ -1617,6 +1621,7 @@ function renderParametres(main) {
         </div>
       </section>
       ${syncSectionHTML(w)}
+      ${telephoneSectionHTML()}
       <section class="card"><h3>Mises à jour</h3>
         <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
           <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
@@ -1689,6 +1694,7 @@ function renderParametres(main) {
   };
   if ($('[data-nosync]', main)) $('[data-nosync]', main).onclick = () => { w.syncDir = ''; render(); };
   bindSyncSection(main);
+  bindTelephoneSection(main);
   $$('[name="copieSub"]', main).forEach((r) => r.onchange = () => { w.copieSub = r.value; render(); });
   $('#ouvrir').onchange = (e) => { w.ouvrirApres = e.target.checked; refresh(); };
   $('#autoUpdate').onchange = (e) => { w.autoUpdate = e.target.checked; refresh(); };

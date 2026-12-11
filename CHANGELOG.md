@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.7.0
+
+- **Nouvelle application mobile** (iPhone et Android), fournie par ce PC sur le Wi-Fi du cabinet. Elle s’installe sur l’écran d’accueil du téléphone, sans passer par l’App Store.
+  - **Scanner un contrat signé** : choisir le contrat, photographier les pages (rendu « document » noir et blanc, rotation, ordre des pages), puis envoyer. Le PC assemble un seul PDF et le range dans « Contrats › année › Signés » du titulaire. Aucun PDF ni aucune photo ne reste sur le téléphone.
+  - **Soins à domicile par WhatsApp** : liste des demandes en cours. La fiche du patient est mise en forme et s’envoie par WhatsApp, directement au titulaire choisi s’il a un portable dans l’annuaire.
+- Paramètres › Application mobile : « Associer un téléphone » (QR code à viser avec l’appareil photo), liste des téléphones associés, bouton « Retirer ».
+- Fiche titulaire : nouveau champ « Portable » (WhatsApp).
+
 ## 1.6.23
 
 - Historique : les contrats déplacés à la main (du Bureau vers le dossier de rangement du titulaire), même renommés, sont recherchés automatiquement sur le Bureau et dans le dossier de rangement (sous-dossiers compris). Un bouton « Retrouvé ? » propose de pointer dessus (fichier signé ou à signer), sans déplacer ni renommer le fichier. Si rien n’est trouvé, « Localiser… » permet de choisir le fichier.

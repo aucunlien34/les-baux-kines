@@ -59,11 +59,12 @@ $exe = Join-Path $out 'Les Baux Kinés.exe'
   "/out:$exe" "/win32icon:$ico" "/win32manifest:$(Join-Path $PSScriptRoot 'app.manifest')" `
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
   "/r:$lib\Microsoft.Web.WebView2.Core.dll" "/r:$lib\Microsoft.Web.WebView2.WinForms.dll" `
-  (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'Reseau.cs') $versionCs
+  (Join-Path $PSScriptRoot 'Program.cs') (Join-Path $PSScriptRoot 'Reseau.cs') (Join-Path $PSScriptRoot 'Mobile.cs') $versionCs
 if ($LASTEXITCODE -ne 0) { throw 'Échec de la compilation de l''application' }
 Copy-Item (Join-Path $PSScriptRoot 'App.config') "$exe.config"
 Copy-Item "$lib\Microsoft.Web.WebView2.Core.dll", "$lib\Microsoft.Web.WebView2.WinForms.dll", "$lib\WebView2Loader.dll" $out
 Copy-Item (Join-Path $root 'renderer') (Join-Path $out 'renderer') -Recurse
+Copy-Item (Join-Path $root 'mobile') (Join-Path $out 'mobile') -Recurse
 
 # 2) Installateur : l'application est embarquée (payload.zip) dans un seul .exe
 $payload = Join-Path $obj 'payload.zip'
