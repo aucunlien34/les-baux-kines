@@ -30,6 +30,7 @@
     openPath: (p) => call('shell:openPath', p),
     showItem: (p) => call('shell:showItem', p),
     exists: (p) => call('fs:exists', p),
+    listPdf: (dirs, depth) => call('fs:listPdf', { dirs, depth }),
     resolvePath: (o) => call('path:resolve', o),
     generatePdf: (o) => call('pdf:generate', o),
     pickFile: (o) => call('dialog:pickFile', o || {}),

@@ -1318,12 +1318,12 @@ function renderHistorique(main) {
     const signes = await Promise.all(list.map((c) => c.signe ? api.exists(c.signe) : false));
     const today = D.today();
     el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Rétro.</th><th>Fichier</th><th></th></tr></thead><tbody>
-      ${list.map((c, i) => `<tr>
+      ${list.map((c, i) => `<tr data-row="${c.id}">
         <td><b>${esc(D.range(c.debut, c.fin))}</b> <span class="muted small">${D.parse(c.debut).getFullYear()}</span>
           ${c.debut <= today && c.fin >= today ? ' <span class="tag terre">en cours</span>' : c.debut > today ? ' <span class="tag">à venir</span>' : ''}</td>
         <td>${esc(c.titulaireNom)}</td><td>${esc(c.remplacantNom)}</td>
         <td>${c.retro ? esc(c.retro) + ' %' : '—'}</td>
-        <td>${c.signe ? (signes[i] ? `<span class="tag terre" title="Signé, importé le ${esc(D.fr(c.signeLe || ''))}">Signé</span>` : '<span class="tag grey" title="Fichier signé déplacé ou supprimé">signé introuvable</span>')
+        <td class="fcell">${c.signe ? (signes[i] ? `<span class="tag terre" title="Signé, importé le ${esc(D.fr(c.signeLe || ''))}">Signé</span>` : '<span class="tag grey" title="Fichier signé déplacé ou supprimé">signé introuvable</span>')
           : exists[i] ? '<span class="tag">À signer</span>' : '<span class="tag grey" title="Fichier déplacé ou supprimé">introuvable</span>'}</td>
         <td><div class="acts">
           ${signes[i] ? `<button class="btn sm" data-open-signe="${c.id}">Ouvrir le signé</button>` : exists[i] ? `<button class="btn sm" data-open="${c.id}">Ouvrir</button>` : ''}
@@ -1337,6 +1337,24 @@ function renderHistorique(main) {
     $$('[data-open-signe]', el).forEach((b) => b.onclick = () => openContratFile(byId(b.dataset.openSigne), true));
     $$('[data-signe]', el).forEach((b) => b.onclick = async () => { if (await importerSigne(byId(b.dataset.signe))) draw(); });
     $$('[data-redo]', el).forEach((b) => b.onclick = () => go('contrat', { from: byId(b.dataset.redo) }));
+    // Contrats signés déplacés à la main (Bureau → dossier de rangement du titulaire), éventuellement renommés
+    const jeton = (S.histJeton = (S.histJeton || 0) + 1);
+    proposerRetrouves(list, exists, signes).then((trouves) => {
+      if (jeton !== S.histJeton || !document.body.contains(el)) return;
+      for (const c of list) {
+        const i = list.indexOf(c), cands = trouves[c.id] || [];
+        if (signes[i] || (!cands.length && exists[i])) continue;
+        const cell = $(`tr[data-row="${c.id}"] .fcell`, el);
+        if (!cell) continue;
+        const b = document.createElement('button');
+        b.className = 'btn sm ' + (cands.length ? 'primary' : '');
+        b.style.marginLeft = '6px';
+        b.textContent = cands.length ? `Retrouvé ? (${cands.length})` : 'Localiser…';
+        b.title = cands.length ? 'Fichier qui semble correspondre à ce contrat, trouvé sur le Bureau ou dans le dossier du titulaire' : 'Indiquer où se trouve le fichier du contrat';
+        b.onclick = async () => { if (await pointerContrat(c, cands)) draw(); };
+        cell.appendChild(b);
+      }
+    });
     $$('[data-del]', el).forEach((b) => b.onclick = async () => {
       const c = byId(b.dataset.del);
       if (!await ask({ title: 'Retirer de l’historique ?', message: `Le contrat ${esc(D.range(c.debut, c.fin))} (${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}) sera retiré de l’historique et rangé dans les <b>contrats retirés</b> (en bas de cette page), d’où il pourra être restauré.<br><br>Le fichier PDF n’est <b>pas</b> supprimé et l’absence reste au planning.`, ok: 'Retirer', danger: true })) return;
@@ -1444,6 +1462,113 @@ async function importerSigne(c) {
     toast(`Contrat signé rangé dans « ${DOSSIER_CONTRATS} › ${anneeContrat(c.debut)} › ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
     return true;
   } catch (e) { toast('Erreur : ' + e.message, 'err'); return false; }
+}
+
+// ---- Contrats déplacés ou renommés à la main ----
+// Les contrats sont générés (souvent sur le Bureau), puis, une fois signés, rangés à la main dans le
+// dossier de rangement du titulaire, parfois sous un autre nom. On cherche les PDF qui leur ressemblent
+// sur le Bureau et dans ce dossier (sous-dossiers compris), et on propose de « pointer dessus ».
+function dossierTitulaire(T) {
+  if (!T) return '';
+  if (T.dossier) return T.dossier;
+  const root = S.data.settings.rootDir;
+  return root ? root.replace(/[\\/]+$/, '') + '\\' + P.folderName(T) : '';
+}
+const variantesDate = (iso) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return [];
+  const [a, m, j] = iso.split('-');
+  return [a + m + j, j + m + a, ...['-', '.', '_', ' '].flatMap((x) => [a + x + m + x + j, j + x + m + x + a])];
+};
+const memeChemin = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+// Ressemblance d'un fichier avec un contrat (0 = aucun rapport)
+function scoreFichier(c, f) {
+  const n = norm(f.name.replace(/\.pdf$/i, ''));
+  const racine = norm(nomFichier(c.fichier || '').replace(/\.pdf$/i, '').replace(/ - a signer$/i, ''));
+  if (racine && n.startsWith(racine)) return 100; // nom d'origine, éventuellement suivi de « - signé »
+  const date = variantesDate(c.debut).some((v) => n.includes(v));
+  // Une autre date dans le nom : c'est un autre contrat
+  if (!date && /\d{4}[-._ ]?\d{2}[-._ ]?\d{2}|\d{2}[-._ ]\d{2}[-._ ]\d{4}/.test(n)) return 0;
+  const R = P.get(c.remplacantId), T = P.get(c.titulaireId);
+  const mots = (p, txt) => norm(p ? p.nom : txt).split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const rNom = mots(R, c.remplacantNom).some((w) => n.includes(w));
+  const rPre = R && norm(R.prenom).length > 2 && n.includes(norm(R.prenom));
+  const tNom = mots(T, c.titulaireNom).some((w) => n.includes(w));
+  if (!date && !rNom) return 0;
+  return (date ? 6 : 0) + (rNom ? 4 : 0) + (rPre ? 1 : 0) + (tNom ? 1 : 0);
+}
+
+// Fichiers candidats pour les contrats sans fichier signé : { idContrat: [fichiers triés] }
+async function proposerRetrouves(list, exists, signes) {
+  const vises = list.filter((c, i) => !signes[i]);
+  if (!vises.length) return {};
+  const bureau = S.info && S.info.desktop;
+  const dirs = [...new Set(vises.map((c) => dossierTitulaire(P.get(c.titulaireId))).filter(Boolean))];
+  let fichiers = [];
+  try { fichiers = [...(bureau ? await api.listPdf([bureau], 3) : []), ...(dirs.length ? await api.listPdf(dirs, 4) : [])]; } catch { return {}; }
+  // Fichiers déjà rattachés à un contrat : exclus
+  const pris = new Set();
+  for (const c of [...S.data.contrats, ...(S.data.contratsArchives || [])]) for (const p of [c.fichier, c.signe]) if (p) pris.add(p.toLowerCase());
+  const res = {};
+  for (const c of vises) {
+    const i = list.indexOf(c);
+    const dossierT = (dossierTitulaire(P.get(c.titulaireId)) || '').toLowerCase();
+    const vus = new Set();
+    const cands = fichiers
+      .filter((f) => !pris.has(f.path.toLowerCase()) && !vus.has(f.path.toLowerCase()) && vus.add(f.path.toLowerCase()))
+      .map((f) => {
+        const surBureau = !!bureau && f.path.toLowerCase().startsWith(bureau.toLowerCase() + '\\') && !(dossierT && f.path.toLowerCase().startsWith(dossierT + '\\'));
+        const dansDossierT = !!dossierT && f.path.toLowerCase().startsWith(dossierT + '\\');
+        return { ...f, surBureau, dansDossierT, score: scoreFichier(c, f) };
+      })
+      // Bureau : seulement si le fichier d'origine a disparu (sinon ce n'est qu'un double)
+      .filter((f) => f.score > 0 && (f.dansDossierT || !exists[i]) && (f.dansDossierT || f.surBureau))
+      .sort((a, b) => b.score - a.score || (b.mtime || '').localeCompare(a.mtime || ''))
+      .slice(0, 6);
+    if (cands.length) res[c.id] = cands;
+  }
+  return res;
+}
+
+// Choix du fichier à rattacher au contrat (fichier signé ou fichier à signer)
+function pointerContrat(c, cands) {
+  return new Promise((resolve) => {
+    let fini = false;
+    const ligne = (f, k) => `<label class="retrouve">
+        <input type="radio" name="fic" value="${k}" ${k === 0 ? 'checked' : ''}>
+        <span><b>${esc(f.name)}</b><br><span class="small muted">${esc(f.dir)}${f.mtime ? ' — modifié le ' + esc(D.fr(f.mtime.slice(0, 10))) + ' à ' + esc(f.mtime.slice(11)) : ''}</span></span>
+        <button type="button" class="btn sm" data-voir="${k}">Ouvrir</button></label>`;
+    const m = modal({
+      title: cands.length ? 'Contrat retrouvé ?' : 'Localiser le contrat',
+      wide: true,
+      body: `<p style="margin-top:0">Contrat <b>${esc(D.range(c.debut, c.fin))}</b> — ${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}</p>
+        ${cands.length ? `<p class="muted small">Fichier${cands.length > 1 ? 's' : ''} qui semble${cands.length > 1 ? 'nt' : ''} correspondre, trouvé${cands.length > 1 ? 's' : ''} sur le Bureau ou dans le dossier de rangement du titulaire :</p>
+          <div class="retrouves">${cands.map(ligne).join('')}</div>`
+          : '<p class="muted">Aucun fichier correspondant n’a été trouvé sur le Bureau ni dans le dossier de rangement du titulaire. Choisissez le fichier vous-même.</p>'}
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="estSigne" ${!cands.length || !cands[0].surBureau ? 'checked' : ''}><span>C’est le contrat <b>signé</b></span></label>
+        <p class="hint">L’application pointe simplement sur ce fichier, sans le déplacer ni le renommer.</p>`,
+      footer: `<button class="btn" data-c>Annuler</button><button class="btn" data-autre>Choisir un autre fichier…</button>${cands.length ? '<button class="btn primary" data-ok>Pointer dessus</button>' : ''}`,
+      onClose: () => { if (!fini) resolve(false); },
+    });
+    const majSigne = () => { const k = Number(($('input[name=fic]:checked', m.el) || {}).value); if (cands[k]) $('#estSigne', m.el).checked = !cands[k].surBureau; };
+    $$('input[name=fic]', m.el).forEach((r) => r.onchange = majSigne);
+    $$('[data-voir]', m.el).forEach((b) => b.onclick = (e) => { e.preventDefault(); api.openPath(cands[Number(b.dataset.voir)].path); });
+    const rattacher = async (chemin) => {
+      const signe = $('#estSigne', m.el).checked;
+      if (signe) { c.signe = chemin; c.signeLe = D.today(); } else c.fichier = chemin;
+      fini = true; m.close();
+      await persist();
+      toast(`${signe ? 'Contrat signé' : 'Contrat'} rattaché : ${nomFichier(chemin)}`, 'ok', [['Ouvrir', () => api.openPath(chemin)]]);
+      resolve(true);
+    };
+    $('[data-c]', m.el).onclick = () => m.close();
+    const ok = $('[data-ok]', m.el);
+    if (ok) ok.onclick = () => rattacher(cands[Number($('input[name=fic]:checked', m.el).value)].path);
+    $('[data-autre]', m.el).onclick = async () => {
+      const p = await api.pickFile({ title: 'Fichier du contrat', dir: dossierTitulaire(P.get(c.titulaireId)) || (S.info && S.info.desktop) });
+      if (p) rattacher(p);
+    };
+  });
 }
 
 // ====================================================================

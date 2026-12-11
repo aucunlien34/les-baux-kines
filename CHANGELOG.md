@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.6.23
+
+- Historique : les contrats déplacés à la main (du Bureau vers le dossier de rangement du titulaire), même renommés, sont recherchés automatiquement sur le Bureau et dans le dossier de rangement (sous-dossiers compris). Un bouton « Retrouvé ? » propose de pointer dessus (fichier signé ou à signer), sans déplacer ni renommer le fichier. Si rien n’est trouvé, « Localiser… » permet de choisir le fichier.
+
 ## 1.6.22
 
 - Ordre alphabétique cohérent avec l’affichage : les listes qui montrent « Prénom NOM » (soins à domicile « Je coche pour », légende, envoi par e-mail, filtres et légende du planning) sont triées par prénom ; celles qui montrent « NOM Prénom » (contrat, absences, historique, annuaire) restent triées par nom. Les couleurs des kinés ne changent pas.

@@ -228,6 +228,7 @@ namespace LesBauxKines
                         { "version", AppVersion.Value },
                         { "dataFile", DataFile },
                         { "documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
+                        { "desktop", Environment.GetEnvironmentVariable("LBK_DESKTOP_DIR") ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) },
                         { "machine", Environment.MachineName },
                     };
                 // Synchronisation entre PC : fichier partagé dans un dossier réseau (lu/écrit hors du fil de l'interface)
@@ -278,7 +279,8 @@ namespace LesBauxKines
                     {
                         dlg.Title = Str(args, "title") ?? "Choisir un fichier";
                         dlg.Filter = "Contrat signé (PDF ou image)|*.pdf;*.jpg;*.jpeg;*.png|Tous les fichiers (*.*)|*.*";
-                        string start = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                        string start = Str(args, "dir");
+                        if (string.IsNullOrEmpty(start) || !Directory.Exists(start)) start = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                         dlg.InitialDirectory = Directory.Exists(start) ? start : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
                         return dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
                     }
@@ -288,6 +290,14 @@ namespace LesBauxKines
                     var dirs = args as System.Collections.IEnumerable;
                     if (dirs != null) foreach (object o in dirs) { string d = o as string; if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d); }
                     return true;
+                }
+                case "fs:listPdf":
+                {
+                    var dirsL = new List<string>();
+                    var en = (args is Dictionary<string, object>) ? ((Dictionary<string, object>)args)["dirs"] as System.Collections.IEnumerable : null;
+                    if (en != null) foreach (object o in en) { string d = o as string; if (!string.IsNullOrEmpty(d)) dirsL.Add(d); }
+                    int depth = 3; object dv; if (args is Dictionary<string, object> && ((Dictionary<string, object>)args).TryGetValue("depth", out dv) && dv != null) depth = Convert.ToInt32(dv);
+                    return await Task.Run(() => ListPdf(dirsL, depth));
                 }
                 case "fs:copyInto": return CopyInto(Str(args, "src"), Str(args, "dir"), Str(args, "fileName"), Str(args, "mode") ?? "keep");
                 case "app:shortcut": return CreateShortcuts();
@@ -410,6 +420,40 @@ namespace LesBauxKines
                 if (dlg.ShowDialog(this) != DialogResult.OK) return null;
                 return File.ReadAllText(dlg.FileName, Encoding.UTF8);
             }
+        }
+
+        // Liste des PDF de plusieurs dossiers et de leurs sous-dossiers (profondeur limitée), pour retrouver un contrat déplacé ou renommé
+        static object ListPdf(List<string> dirs, int depth)
+        {
+            var res = new List<object>();
+            var vus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<string, int> parcourir = null;
+            parcourir = (dir, niv) =>
+            {
+                if (res.Count >= 5000 || !vus.Add(dir)) return;
+                try
+                {
+                    foreach (string fi in Directory.GetFiles(dir, "*.pdf"))
+                    {
+                        if (res.Count >= 5000) return;
+                        try
+                        {
+                            var info = new FileInfo(fi);
+                            res.Add(new Dictionary<string, object> { { "path", fi }, { "name", info.Name }, { "dir", dir }, { "mtime", info.LastWriteTime.ToString("yyyy-MM-dd HH:mm") }, { "size", info.Length } });
+                        }
+                        catch { }
+                    }
+                    if (niv < depth)
+                        foreach (string sd in Directory.GetDirectories(dir))
+                        {
+                            try { if ((new DirectoryInfo(sd).Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) != 0) continue; } catch { continue; }
+                            parcourir(sd, niv + 1);
+                        }
+                }
+                catch { }
+            };
+            foreach (string d in dirs) if (Directory.Exists(d)) parcourir(d, 0);
+            return res;
         }
 
         // Copie d'un fichier (contrat signé) dans un dossier ; « keep » : ajoute (2), (3)… si le nom existe déjà
