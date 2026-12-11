@@ -1642,6 +1642,10 @@ function renderParametres(main) {
           <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
         <label class="check" style="margin-top:12px"><input type="checkbox" id="autoUpdate" ${w.autoUpdate !== false ? 'checked' : ''}><span>Vérifier automatiquement au démarrage <span class="muted small">(nécessite Internet ; aucune donnée n’est envoyée)</span></span></label>
       </section>
+      <section class="card"><h3>Fermeture de la fenêtre</h3>
+        <label class="check"><input type="checkbox" id="resterActif" ${st.resterActif !== false ? 'checked' : ''}><span>La croix garde l’application <b>active en arrière-plan</b>, dans la zone de notification près de l’horloge</span></label>
+        <p class="hint" style="margin:6px 0 0">Elle reste active pour la synchronisation et l’application mobile. Cliquez sur son icône pour la rouvrir. Pour la fermer vraiment : clic droit sur l’icône › <b>Quitter</b>. Ce réglage est propre à ce PC.</p>
+      </section>
       <section class="card"><h3>Raccourcis</h3>
         <div class="row"><button class="btn" data-shortcut>Créer les raccourcis (Bureau et menu Démarrer)</button>
           <span class="muted small">À refaire si le dossier de l’application est déplacé.</span></div>
@@ -1713,6 +1717,13 @@ function renderParametres(main) {
   $$('[name="copieSub"]', main).forEach((r) => r.onchange = () => { w.copieSub = r.value; render(); });
   $('#ouvrir').onchange = (e) => { w.ouvrirApres = e.target.checked; refresh(); };
   $('#autoUpdate').onchange = (e) => { w.autoUpdate = e.target.checked; refresh(); };
+  // Appliqué tout de suite (sans « Enregistrer ») : réglage propre à ce PC
+  $('#resterActif').onchange = async (e) => {
+    st.resterActif = w.resterActif = e.target.checked;
+    api.setTray(st.resterActif);
+    await persist();
+    toast(st.resterActif ? 'La croix gardera l’application active en arrière-plan.' : 'La croix fermera l’application.', 'ok');
+  };
   bindDep($('#sDep'));
   bindCaps($('#sFaitA'), 'ville');
   $('#sRetro').oninput = (e) => { w.retro = e.target.value; refresh(); };
@@ -1873,5 +1884,6 @@ async function installUpdate(r) {
     const r = await checkForUpdate(false);
     if (!r && attempt < delays.length) setTimeout(() => autoCheck(attempt + 1), delays[attempt]);
   };
+  Promise.resolve().then(() => api.setTray(S.data.settings.resterActif !== false)).catch(() => {});
   if (S.data.settings.autoUpdate !== false) setTimeout(() => autoCheck(0), 2000);
 })();

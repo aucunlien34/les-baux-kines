@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.7.5
+
+- **L’application reste active en arrière-plan** : la croix ne ferme plus l’application, elle la range dans la **zone de notification**, près de l’horloge. La synchronisation entre les PC et l’application mobile continuent de fonctionner.
+  - Pour la rouvrir : cliquer sur son icône, ou la relancer normalement (raccourci, menu Démarrer).
+  - Pour la fermer vraiment : clic droit sur l’icône › **Quitter**.
+  - Réglage dans Paramètres › « Fermeture de la fenêtre », propre à chaque PC.
+
 ## 1.7.4
 
 - **Contrats posés directement sur le Bureau** : plus aucun dossier n’est créé, ni à la génération du contrat, ni à l’import du contrat signé (depuis le PC ou le téléphone). Vous les rangez ensuite où vous voulez. L’Historique les retrouve (« Retrouvé ? » / « Localiser… »). Si le fichier signé choisi est déjà sur le Bureau, il est rattaché au contrat sans être copié.

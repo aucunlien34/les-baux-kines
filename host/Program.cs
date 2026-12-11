@@ -37,7 +37,14 @@ namespace LesBauxKines
             int browserPid = 0;
             using (var mutex = new Mutex(true, lockName, out created))
             {
-                if (!created) { Native.FocusExisting(); return; }
+                if (!created)
+                {
+                    // Déjà lancée (peut-être cachée dans la zone de notification) : on lui demande de se montrer
+                    try { using (var ev = EventWaitHandle.OpenExisting(lockName + "-afficher")) ev.Set(); }
+                    catch { Native.FocusExisting(); }
+                    return;
+                }
+                MainForm.SignalAfficher = new EventWaitHandle(false, EventResetMode.AutoReset, lockName + "-afficher");
                 // Dossier courant hors du dossier d'installation : les processus WebView2 en héritent,
                 // et ils ne doivent pas bloquer le remplacement des fichiers lors d'une mise à jour
                 try { Directory.SetCurrentDirectory(Path.GetTempPath()); } catch { }
@@ -87,7 +94,78 @@ namespace LesBauxKines
             Controls.Add(pdfWeb);
             Controls.Add(web);
             web.BringToFront();
+            CreerIconeNotification();
             Load += async (s, e) => { SizeForScreen(); await InitAsync(); };
+        }
+
+        // ---------------- Zone de notification (system tray) ----------------
+        // La croix cache la fenêtre : l'application reste active (synchronisation, application mobile).
+        // « Quitter » (menu de l'icône) la ferme vraiment. Réglage dans Paramètres (app:setTray).
+        public static EventWaitHandle SignalAfficher;
+        NotifyIcon tray;
+        bool quitter, resterActif = true, bulleMontree;
+
+        void CreerIconeNotification()
+        {
+            var menu = new ContextMenuStrip();
+            var ouvrir = new ToolStripMenuItem("Ouvrir " + AppName, null, (s, e) => Afficher());
+            ouvrir.Font = new Font(ouvrir.Font, FontStyle.Bold);
+            menu.Items.Add(ouvrir);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(new ToolStripMenuItem("Quitter", null, (s, e) => Quitter()));
+            tray = new NotifyIcon
+            {
+                Icon = Icon ?? SystemIcons.Application,
+                Text = AppName + (Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? " (test)" : ""),
+                ContextMenuStrip = menu,
+                Visible = true,
+            };
+            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Afficher(); };
+            tray.BalloonTipClicked += (s, e) => Afficher();
+            if (SignalAfficher != null)
+            {
+                var t = new Thread(() =>
+                {
+                    while (true)
+                    {
+                        try { SignalAfficher.WaitOne(); } catch { return; }
+                        try { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)Afficher); } catch { }
+                    }
+                }) { IsBackground = true, Name = "LBK-afficher" };
+                t.Start();
+            }
+        }
+
+        void Afficher()
+        {
+            if (IsDisposed) return;
+            if (!Visible) Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            BringToFront();
+        }
+
+        public void Quitter()
+        {
+            quitter = true;
+            Close();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            // Croix ou Alt+F4 : on cache seulement. Arrêt de Windows, Gestionnaire des tâches, mise à jour : on ferme.
+            if (!quitter && resterActif && e.CloseReason == CloseReason.UserClosing && tray != null)
+            {
+                e.Cancel = true;
+                Hide();
+                if (!bulleMontree)
+                {
+                    bulleMontree = true;
+                    try { tray.ShowBalloonTip(6000, AppName + " reste active", "Synchronisation et application mobile continuent en arrière-plan. Cliquez sur l'icône pour rouvrir ; clic droit › Quitter pour fermer.", ToolTipIcon.Info); } catch { }
+                }
+                return;
+            }
+            base.OnFormClosing(e);
         }
 
         void SizeForScreen()
@@ -107,7 +185,9 @@ namespace LesBauxKines
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Les Baux Kines", "WebView2");
             try
             {
-                var env = await CoreWebView2Environment.CreateAsync(null, udf, null);
+                // Fenêtre cachée dans la zone de notification : pas de ralentissement des minuteries de la page
+                var opts = new CoreWebView2EnvironmentOptions("--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
+                var env = await CoreWebView2Environment.CreateAsync(null, udf, opts);
                 await web.EnsureCoreWebView2Async(env);
                 await pdfWeb.EnsureCoreWebView2Async(env);
             }
@@ -118,7 +198,7 @@ namespace LesBauxKines
                     "Voulez-vous ouvrir la page de téléchargement de Microsoft ?\n(installation gratuite, une seule fois)\n\nDétail : " + ex.Message,
                     AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (r == DialogResult.Yes) OpenExternal("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
-                Close();
+                Quitter();
                 return;
             }
 
@@ -150,6 +230,7 @@ namespace LesBauxKines
         {
             try { if (lan != null) lan.Stop(); } catch { }
             try { if (mdns != null) mdns.Stop(); } catch { }
+            try { if (tray != null) { tray.Visible = false; tray.Dispose(); } } catch { }
             base.OnFormClosed(e);
         }
         int lanSeq;
@@ -356,6 +437,8 @@ namespace LesBauxKines
                 case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
                 case "app:openUrl": OpenExternal(args as string); return true;
                 case "app:mailApp": return Native.MailApp();
+                case "app:setTray": resterActif = !(args is bool) || (bool)args; return true;
+                case "app:quit": BeginInvoke((Action)Quitter); return true;
                 case "app:copy": Clipboard.SetText(string.IsNullOrEmpty(args as string) ? " " : (string)args); return true;
                 case "lan:status": return lan.Status();
                 case "lan:startPairing": return lan.StartPairing();
@@ -834,7 +917,7 @@ namespace LesBauxKines
                 try { File.Delete(zip); } catch { }
                 try { BrowserPid = (int)web.CoreWebView2.BrowserProcessId; } catch { }
                 RelaunchExe = Application.ExecutablePath;
-                BeginInvoke((Action)(async () => { await Task.Delay(300); Close(); }));
+                BeginInvoke((Action)(async () => { await Task.Delay(300); Quitter(); }));
                 return true;
             }
 
@@ -843,7 +926,7 @@ namespace LesBauxKines
             await Download(Str(a, "assetUrl"), file, Str(a, "assetSize"), Str(a, "digest"));
             // L'installateur ferme l'application, sauvegarde les données, installe puis relance
             Process.Start(new ProcessStartInfo(file, "/silent /relaunch") { UseShellExecute = false });
-            BeginInvoke((Action)(async () => { await Task.Delay(800); Close(); }));
+            BeginInvoke((Action)(async () => { await Task.Delay(800); Quitter(); }));
             return true;
         }
 
