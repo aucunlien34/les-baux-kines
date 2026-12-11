@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.7.7
+
+- **Rognage des pages scannées** : bouton ✂ (ou toucher la vignette) pour placer les 4 coins du document ; la page est redressée (perspective corrigée). Une loupe, affichée dans le coin opposé pour ne pas être cachée par le doigt, permet de viser précisément.
+
 ## 1.7.6
 
 - **Scan de plusieurs pages depuis le téléphone** : les pages déjà photographiées ne sont plus perdues quand Android ferme le navigateur pendant la prise de vue ; l’application les retrouve au retour et on peut enchaîner la page suivante.
