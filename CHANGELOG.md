@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 1.7.4
+
+- **Contrats posés directement sur le Bureau** : plus aucun dossier n’est créé, ni à la génération du contrat, ni à l’import du contrat signé (depuis le PC ou le téléphone). Vous les rangez ensuite où vous voulez. L’Historique les retrouve (« Retrouvé ? » / « Localiser… »). Si le fichier signé choisi est déjà sur le Bureau, il est rattaché au contrat sans être copié.
+- **Historique : archivage automatique**. Les contrats dont la date est passée vont dans « Contrats archivés », en bas de la page (repliable). La liste principale ne montre plus que les contrats en cours et à venir.
+- **Planning des absences** : le titulaire se choisit dans un **menu déroulant**, avec la couleur de chaque kiné, à la place de la rangée de boutons.
+
 ## 1.7.3
 
 - Application mobile, **scan** : le bouton « Photographier » rouvre bien l’appareil photo pour chaque page, sur iPhone. Avant, il ne marchait qu’une fois et il fallait passer par « Photos ». Après la première page, il devient « Page suivante ».

@@ -1048,7 +1048,10 @@ function checkDraft() {
   return { bloquant, manque, alertes };
 }
 
-// Dans le dossier de chaque titulaire : Contrats\<année>\À signer (contrats générés) et Contrats\<année>\Signés (importés)
+// Depuis 1.7.4, aucun dossier n'est créé : contrats générés et contrats signés sont posés sur le Bureau,
+// puis rangés à la main par l'utilisateur (l'Historique les retrouve : « Retrouvé ? » / « Localiser… »).
+const bureauPC = () => (S.info && S.info.desktop) || '';
+// Organisation des versions précédentes (Contrats\<année>\À signer et Signés), encore reconnue pour les anciens contrats
 const DOSSIER_CONTRATS = 'Contrats', DOSSIER_A_SIGNER = 'À signer', DOSSIER_SIGNES = 'Signés';
 async function sousDossier(base, sub) { return (await api.resolvePath({ baseDir: base, subDir: sub, fileName: 'x' })).dir; }
 // L'année est celle du début du remplacement
@@ -1079,7 +1082,7 @@ function renderRecap() {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
   const chk = checkDraft();
   const n = d.debut && d.fin ? D.diffDays(d.debut, d.fin) + 1 : 0;
-  const dir = T ? (T.dossier || S.data.settings.rootDir ? `${T.dossier || `${S.data.settings.rootDir}\\${P.folderName(T)}`}\\${DOSSIER_CONTRATS}\\${anneeContrat(d.debut)}\\${DOSSIER_A_SIGNER}` : 'à choisir à la génération') : '—';
+  const dir = 'Bureau (à ranger ensuite)';
   $('#recap').innerHTML = `
     <h2>Récapitulatif</h2>
     <dl>
@@ -1124,15 +1127,15 @@ async function generer() {
     if (!ok) return;
   }
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
-  const base = await targetDir(T);
-  if (!base) return;
-  const dir = (await creerSousDossiers(base, anneeContrat(d.debut))).aSigner;
+  // Contrat posé directement sur le Bureau, sans créer de dossier : l'utilisateur le range ensuite lui-même
+  const dir = bureauPC();
+  if (!dir) return toast('Bureau de Windows introuvable.', 'err');
   const fileName = fileNameFor(d);
   let mode = 'replace';
   if (await api.exists((await api.resolvePath({ baseDir: dir, subDir: '', fileName })).file)) {
     mode = await choice({
       title: 'Fichier existant',
-      message: `« ${esc(fileName)} » existe déjà dans le dossier du titulaire.`,
+      message: `« ${esc(fileName)} » existe déjà sur le Bureau.`,
       options: [['', 'Annuler'], ['keep', 'Garder les deux'], ['replace', 'Remplacer', true]],
     });
     if (!mode) return;
@@ -1270,9 +1273,9 @@ function renderAnnuaire(main) {
     $$('[data-folder]', el).forEach((b) => b.onclick = async () => {
       const p = P.get(b.dataset.folder);
       const dir = p.dossier || (S.data.settings.rootDir ? await sousDossier(S.data.settings.rootDir, P.folderName(p)) : '');
-      if (!dir) return toast('Choisissez d’abord le dossier principal des contrats (Paramètres).');
-      try { await creerSousDossiers(dir, anneeContrat('')); } catch (e) { return toast('Dossier inaccessible : ' + e.message, 'err'); }
-      api.openPath(dir);
+      if (!dir) return toast('Aucun dossier de rangement défini (fiche du titulaire ou Paramètres).');
+      const r = await api.openPath(dir); // aucun dossier n'est créé
+      if (r) toast(r === 'introuvable' ? 'Ce dossier n’existe pas : ' + dir : r, 'err');
     });
   };
   $('#q').oninput = draw;
@@ -1319,8 +1322,12 @@ function renderHistorique(main) {
     const exists = await Promise.all(list.map((c) => api.exists(c.fichier)));
     const signes = await Promise.all(list.map((c) => c.signe ? api.exists(c.signe) : false));
     const today = D.today();
-    el.innerHTML = `<div class="table-wrap"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Rétro.</th><th>Fichier</th><th></th></tr></thead><tbody>
-      ${list.map((c, i) => `<tr data-row="${c.id}">
+    // Archivage automatique : un contrat dont la date de fin est passée va dans « Contrats archivés »
+    // (calculé à l'affichage : rien n'est modifié dans les données, donc rien à synchroniser)
+    const passe = (c) => !!c.fin && c.fin < today;
+    const nbPasses = list.filter(passe).length, nbActifs = list.length - nbPasses;
+    const tableau = (filtre) => `<div class="table-wrap"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Rétro.</th><th>Fichier</th><th></th></tr></thead><tbody>
+      ${list.map((c, i) => !filtre(c) ? '' : `<tr data-row="${c.id}">
         <td><b>${esc(D.range(c.debut, c.fin))}</b> <span class="muted small">${D.parse(c.debut).getFullYear()}</span>
           ${c.debut <= today && c.fin >= today ? ' <span class="tag terre">en cours</span>' : c.debut > today ? ' <span class="tag">à venir</span>' : ''}</td>
         <td>${esc(c.titulaireNom)}</td><td>${esc(c.remplacantNom)}</td>
@@ -1330,9 +1337,15 @@ function renderHistorique(main) {
         <td><div class="acts">
           ${signes[i] ? `<button class="btn sm" data-open-signe="${c.id}">Ouvrir le signé</button>` : exists[i] ? `<button class="btn sm" data-open="${c.id}">Ouvrir</button>` : ''}
           ${signes[i] || exists[i] ? `<button class="btn sm icone" data-show="${c.id}" title="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ICONS.dossierWin}</button>` : ''}
-          <button class="btn sm" data-signe="${c.id}" title="${c.signe ? 'Remplacer le contrat signé' : 'Ranger le contrat signé dans Contrats › année › Signés'}">${c.signe ? 'Réimporter' : 'Importer signé'}</button>
+          <button class="btn sm" data-signe="${c.id}" title="${c.signe ? 'Remplacer le contrat signé' : 'Copier le contrat signé sur le Bureau et le rattacher à ce contrat'}">${c.signe ? 'Réimporter' : 'Importer signé'}</button>
           <button class="btn sm" data-redo="${c.id}" title="Nouveau contrat avec les mêmes personnes et conditions">Refaire</button>
           <button class="btn sm danger" data-del="${c.id}" title="Retirer de l’historique">×</button></div></td></tr>`).join('')}</tbody></table></div>`;
+    const ouvert = S.histPassesOuvert || (q && !nbActifs);
+    el.innerHTML = (nbActifs ? tableau((c) => !passe(c)) : `<div class="empty-state">Aucun contrat en cours ou à venir${q || fT ? ' pour cette recherche' : ''}.</div>`)
+      + (nbPasses ? `<details class="hist-passes" style="margin-top:16px"${ouvert ? ' open' : ''}><summary style="cursor:pointer"><b>Contrats archivés</b> <span class="muted">— date passée (${nbPasses})</span></summary>
+        <div style="margin-top:8px">${tableau(passe)}</div></details>` : '');
+    const det = $('.hist-passes', el);
+    if (det) det.ontoggle = () => { S.histPassesOuvert = det.open; };
     const byId = (id) => S.data.contrats.find((c) => c.id === id);
     $$('[data-open]', el).forEach((b) => b.onclick = () => openContratFile(byId(b.dataset.open)));
     $$('[data-show]', el).forEach((b) => b.onclick = async () => { const c = byId(b.dataset.show); api.showItem(c.signe && await api.exists(c.signe) ? c.signe : c.fichier); });
@@ -1445,19 +1458,18 @@ async function importerSigne(c, src = null, opts = {}) {
     const ok = await ask({ title: 'Contrat déjà signé', message: `Un contrat signé est déjà rangé pour cette période :<br><b>${esc(nomFichier(c.signe))}</b><br><br>Le remplacer par le nouveau fichier ?`, ok: 'Remplacer', focusCancel: true });
     if (!ok) return false;
   }
-  // Dossier du titulaire : celui de sa fiche, sinon celui du contrat généré
-  const T = P.get(c.titulaireId);
-  let base = T && (!opts.silencieux || T.dossier || S.data.settings.rootDir) ? await targetDir(T) : null;
-  if (!base) {
-    if (!c.fichier) return echec('Dossier de rangement inconnu : choisissez le dossier principal des contrats dans les Paramètres du PC.');
-    base = dossierParent(c.fichier);
-    // Remonte jusqu'au dossier du titulaire, quelle que soit l'organisation de la version qui a généré le contrat
-    if (['à signer', 'contrats à signer'].includes(nomFichier(base).toLowerCase())) base = dossierParent(base);
-    if (/^\d{4}$/.test(nomFichier(base))) base = dossierParent(base);
-    if (nomFichier(base).toLowerCase() === DOSSIER_CONTRATS.toLowerCase()) base = dossierParent(base);
+  // Contrat signé posé sur le Bureau (aucun dossier créé), à ranger ensuite par l'utilisateur
+  const bureau = bureauPC();
+  if (!bureau) return echec('Bureau de Windows introuvable.');
+  // Fichier choisi déjà sur le Bureau : on le rattache tel quel, sans en faire une copie
+  if (!opts.silencieux && memeChemin(dossierParent(src).replace(/[\\/]+$/, ''), bureau.replace(/[\\/]+$/, ''))) {
+    c.signe = src; c.signeLe = D.today();
+    await persist();
+    toast(`Contrat signé rattaché : « ${nomFichier(src)} ».`, 'ok', [['Ouvrir', () => api.openPath(src)], ['Dossier', () => api.showItem(src)]]);
+    return true;
   }
   try {
-    const dirs = await creerSousDossiers(base, anneeContrat(c.debut));
+    const dirs = { signes: bureau };
     const ext = (nomFichier(src).match(/\.[^.]+$/) || ['.pdf'])[0].toLowerCase();
     const racine = (nomFichier(c.fichier) || fileNameFor(c)).replace(/\.pdf$/i, '').replace(/ - à signer$/i, '');
     const remplacer = c.signe && nomFichier(c.signe).toLowerCase() === (racine + ' - signé' + ext).toLowerCase();
@@ -1465,7 +1477,7 @@ async function importerSigne(c, src = null, opts = {}) {
     if (!r.ok) return echec(r.error || 'Le rangement a échoué.');
     c.signe = r.path; c.signeLe = D.today();
     await persist();
-    toast(`Contrat signé${opts.source ? ' (' + opts.source + ')' : ''} rangé dans « ${DOSSIER_CONTRATS} › ${anneeContrat(c.debut)} › ${DOSSIER_SIGNES} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+    toast(`Contrat signé${opts.source ? ' (' + opts.source + ')' : ''} posé sur le Bureau : « ${nomFichier(r.path)} ».`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
     return opts.silencieux ? r.path : true;
   } catch (e) { return echec('Erreur : ' + e.message); }
 }
@@ -1591,10 +1603,11 @@ function renderParametres(main) {
     <div class="page" style="max-width:820px">
       <div class="page-head"><h1>Paramètres</h1></div>
       <section class="card"><h3>Rangement des contrats</h3>
-        <div class="field"><span>Dossier principal</span>
-          <div class="row"><input type="text" readonly value="${esc(w.rootDir)}" placeholder="Non défini — demandé à la première génération" style="flex:1">
+        <div class="notice info" style="margin:0 0 12px">Les contrats générés et les contrats signés sont <b>posés sur le Bureau</b>, sans créer de dossier. Rangez-les ensuite où vous voulez : l’Historique les retrouve (« Retrouvé ? » / « Localiser… »).</div>
+        <div class="field"><span>Dossier de rangement (facultatif)</span>
+          <div class="row"><input type="text" readonly value="${esc(w.rootDir)}" placeholder="Non défini" style="flex:1">
             <button class="btn" data-root>Choisir…</button>${w.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
-          <span class="hint">Chaque titulaire a son sous-dossier (« NOM Prénom »), sauf si un dossier particulier est choisi dans sa fiche.<br>
+          <span class="hint">Sert seulement à retrouver les contrats rangés à la main : sous-dossier « NOM Prénom » de chaque titulaire, sauf si un dossier particulier est choisi dans sa fiche.<br>
           Nom des fichiers : <b>AAAA-MM-JJ - REMPLA NOM Prénom (titulaire) par NOM Prénom (remplaçant).pdf</b> — la date est celle du début du remplacement.</span></div>
         <label class="check" style="margin-top:12px"><input type="checkbox" id="ouvrir" ${w.ouvrirApres !== false ? 'checked' : ''}><span>Ouvrir le PDF automatiquement après sa génération</span></label>
       </section>

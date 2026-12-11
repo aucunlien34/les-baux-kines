@@ -352,7 +352,7 @@ async function planningPDF(type) {
 function renderPlanning(main) {
   const st = S.plan || (S.plan = { tIds: [], debut: D.today().slice(0, 7), nb: 12, vue: 'agenda', format: 'auto' });
   const titus = P.list('titulaire', { parPrenom: true });
-  st.tIds = st.tIds.filter((id) => P.get(id));
+  st.tIds = st.tIds.filter((id) => P.get(id)).slice(0, 1); // un seul titulaire (menu déroulant) ou tous
   const mois = listeMois(st.debut, st.nb);
   const [from, to] = bornesMois(mois);
   const periodes = periodesAbsence(st.tIds, from, to);
@@ -365,11 +365,11 @@ function renderPlanning(main) {
       </div>
       ${titus.length ? '' : '<div class="notice info" style="margin-bottom:14px">Ajoutez d’abord des titulaires dans l’annuaire.</div>'}
       <div class="card" style="margin-bottom:14px">
-        <div class="row" style="flex-wrap:wrap"><span class="muted small">Titulaires :</span>
-          <div class="chips">
-            <button class="chip ${st.tIds.length ? '' : 'on'}" data-t="">Tous</button>
-            ${titus.map((t) => `<button class="chip ${st.tIds.includes(t.id) ? 'on' : ''}" data-t="${t.id}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('')}
-          </div></div>
+        <div class="row" style="flex-wrap:wrap"><label class="muted small" for="plTitu">Titulaire :</label>
+          <select id="plTitu" style="width:auto;min-width:240px;max-width:380px;flex:0 1 380px">
+            <option value="">Tous les titulaires</option>
+            ${titus.map((t) => `<option value="${t.id}" ${st.tIds.length === 1 && st.tIds[0] === t.id ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}
+          </select></div>
         <div class="row" style="flex-wrap:wrap;margin-top:12px;gap:10px">
           <div class="row" style="gap:4px"><button class="icon-btn" data-mshift="-1" title="Mois précédent">‹</button>
             <input type="month" id="plDebut" value="${st.debut}" style="width:auto">
@@ -386,12 +386,7 @@ function renderPlanning(main) {
       : `<div class="card pl-ecran-liste">${listeHTML(mois, periodes, { ecran: true })}</div>`}
     </div>`;
 
-  $$('[data-t]', main).forEach((b) => b.onclick = () => {
-    const id = b.dataset.t;
-    if (!id) st.tIds = [];
-    else st.tIds = st.tIds.includes(id) ? st.tIds.filter((x) => x !== id) : [...st.tIds, id];
-    render();
-  });
+  $('#plTitu', main).onchange = (e) => { st.tIds = e.target.value ? [e.target.value] : []; render(); };
   $$('[data-mshift]', main).forEach((b) => b.onclick = () => {
     const [y, m] = st.debut.split('-').map(Number);
     st.debut = D.iso(new Date(y, m - 1 + Number(b.dataset.mshift), 1)).slice(0, 7);

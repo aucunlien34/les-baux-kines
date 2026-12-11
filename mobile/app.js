@@ -206,7 +206,7 @@ function accueil() {
       <span class="muted small">Le téléphone sert de scanner : le PDF est déposé sur le Bureau du PC</span></span></button>
     <button class="tuile" id="tDom"><span class="ico">🏠</span><span><b>Soins à domicile</b>
       <span class="muted small">${e.domiciles.length ? e.domiciles.length + ' demande' + (e.domiciles.length > 1 ? 's' : '') + ' en cours' + (aPourvoir ? ' · ' + aPourvoir + ' à pourvoir' : '') : 'Aucune demande en cours'} — envoi par WhatsApp</span></span></button>
-    <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et rangés sur le PC.</p>`;
+    <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et déposés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
   $('#tDom').onclick = () => aller(ecranDomiciles);
   $('#tBureau').onclick = () => { S.pages = []; S.nomScan = ''; aller(ecranBureau); };
@@ -379,8 +379,8 @@ async function envoyerScan() {
     $('#prog').style.width = '100%';
     S.pages = [];
     if (!c.libre) c.signe = true;
-    entete(c.libre ? 'Document déposé' : 'Contrat rangé', '', false, false);
-    $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>${c.libre ? 'PDF déposé sur le Bureau' + (r.pc ? ' de « ' + esc(r.pc) + ' »' : '') : 'Contrat signé rangé sur le PC'}</b></p>
+    entete(c.libre ? 'Document déposé' : 'Contrat déposé', '', false, false);
+    $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>${c.libre ? 'PDF déposé sur le Bureau' + (r.pc ? ' de « ' + esc(r.pc) + ' »' : '') : 'Contrat signé déposé sur le Bureau du PC'}</b></p>
         <p class="muted small">${esc(r.fichier || '')}<br>${n} page${n > 1 ? 's' : ''} — rien n’a été gardé sur ce téléphone.</p></div>
       <button class="btn primary large" id="fin">Terminé</button>
       ${c.libre ? '<button class="btn large" id="encore" style="margin-top:10px">Scanner un autre document</button>' : ''}`;
