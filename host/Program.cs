@@ -95,7 +95,61 @@ namespace LesBauxKines
             Controls.Add(web);
             web.BringToFront();
             CreerIconeNotification();
-            Load += async (s, e) => { SizeForScreen(); await InitAsync(); };
+            Load += async (s, e) => { SizeForScreen(); await Demarrer(); };
+        }
+
+        // ---------------- Démarrage avec Windows ----------------
+        // Clé Run de l'utilisateur : « "…\Les Baux Kinés.exe" --tray » → démarrage caché dans la zone de notification.
+        // En test (LBK_DATA_DIR), clé à part pour ne pas toucher au démarrage réel de Windows.
+        readonly bool demarrageCache = Environment.GetCommandLineArgs().Skip(1).Any(a => string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase));
+        bool premierAffichage, demarre;
+        const string RunName = "Les Baux Kinés";
+        static string RunKey
+        {
+            get { return Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? @"Software\Les Baux Kines TEST\Run" : @"Software\Microsoft\Windows\CurrentVersion\Run"; }
+        }
+
+        async Task Demarrer()
+        {
+            if (demarre) return;
+            demarre = true;
+            await InitAsync();
+        }
+
+        protected override void SetVisibleCore(bool value)
+        {
+            // Lancé par Windows à l'ouverture de session : la fenêtre reste cachée, l'application démarre quand même
+            if (demarrageCache && !premierAffichage && value)
+            {
+                premierAffichage = true;
+                if (!IsHandleCreated) CreateHandle();
+                base.SetVisibleCore(false);
+                BeginInvoke((Action)(async () => { await Demarrer(); }));
+                return;
+            }
+            premierAffichage = true;
+            base.SetVisibleCore(value);
+        }
+
+        static bool AutostartActif()
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKey))
+                    return k != null && k.GetValue(RunName) is string;
+            }
+            catch { return false; }
+        }
+
+        static bool SetAutostart(bool actif)
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(RunKey))
+            {
+                // Chemin réécrit à chaque démarrage : suit l'application si elle est déplacée (version portable)
+                if (actif) k.SetValue(RunName, "\"" + Application.ExecutablePath + "\" --tray");
+                else k.DeleteValue(RunName, false);
+            }
+            return AutostartActif();
         }
 
         // ---------------- Zone de notification (system tray) ----------------
@@ -439,6 +493,7 @@ namespace LesBauxKines
                 case "app:mailApp": return Native.MailApp();
                 case "app:setTray": resterActif = !(args is bool) || (bool)args; return true;
                 case "app:quit": BeginInvoke((Action)Quitter); return true;
+                case "app:autostart": return args is bool ? SetAutostart((bool)args) : AutostartActif();
                 case "app:copy": Clipboard.SetText(string.IsNullOrEmpty(args as string) ? " " : (string)args); return true;
                 case "lan:status": return lan.Status();
                 case "lan:startPairing": return lan.StartPairing();

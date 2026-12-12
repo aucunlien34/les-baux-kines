@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.7.9
+
+- **Démarrage avec Windows** : l’application se lance toute seule à l’ouverture de la session, directement dans la **zone de notification** (sans ouvrir la fenêtre). La synchronisation et l’application mobile sont donc disponibles dès que le PC est allumé. Pour ouvrir la fenêtre : cliquer sur l’icône, ou lancer l’application comme d’habitude.
+- Activé par défaut ; désactivable dans Paramètres › « Arrière-plan » (réglage propre à chaque PC). La désinstallation retire ce démarrage automatique.
+
 ## 1.7.8
 
 - **Scan depuis le téléphone** : l’écran reste allumé pendant le scan et l’envoi au PC (plus de mise en veille entre deux pages).

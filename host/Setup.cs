@@ -317,6 +317,16 @@ namespace LesBauxKinesSetup
             foreach (string l in new[] { DesktopLink, StartLink }) { try { if (File.Exists(l)) File.Delete(l); } catch { } }
             if (Directory.Exists(dir)) Retry(() => Directory.Delete(dir, true));
             Registry.CurrentUser.DeleteSubKeyTree(RegKey, false);
+            // Démarrage avec Windows (ajouté par l’application, 1.7.9)
+            if (TestRoot == null)
+            {
+                try
+                {
+                    using (var run = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                        if (run != null) run.DeleteValue("Les Baux Kinés", false);
+                }
+                catch { }
+            }
         }
 
         public static Image LoadLogo()

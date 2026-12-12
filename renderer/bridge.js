@@ -44,6 +44,8 @@
     mailApp: () => call('app:mailApp'),
     setTray: (actif) => call('app:setTray', !!actif),
     quit: () => call('app:quit'),
+    autostart: (actif) => call('app:autostart', actif === undefined ? null : !!actif), // sans argument : état actuel
+
     copyText: (t) => call('app:copy', t),
     syncRead: (dir) => call('sync:read', { dir }),
     syncWrite: (dir, content) => call('sync:write', { dir, content }),
