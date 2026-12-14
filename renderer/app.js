@@ -19,6 +19,7 @@ const ICONS = {
   euro: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 7a7 7 0 1 0 0 10M4 10h10M4 14h10"/></svg>',
   award: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg>',
   calendar: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+  transfert: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13"/><path d="m13 4 4 4-4 4"/><path d="M20 16H7"/><path d="m11 12-4 4 4 4"/></svg>',
   house: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
 };
@@ -142,6 +143,7 @@ const MODULES = [
     badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && p.couvert !== 'total').length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
   { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
     badge: () => { const n = domAPourvoir(); return n ? `${n} patient${n > 1 ? 's' : ''} à pourvoir` : ''; } },
+  { id: 'transfert', titre: 'Passe-plat', desc: 'Envoyer des fichiers à un autre PC du cabinet : ils arrivent sur son Bureau. Glissez-les dans la fenêtre.', icon: ICONS.transfert, view: 'transfert' },
 ];
 
 const VIEWS = {
@@ -152,6 +154,7 @@ const VIEWS = {
   parametres: { titre: 'Paramètres', render: renderParametres },
   planning: { titre: 'Planning des absences', render: renderPlanning },
   domicile: { titre: 'Soins à domicile', render: renderDomiciles },
+  transfert: { titre: 'Passe-plat', render: renderTransfert },
 };
 
 async function go(view, opts = {}) {
@@ -1859,6 +1862,7 @@ async function installUpdate(r) {
   const NAV_ICONES = {
     annuaire: [ICONS.people, 'Annuaire (titulaires et remplaçants)'], historique: [ICONS.history, 'Contrats (historique)'],
     planning: [ICONS.calendar, 'Planning des absences'], domicile: [ICONS.house, 'Soins à domicile'], parametres: [ICONS.gear, 'Paramètres'],
+    transfert: [ICONS.transfert, 'Passe-plat : envoyer des fichiers à un autre PC'],
   };
   $$('#topnav [data-nav]').forEach((b) => {
     const x = NAV_ICONES[b.dataset.nav];

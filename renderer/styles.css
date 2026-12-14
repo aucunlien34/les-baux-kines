@@ -382,3 +382,25 @@ html, body { min-width: 0; }
 .tel-qr-details summary { cursor: pointer; }
 .tel-qr { width: 200px; height: 200px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px; margin-top: 10px; }
 .tel-qr svg { width: 100%; height: 100%; display: block; }
+
+/* ---- Passe-plat (transfert de fichiers entre PC) ---- */
+.pp-pcs { display: flex; flex-wrap: wrap; gap: 10px; }
+.pp-pc { display: flex; align-items: center; gap: 10px; text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 9px 14px; cursor: pointer; font: inherit; color: inherit; min-width: 180px; }
+.pp-pc > span:last-child { display: flex; flex-direction: column; }
+.pp-pc:hover { border-color: var(--accent); }
+.pp-pc.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+.pp-pc-ico { font-size: 22px; }
+.pp-ok { color: var(--ok); }
+.pp-zone { margin-top: 16px; border: 2px dashed var(--line); border-radius: var(--radius); padding: 26px 16px; text-align: center; background: var(--surface-2); }
+.pp-zone-ico { font-size: 30px; color: var(--accent); line-height: 1; margin-bottom: 6px; }
+body.pp-drag .pp-zone { border-color: var(--accent); background: var(--accent-soft); }
+body.pp-drag::after { content: 'Déposez les fichiers pour les envoyer à un autre PC du cabinet'; position: fixed; inset: 10px; z-index: 9999; pointer-events: none; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 18px; background: rgba(246, 243, 238, .82); color: var(--accent-2); font-size: 20px; font-weight: 700; }
+.pp-liste { display: flex; flex-direction: column; }
+.pp-ligne { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(140px, 1fr) auto auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.pp-ligne:first-child { border-top: 0; }
+.pp-nom { min-width: 0; overflow-wrap: anywhere; }
+.pp-barre { height: 7px; border-radius: 99px; background: #eee9e1; overflow: hidden; margin-bottom: 3px; }
+.pp-barre > div { height: 100%; background: var(--accent); border-radius: 99px; transition: width .2s; }
+.pp-barre.fini > div { background: var(--ok); }
+.pp-barre.echec > div, .pp-barre.annule > div { background: #c9bfb1; }
+.tag.err { background: #f7e1dd; color: var(--danger); }

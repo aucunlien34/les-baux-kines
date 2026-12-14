@@ -28,6 +28,19 @@ Historique : les contrats dont la date de fin est passée sont **archivés autom
 Méthode principale : PC associés par code à 5 chiffres (ECDH P-256 + preuve du code, 5 essais), échanges directs TCP 47812 chiffrés AES-256 + HMAC, découverte UDP 47811. Clés dans `%APPDATA%\Les Baux Kinés\reseau.json` (propre à chaque PC). Tests sur un seul PC : `LBK_LAN_TCP`, `LBK_LAN_UDP`, `LBK_LAN_ANNOUNCE=127.0.0.1:port` (en test, écoute limitée à 127.0.0.1).
 Autre méthode : Dossier partagé du réseau (Paramètres → Synchronisation), fichier `les-baux-kines-partage.json` (+ `.bak`). Fusion fiche par fiche (champ `maj` posé automatiquement à l'enregistrement, la plus récente l'emporte), suppressions propagées via `supprimes`. Au démarrage, après chaque modification, toutes les 2 min et au retour sur la fenêtre. Les réglages de chaque PC (dossiers, ouverture PDF, mises à jour, « Je coche pour ») ne sont pas partagés ; seules les valeurs par défaut le sont (`SYNC.PARTAGES`). Toute nouvelle liste de données doit être ajoutée à `SYNC.COLL`.
 
+## Passe-plat : fichiers entre PC (`renderer/transfert.js`, `Lan.EnvoyerFlux` / `RecevoirFlux` dans `host/Reseau.cs`)
+Envoi de fichiers de toute taille à un PC associé. Ils arrivent sur son Bureau (`DossierReception`, `LBK_DESKTOP_DIR` en test).
+- **Protocole** (port TCP 47812) :
+  - le PC qui envoie ouvre une connexion. Il envoie une trame `{ t: "flux", id }`, avec l'en-tête scellé (nom, taille, n° de transfert) ;
+  - le PC qui reçoit répond par un nonce scellé ;
+  - les morceaux de 1 Mio suivent. Chaque trame contient IV (16) + données chiffrées AES-256-CBC + HMAC-SHA256 (32), et le HMAC porte sur nonce + n° du morceau + IV + données. Aucun morceau ne peut donc être rejoué, réordonné ou altéré ;
+  - une trame vide marque la fin. La réponse scellée donne le nom final.
+- **Mémoire** : rien n'est chargé en mémoire. La réception se fait dans un fichier caché `~lbk-….part`, renommé à la fin sans écraser, puis supprimé en cas d'échec ou d'annulation.
+- **Commandes** : `flux:envoyer`, `flux:annuler`, `dialog:pickFiles`, `fs:infos`.
+- **Évènements** : `flux:progres` (envoi) et `flux:recu` (réception).
+- **Glisser-déposer** : les fichiers glissés n'importe où dans la fenêtre sont transmis à l'hôte par `chrome.webview.postMessageWithAdditionalObjects`. L'hôte lit leurs chemins (`CoreWebView2File.Path`, commande `fs:depot`). Le `drop` est toujours intercepté, sinon la fenêtre ouvrirait le fichier.
+- **Limites** : pas de dossiers (refusés, avec un message), et les PC doivent être associés.
+
 ## Application mobile (`mobile/`, `host/Mobile.cs`, `renderer/telephone.js`)
 Application web pour téléphone (iPhone et Android), **servie par le PC lui-même** sur le même port TCP 47812 que la synchronisation : `Reseau.cs` reconnaît une requête HTTP à ses premiers octets (`GET `, `POST`) et la confie à `MobileServer`. Aucun store, aucune installation de serveur. Sur iPhone, elle s'installe par Safari › Partager › « Sur l'écran d'accueil » (balises `apple-mobile-web-app-*`) ; sur Android, par Chrome › « Ajouter à l'écran d'accueil ». Elle se met à jour avec l'application PC.
 - **Nom fixe** : `host/Mdns.cs` répond aux requêtes mDNS/Bonjour pour **`baux-kines.local`** (UDP 5353), avec l'adresse du PC sur le réseau du demandeur. L'icône de l'iPhone pointe vers `http://baux-kines.local:47812/` : elle survit aux changements d'adresse IP. Si plusieurs PC ont l'appli ouverte, chacun répond. En test, `LBK_MDNS_NAME=<nom>` (sinon pas de mDNS en test).

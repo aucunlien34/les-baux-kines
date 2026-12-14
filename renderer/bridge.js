@@ -20,6 +20,13 @@
     pending.set(id, { resolve, reject });
     wv.postMessage({ id, cmd, args: args === undefined ? null : args });
   });
+  // Message accompagné d'objets File (fichiers glissés) : l'hôte en reçoit les chemins
+  const callAvecFichiers = (cmd, fichiers) => new Promise((resolve, reject) => {
+    if (!wv || !wv.postMessageWithAdditionalObjects) return reject(new Error('Glisser-déposer indisponible : utilisez « Choisir des fichiers… ».'));
+    const id = ++seq;
+    pending.set(id, { resolve, reject });
+    wv.postMessageWithAdditionalObjects({ id, cmd, args: null }, fichiers);
+  });
   window.api = {
     loadData: async () => { const s = await call('data:load'); return s ? JSON.parse(s) : null; },
     saveData: (d) => call('data:save', JSON.stringify(d, null, 2)),
@@ -44,6 +51,12 @@
     mailApp: () => call('app:mailApp'),
     setTray: (actif) => call('app:setTray', !!actif),
     quit: () => call('app:quit'),
+    // Passe-plat (fichiers envoyés en flux à un PC associé)
+    fluxEnvoyer: (o) => call('flux:envoyer', o),
+    fluxAnnuler: (transfert) => call('flux:annuler', { transfert }),
+    pickFiles: (o) => call('dialog:pickFiles', o || {}),
+    fileInfos: (chemins) => call('fs:infos', chemins),
+    depot: (fichiers) => callAvecFichiers('fs:depot', fichiers),
     autostart: (actif) => call('app:autostart', actif === undefined ? null : !!actif), // sans argument : état actuel
 
     copyText: (t) => call('app:copy', t),

@@ -295,6 +295,7 @@ namespace LesBauxKines
             lan = new Lan(dataDir, Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null);
             lan.Emit = PostEvent;
             lan.OnFichier = RecevoirFichier;
+            lan.DossierReception = Bureau; // Passe-plat : fichiers reçus posés sur le Bureau
             lan.OnIncoming = (payload) => AttendreInterface("lan:incoming", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
             // Appli mobile : servie sur le même port que la synchronisation
             mobile = new MobileServer(dataDir, Path.Combine(appDir, "mobile"), lan.TcpPort);
@@ -377,7 +378,9 @@ namespace LesBauxKines
                 msg.TryGetValue("args", out args);
                 try
                 {
-                    resp["result"] = await HandleCommand((string)msg["cmd"], args);
+                    // Fichiers glissés dans la fenêtre : leurs chemins arrivent avec le message (postMessageWithAdditionalObjects)
+                    if ((string)msg["cmd"] == "fs:depot") resp["result"] = CheminsDeposes(e);
+                    else resp["result"] = await HandleCommand((string)msg["cmd"], args);
                     resp["ok"] = true;
                 }
                 catch (Exception ex)
@@ -392,6 +395,27 @@ namespace LesBauxKines
                 resp["error"] = "Message invalide : " + ex.Message;
             }
             web.CoreWebView2.PostWebMessageAsString(json.Serialize(resp));
+        }
+
+        static List<object> CheminsDeposes(CoreWebView2WebMessageReceivedEventArgs e)
+        {
+            var l = new List<object>();
+            var objs = e.AdditionalObjects;
+            if (objs == null) return l;
+            foreach (object o in objs)
+            {
+                var f = o as CoreWebView2File;
+                if (f != null && !string.IsNullOrEmpty(f.Path)) l.Add(InfoFichier(f.Path));
+            }
+            return l;
+        }
+
+        static Dictionary<string, object> InfoFichier(string p)
+        {
+            bool dossier = Directory.Exists(p);
+            long taille = 0;
+            try { if (!dossier && File.Exists(p)) taille = new FileInfo(p).Length; } catch { }
+            return new Dictionary<string, object> { { "chemin", p }, { "nom", Path.GetFileName(p.TrimEnd('\\', '/')) }, { "taille", taille }, { "dossier", dossier }, { "existe", dossier || File.Exists(p) } };
         }
 
         static string Str(object args, string key)
@@ -523,6 +547,30 @@ namespace LesBauxKines
                     return json.Deserialize<Dictionary<string, object>>(await lan.EnvoyerFichier(pc, payload));
                 }
                 case "mobile:setPhones": mobile.SetPhones(args as System.Collections.IEnumerable); return true;
+                // Passe-plat : fichiers envoyés en flux à un PC associé (posés sur son Bureau)
+                case "flux:envoyer": return await lan.EnvoyerFlux(Str(args, "pc"), Str(args, "chemin"), Str(args, "transfert"));
+                case "flux:annuler": lan.AnnulerFlux(Str(args, "transfert")); return true;
+                case "dialog:pickFiles":
+                {
+                    using (var dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = Str(args, "title") ?? "Choisir les fichiers à envoyer";
+                        dlg.Multiselect = true;
+                        dlg.Filter = "Tous les fichiers (*.*)|*.*";
+                        string start = Str(args, "dir");
+                        if (string.IsNullOrEmpty(start) || !Directory.Exists(start)) start = Bureau();
+                        if (Directory.Exists(start)) dlg.InitialDirectory = start;
+                        if (dlg.ShowDialog(this) != DialogResult.OK) return new List<object>();
+                        return dlg.FileNames.Select(f => (object)InfoFichier(f)).ToList();
+                    }
+                }
+                case "fs:infos":
+                {
+                    var l = new List<object>();
+                    var en = args as System.Collections.IEnumerable;
+                    if (en != null) foreach (object o in en) { string p = o as string; if (!string.IsNullOrEmpty(p)) l.Add(InfoFichier(p)); }
+                    return l;
+                }
                 case "lan:unpair": lan.Unpair(Str(args, "id")); return true;
                 case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));
                 case "lan:reply":

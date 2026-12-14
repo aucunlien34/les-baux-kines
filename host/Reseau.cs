@@ -430,6 +430,278 @@ namespace LesBauxKines
             throw new Exception(peer.Name + " injoignable (" + (last != null ? last.Message : "") + ")");
         }
 
+        // ---------------- Passe-plat : fichiers envoyés en flux à un PC associé ----------------
+        // Le fichier n'est jamais chargé en mémoire : morceaux de 1 Mio, chacun chiffré (AES-256-CBC, IV aléatoire)
+        // et authentifié (HMAC-SHA256 sur nonce du transfert + numéro du morceau + IV + données chiffrées),
+        // avec la clé de l'association. Trame vide = fin. Le PC qui reçoit écrit dans un fichier caché
+        // provisoire, puis le renomme (sans écraser) dans le dossier de réception (Bureau).
+        const int Morceau = 1024 * 1024;
+        public Func<string> DossierReception;
+        readonly Dictionary<string, CancellationTokenSource> fluxEnvois = new Dictionary<string, CancellationTokenSource>();
+
+        public void AnnulerFlux(string transfert)
+        {
+            CancellationTokenSource c;
+            lock (gate) { if (!fluxEnvois.TryGetValue(transfert ?? "", out c)) c = null; }
+            if (c != null) try { c.Cancel(); } catch { }
+        }
+
+        List<Tuple<string, int>> AdressesDe(LanPeer peer)
+        {
+            var addrs = new List<Tuple<string, int>>();
+            lock (gate)
+            {
+                LanSeen s;
+                if (seen.TryGetValue(peer.Id, out s)) addrs.Add(Tuple.Create(s.Addr, s.Port));
+            }
+            if (!string.IsNullOrEmpty(peer.Addr) && !addrs.Any(a => a.Item1 == peer.Addr && a.Item2 == peer.Port))
+                addrs.Add(Tuple.Create(peer.Addr, peer.Port == 0 ? 47812 : peer.Port));
+            return addrs;
+        }
+
+        public async Task<object> EnvoyerFlux(string peerId, string chemin, string transfert)
+        {
+            var peer = Peer(peerId);
+            if (peer == null) throw new Exception("PC non associé.");
+            var fi = new FileInfo(chemin ?? "");
+            if (!fi.Exists) throw new Exception("Fichier introuvable : " + chemin);
+            var addrs = AdressesDe(peer);
+            if (addrs.Count == 0) throw new Exception(peer.Name + " n'a pas encore été vu sur le réseau.");
+            if (string.IsNullOrEmpty(transfert)) transfert = Guid.NewGuid().ToString("N");
+            var cts = new CancellationTokenSource();
+            lock (gate) fluxEnvois[transfert] = cts;
+            try
+            {
+                Exception last = null;
+                foreach (var a in addrs)
+                {
+                    bool commence = false;
+                    try { return await EnvoyerFluxVers(peer, a.Item1, a.Item2, fi, transfert, cts.Token, () => commence = true); }
+                    catch (Exception ex) { last = ex; }
+                    if (cts.IsCancellationRequested) throw new Exception("Envoi annulé.");
+                    if (commence) break; // l'envoi avait commencé : pas de nouvel essai par une autre adresse
+                }
+                bool injoignable = last == null || last is SocketException || last.InnerException is SocketException || last.Message.StartsWith("pas de réponse");
+                throw new Exception(injoignable ? peer.Name + " ne répond pas : PC éteint, ou Les Baux Kinés fermé sur ce PC ?" : peer.Name + " : " + last.Message);
+            }
+            finally
+            {
+                lock (gate) fluxEnvois.Remove(transfert);
+                cts.Dispose();
+            }
+        }
+
+        async Task<object> EnvoyerFluxVers(LanPeer peer, string addr, int port, FileInfo fi, string transfert, CancellationToken ct, Action commence)
+        {
+            byte[] key = Convert.FromBase64String(peer.Key);
+            byte[] enc = Hmac(key, Encoding.UTF8.GetBytes("enc")), mac = Hmac(key, Encoding.UTF8.GetBytes("mac"));
+            using (var c = new TcpClient())
+            using (ct.Register(() => { try { c.Close(); } catch { } }))
+            {
+                var conn = c.ConnectAsync(addr, port);
+                if (await Task.WhenAny(conn, Task.Delay(4000)) != conn) throw new Exception("pas de réponse de " + addr);
+                await conn;
+                var s = c.GetStream();
+                string entete = json.Serialize(new Dictionary<string, object> { { "nom", fi.Name }, { "taille", fi.Length }, { "transfert", transfert }, { "de", Name } });
+                var req = Seal(key, entete);
+                req["t"] = "flux"; req["id"] = cfg.Id;
+                await Delai(WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(req))), 30000, c);
+                var r1 = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(await Delai(ReadFrame(s), 30000, c)));
+                if (r1.ContainsKey("err")) throw new Exception((string)r1["err"]);
+                var accord = json.Deserialize<Dictionary<string, object>>(Open(key, r1));
+                byte[] nonce = Convert.FromBase64String((string)accord["nonce"]);
+                commence();
+                Vu(peer, addr, port);
+                long envoye = 0, seq = 0, total = fi.Length;
+                DateTime dernier = DateTime.MinValue;
+                var buf = new byte[Morceau];
+                using (var f = new FileStream(fi.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, true))
+                using (var aes = Aes.Create())
+                {
+                    while (true)
+                    {
+                        int n = 0, r;
+                        while (n < buf.Length && (r = await f.ReadAsync(buf, n, buf.Length - n)) > 0) n += r;
+                        if (n == 0) break;
+                        byte[] trame = ChiffrerMorceau(aes, enc, mac, nonce, seq++, buf, n);
+                        await Delai(WriteFrame(s, trame), 120000, c);
+                        envoye += n;
+                        if ((DateTime.UtcNow - dernier).TotalMilliseconds >= 250)
+                        {
+                            dernier = DateTime.UtcNow;
+                            Emit("flux:progres", new Dictionary<string, object> { { "transfert", transfert }, { "envoye", envoye }, { "total", total } });
+                        }
+                        if (n < buf.Length) break;
+                    }
+                }
+                await Delai(WriteFrame(s, new byte[0]), 30000, c);
+                var r2 = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(await Delai(ReadFrame(s), 120000, c)));
+                if (r2.ContainsKey("err")) throw new Exception((string)r2["err"]);
+                Emit("flux:progres", new Dictionary<string, object> { { "transfert", transfert }, { "envoye", envoye }, { "total", total } });
+                var res = json.Deserialize<Dictionary<string, object>>(Open(key, r2));
+                res["taille"] = total;
+                return res;
+            }
+        }
+
+        async Task RecevoirFlux(Dictionary<string, object> req, NetworkStream s, TcpClient c, string remote)
+        {
+            string id = req.ContainsKey("id") ? req["id"] as string : null;
+            var peer = string.IsNullOrEmpty(id) ? null : Peer(id);
+            if (peer == null) { await WriteFrame(s, Erreur("Ce PC n'est plus associé : refaites l'association.")); return; }
+            byte[] key = Convert.FromBase64String(peer.Key);
+            byte[] enc = Hmac(key, Encoding.UTF8.GetBytes("enc")), mac = Hmac(key, Encoding.UTF8.GetBytes("mac"));
+            Dictionary<string, object> h = null;
+            string errEntete = null;
+            try { h = json.Deserialize<Dictionary<string, object>>(Open(key, req)); }
+            catch (Exception ex) { errEntete = ex.Message; }
+            if (errEntete != null) { await WriteFrame(s, Erreur(errEntete)); return; }
+            string nom = NomSur(h.ContainsKey("nom") ? h["nom"] as string : null);
+            long taille = h.ContainsKey("taille") ? Convert.ToInt64(h["taille"]) : -1;
+            string transfert = h.ContainsKey("transfert") ? h["transfert"] as string : null;
+            if (string.IsNullOrEmpty(transfert)) transfert = Guid.NewGuid().ToString("N");
+            string dir = DossierReception != null ? DossierReception() : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string tmp = Path.Combine(dir, "~lbk-" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".part");
+            var info = new Dictionary<string, object> { { "transfert", transfert }, { "de", peer.Name }, { "nom", nom }, { "total", taille }, { "recu", 0L }, { "etat", "encours" } };
+            bool fini = false;
+            Exception echec = null;
+            try
+            {
+                if (taille < 0) throw new Exception("Taille du fichier inconnue.");
+                Directory.CreateDirectory(dir);
+                var nonce = new byte[16];
+                using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(nonce);
+                using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, true))
+                {
+                    try { File.SetAttributes(tmp, FileAttributes.Hidden); } catch { }
+                    await WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(Seal(key, json.Serialize(new Dictionary<string, object> { { "ok", true }, { "nonce", Convert.ToBase64String(nonce) } })))));
+                    Emit("flux:recu", new Dictionary<string, object>(info));
+                    long recu = 0, seq = 0;
+                    DateTime dernier = DateTime.UtcNow;
+                    using (var aes = Aes.Create())
+                    {
+                        while (true)
+                        {
+                            byte[] trame = await Delai(ReadFrame(s), 120000, c);
+                            if (trame.Length == 0) break;
+                            byte[] plain = DechiffrerMorceau(aes, enc, mac, nonce, seq++, trame);
+                            if (recu + plain.Length > taille) throw new Exception("Fichier plus grand qu'annoncé.");
+                            await f.WriteAsync(plain, 0, plain.Length);
+                            recu += plain.Length;
+                            if ((DateTime.UtcNow - dernier).TotalMilliseconds >= 300)
+                            {
+                                dernier = DateTime.UtcNow;
+                                info["recu"] = recu;
+                                Emit("flux:recu", new Dictionary<string, object>(info));
+                            }
+                        }
+                    }
+                    if (recu != taille) throw new Exception("Fichier incomplet (" + recu + " octets sur " + taille + ").");
+                    info["recu"] = recu;
+                }
+                string final = CheminLibre(dir, nom);
+                File.Move(tmp, final);
+                try { File.SetAttributes(final, File.GetAttributes(final) & ~FileAttributes.Hidden); } catch { }
+                fini = true;
+                info["etat"] = "fini"; info["path"] = final; info["nom"] = Path.GetFileName(final);
+                Emit("flux:recu", new Dictionary<string, object>(info));
+                if (peer.Addr != remote) { peer.Addr = remote; Save(); }
+                Vu(peer, remote, peer.Port == 0 ? 47812 : peer.Port);
+                await WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(Seal(key, json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(final) }, { "pc", Name } })))));
+            }
+            catch (Exception ex) { echec = ex; }
+            if (echec == null) return;
+            if (!fini)
+            {
+                try { File.Delete(tmp); } catch { }
+                info["etat"] = "echec";
+                info["erreur"] = echec.Message.StartsWith("Connexion interrompue") || echec is ObjectDisposedException ? "Envoi interrompu par " + peer.Name + "." : echec.Message;
+                Emit("flux:recu", new Dictionary<string, object>(info));
+            }
+            try { await WriteFrame(s, Erreur(echec.Message)); } catch { }
+        }
+
+        byte[] Erreur(string message)
+        {
+            return Encoding.UTF8.GetBytes(json.Serialize(new Dictionary<string, object> { { "err", message } }));
+        }
+
+        static string NomSur(string nom)
+        {
+            nom = Path.GetFileName((nom ?? "").Replace('/', '\\'));
+            foreach (char ch in Path.GetInvalidFileNameChars()) nom = nom.Replace(ch.ToString(), "");
+            nom = nom.Trim().TrimEnd('.');
+            return string.IsNullOrEmpty(nom) ? "Fichier reçu" : nom;
+        }
+
+        static string CheminLibre(string dir, string nom)
+        {
+            string bas = Path.GetFileNameWithoutExtension(nom), ext = Path.GetExtension(nom);
+            string f = Path.Combine(dir, nom);
+            for (int i = 2; File.Exists(f) || Directory.Exists(f); i++) f = Path.Combine(dir, bas + " (" + i + ")" + ext);
+            return f;
+        }
+
+        static byte[] Entete(byte[] nonce, long seq)
+        {
+            var b = new byte[nonce.Length + 8];
+            Buffer.BlockCopy(nonce, 0, b, 0, nonce.Length);
+            byte[] n = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(seq));
+            Buffer.BlockCopy(n, 0, b, nonce.Length, 8);
+            return b;
+        }
+
+        static byte[] MacMorceau(byte[] mac, byte[] nonce, long seq, byte[] trame, int offset, int len)
+        {
+            using (var h = new HMACSHA256(mac))
+            {
+                byte[] e = Entete(nonce, seq);
+                h.TransformBlock(e, 0, e.Length, null, 0);
+                h.TransformFinalBlock(trame, offset, len);
+                return h.Hash;
+            }
+        }
+
+        // Trame : IV (16) + données chiffrées + HMAC (32)
+        static byte[] ChiffrerMorceau(Aes aes, byte[] enc, byte[] mac, byte[] nonce, long seq, byte[] buf, int n)
+        {
+            var iv = new byte[16];
+            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(iv);
+            byte[] c;
+            using (var e = aes.CreateEncryptor(enc, iv)) c = e.TransformFinalBlock(buf, 0, n);
+            var trame = new byte[16 + c.Length + 32];
+            Buffer.BlockCopy(iv, 0, trame, 0, 16);
+            Buffer.BlockCopy(c, 0, trame, 16, c.Length);
+            byte[] m = MacMorceau(mac, nonce, seq, trame, 0, 16 + c.Length);
+            Buffer.BlockCopy(m, 0, trame, 16 + c.Length, 32);
+            return trame;
+        }
+
+        static byte[] DechiffrerMorceau(Aes aes, byte[] enc, byte[] mac, byte[] nonce, long seq, byte[] trame)
+        {
+            if (trame.Length < 16 + 16 + 32) throw new Exception("Morceau invalide.");
+            int lc = trame.Length - 16 - 32;
+            byte[] m = MacMorceau(mac, nonce, seq, trame, 0, 16 + lc);
+            int diff = 0;
+            for (int i = 0; i < 32; i++) diff |= m[i] ^ trame[16 + lc + i];
+            if (diff != 0) throw new Exception("Données refusées (morceau altéré ou clé d'association différente).");
+            var iv = new byte[16];
+            Buffer.BlockCopy(trame, 0, iv, 0, 16);
+            using (var d = aes.CreateDecryptor(enc, iv)) return d.TransformFinalBlock(trame, 16, lc);
+        }
+
+        static async Task Delai(Task t, int ms, TcpClient c)
+        {
+            if (await Task.WhenAny(t, Task.Delay(ms)) != t) { try { c.Close(); } catch { } throw new Exception("délai dépassé"); }
+            await t;
+        }
+
+        static async Task<T> Delai<T>(Task<T> t, int ms, TcpClient c)
+        {
+            if (await Task.WhenAny(t, Task.Delay(ms)) != t) { try { c.Close(); } catch { } throw new Exception("délai dépassé"); }
+            return await t;
+        }
+
         // ---------------- Serveur ----------------
         async Task AcceptLoop()
         {
@@ -460,6 +732,8 @@ namespace LesBauxKines
                     int n = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(debut, 0));
                     if (n < 0 || n > 200 * 1024 * 1024) throw new Exception("Trame invalide.");
                     var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(await ReadExact(stream, n)));
+                    // Fichier envoyé en flux par un PC associé (« Passe-plat ») : la connexion reste ouverte pour les morceaux
+                    if (req.ContainsKey("t") && req["t"] as string == "flux") { await RecevoirFlux(req, stream, c, remote); return; }
                     Dictionary<string, object> resp;
                     try { resp = await Handle(req, remote); }
                     catch (Exception ex) { resp = new Dictionary<string, object> { { "err", ex.Message } }; }

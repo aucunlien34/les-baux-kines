@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 1.8.0
+
+- **Nouveau : Passe-plat**, pour envoyer des fichiers à un autre PC du cabinet. Ils arrivent **sur son Bureau**.
+  - **Glissez des fichiers n’importe où dans la fenêtre** (ou bouton « Choisir des fichiers… ») et choisissez le PC qui les reçoit.
+  - Quelle que soit la taille, même plusieurs gigaoctets. Une barre de progression s’affiche, et on peut annuler un envoi ou le réessayer.
+  - L’échange se fait directement sur le réseau du cabinet et il est **chiffré**, avec l’association déjà faite entre les PC (rien ne passe par Internet).
+  - Sur le PC qui reçoit, un message « Fichier reçu » propose « Ouvrir » et « Dossier ». Un fichier existant n’est jamais écrasé : le nouveau devient « nom (2) ».
+  - Accessible par la tuile « Passe-plat » de l’accueil et par l’icône ⇄ en haut.
+
 ## 1.7.9
 
 - **Démarrage avec Windows** : l’application se lance toute seule à l’ouverture de la session, directement dans la **zone de notification** (sans ouvrir la fenêtre). La synchronisation et l’application mobile sont donc disponibles dès que le PC est allumé. Pour ouvrir la fenêtre : cliquer sur l’icône, ou lancer l’application comme d’habitude.
