@@ -165,6 +165,29 @@ namespace LesBauxKines
             }
             catch (Exception ex) { if (ListenError == null) ListenError = "Découverte réseau impossible : " + ex.Message; }
             announceTimer = new Timer(_ => Announce(false), null, 500, 60000);
+            menageTimer = new Timer(_ => Menage(), null, 60000, 6 * 3600000);
+        }
+
+        // Ménage : fichiers provisoires laissés par une réception ou un scan interrompus (PC éteint, appli fermée
+        // en plein transfert) : « ~lbk-xxxx.part » cachés sur le Bureau, « lbk-scan-xxxx.pdf » dans le dossier temporaire.
+        // Effacés au bout de 24 h, sauf s'ils sont encore ouverts (transfert en cours).
+        Timer menageTimer;
+        public void Menage()
+        {
+            var cibles = new List<string>();
+            try { string d = DossierReception != null ? DossierReception() : null; if (d != null && Directory.Exists(d)) cibles.AddRange(Directory.GetFiles(d, "~lbk-*.part")); } catch { }
+            try { cibles.AddRange(Directory.GetFiles(Path.GetTempPath(), "lbk-scan-*.pdf")); } catch { }
+            foreach (string f in cibles)
+            {
+                try
+                {
+                    if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalHours < 24) continue;
+                    using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) { }
+                    File.SetAttributes(f, FileAttributes.Normal);
+                    File.Delete(f);
+                }
+                catch { }
+            }
         }
 
         bool StartTcp()
@@ -199,6 +222,7 @@ namespace LesBauxKines
             stopped = true;
             try { if (retryTimer != null) retryTimer.Dispose(); } catch { }
             try { if (announceTimer != null) announceTimer.Dispose(); } catch { }
+            try { if (menageTimer != null) menageTimer.Dispose(); } catch { }
             try { if (tcp != null) tcp.Stop(); } catch { }
             try { if (udp != null) udp.Close(); } catch { }
         }

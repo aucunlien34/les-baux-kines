@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 1.8.1
+
+- **Ménage automatique** : un envoi Passe-plat ou un scan interrompu (PC éteint ou application fermée en plein transfert) pouvait laisser un fichier provisoire caché sur le Bureau (« ~lbk-….part ») ou dans le dossier temporaire de Windows. Ces fichiers sont désormais effacés tout seuls au bout de 24 heures. Les transferts en cours et vos documents ne sont jamais touchés.
+
 ## 1.8.0
 
 - **Nouveau : Passe-plat**, pour envoyer des fichiers à un autre PC du cabinet. Ils arrivent **sur son Bureau**.
