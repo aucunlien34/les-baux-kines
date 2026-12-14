@@ -394,7 +394,7 @@ html, body { min-width: 0; }
 .pp-zone { margin-top: 16px; border: 2px dashed var(--line); border-radius: var(--radius); padding: 26px 16px; text-align: center; background: var(--surface-2); }
 .pp-zone-ico { font-size: 30px; color: var(--accent); line-height: 1; margin-bottom: 6px; }
 body.pp-drag .pp-zone { border-color: var(--accent); background: var(--accent-soft); }
-body.pp-drag::after { content: 'Déposez les fichiers pour les envoyer à un autre PC du cabinet'; position: fixed; inset: 10px; z-index: 9999; pointer-events: none; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 18px; background: rgba(246, 243, 238, .82); color: var(--accent-2); font-size: 20px; font-weight: 700; }
+body.pp-drag::after { content: 'Déposez les fichiers ou dossiers pour les envoyer à un autre PC du cabinet'; position: fixed; inset: 10px; z-index: 9999; pointer-events: none; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--accent); border-radius: 18px; background: rgba(246, 243, 238, .82); color: var(--accent-2); font-size: 20px; font-weight: 700; }
 .pp-liste { display: flex; flex-direction: column; }
 .pp-ligne { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(140px, 1fr) auto auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
 .pp-ligne:first-child { border-top: 0; }

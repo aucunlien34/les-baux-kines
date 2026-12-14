@@ -36,10 +36,16 @@ Envoi de fichiers de toute taille à un PC associé. Ils arrivent sur son Bureau
   - les morceaux de 1 Mio suivent. Chaque trame contient IV (16) + données chiffrées AES-256-CBC + HMAC-SHA256 (32), et le HMAC porte sur nonce + n° du morceau + IV + données. Aucun morceau ne peut donc être rejoué, réordonné ou altéré ;
   - une trame vide marque la fin. La réponse scellée donne le nom final.
 - **Mémoire** : rien n'est chargé en mémoire. La réception se fait dans un fichier caché `~lbk-….part`, renommé à la fin sans écraser, puis supprimé en cas d'échec ou d'annulation.
-- **Commandes** : `flux:envoyer`, `flux:annuler`, `dialog:pickFiles`, `fs:infos`.
+- **Dossiers** (1.8.2) :
+  - `fs:lister` dresse la liste des fichiers et des sous-dossiers vides. Sont ignorés : les liens et jonctions, les fichiers cachés-système (desktop.ini, Thumbs.db) et les `~lbk-*.part` ;
+  - chaque élément part dans son propre flux, et l'en-tête reçoit `groupe` (identifiant stable de l'envoi), `rel` (« Dossier/sous/fichier »), `repertoire` (sous-dossier vide, aucune donnée), `groupeNb`, `groupeIndex`, `groupeFichiers`, `groupeTotal` et `groupeAvant` ;
+  - le PC qui reçoit choisit le dossier racine au premier élément (`RacineGroupe` : « Dossier (2) » si le nom est pris, jamais de fusion). Il le réutilise pour tout le groupe, y compris après « Reprendre ». Chaque segment de `rel` est assaini, et `..` est supprimé ; un contrôle final vérifie que la cible reste sous la racine ;
+  - à l'écran, un dossier occupe une seule ligne, avec sa progression globale. Une annulation ou un échec permet de reprendre à l'élément interrompu.
+  - Les deux PC doivent être en 1.8.2 ou plus. Une version plus ancienne poserait les fichiers à plat sur le Bureau.
+- **Commandes** : `flux:envoyer` (`groupe` facultatif), `flux:annuler`, `dialog:pickFiles`, `dialog:chooseDir`, `fs:infos`, `fs:lister`.
 - **Évènements** : `flux:progres` (envoi) et `flux:recu` (réception).
-- **Glisser-déposer** : les fichiers glissés n'importe où dans la fenêtre sont transmis à l'hôte par `chrome.webview.postMessageWithAdditionalObjects`. L'hôte lit leurs chemins (`CoreWebView2File.Path`, commande `fs:depot`). Le `drop` est toujours intercepté, sinon la fenêtre ouvrirait le fichier.
-- **Limites** : pas de dossiers (refusés, avec un message), et les PC doivent être associés.
+- **Glisser-déposer** : les fichiers et dossiers glissés n'importe où dans la fenêtre sont transmis à l'hôte par `chrome.webview.postMessageWithAdditionalObjects`. L'hôte lit leurs chemins (`CoreWebView2File.Path`, commande `fs:depot`). Le `drop` est toujours intercepté, sinon la fenêtre ouvrirait le fichier.
+- **Limite** : les PC doivent être associés.
 
 ## Application mobile (`mobile/`, `host/Mobile.cs`, `renderer/telephone.js`)
 Application web pour téléphone (iPhone et Android), **servie par le PC lui-même** sur le même port TCP 47812 que la synchronisation : `Reseau.cs` reconnaît une requête HTTP à ses premiers octets (`GET `, `POST`) et la confie à `MobileServer`. Aucun store, aucune installation de serveur. Sur iPhone, elle s'installe par Safari › Partager › « Sur l'écran d'accueil » (balises `apple-mobile-web-app-*`) ; sur Android, par Chrome › « Ajouter à l'écran d'accueil ». Elle se met à jour avec l'application PC.

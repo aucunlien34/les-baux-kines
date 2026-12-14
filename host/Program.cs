@@ -410,6 +410,45 @@ namespace LesBauxKines
             return l;
         }
 
+        // Contenu d'un dossier à envoyer par le Passe-plat : fichiers (chemin relatif « Dossier/sous/fichier »)
+        // et sous-dossiers vides. Ignorés : liens/jonctions (boucles), fichiers système cachés (desktop.ini,
+        // Thumbs.db), fichiers provisoires « ~lbk-*.part », et ce qui est illisible (compté dans « ignores »).
+        static Dictionary<string, object> ListerDossier(string chemin)
+        {
+            var racine = new DirectoryInfo((chemin ?? "").TrimEnd('\\', '/'));
+            if (!racine.Exists) throw new Exception("Dossier introuvable : " + chemin);
+            var elements = new List<object>();
+            long total = 0;
+            int ignores = 0, nbFichiers = 0;
+            var pile = new Stack<Tuple<DirectoryInfo, string>>();
+            pile.Push(Tuple.Create(racine, racine.Name));
+            while (pile.Count > 0)
+            {
+                var cur = pile.Pop();
+                FileSystemInfo[] contenu;
+                try { contenu = cur.Item1.GetFileSystemInfos(); }
+                catch { ignores++; continue; }
+                bool vide = true;
+                foreach (var fsi in contenu.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    var a = fsi.Attributes;
+                    if ((a & FileAttributes.ReparsePoint) != 0) { ignores++; continue; }
+                    if ((a & FileAttributes.Hidden) != 0 && (a & FileAttributes.System) != 0) continue;
+                    string rel = cur.Item2 + "/" + fsi.Name;
+                    var di = fsi as DirectoryInfo;
+                    if (di != null) { vide = false; pile.Push(Tuple.Create(di, rel)); continue; }
+                    if (fsi.Name.StartsWith("~lbk-", StringComparison.OrdinalIgnoreCase) && fsi.Name.EndsWith(".part", StringComparison.OrdinalIgnoreCase)) continue;
+                    long t = ((FileInfo)fsi).Length;
+                    vide = false;
+                    nbFichiers++;
+                    total += t;
+                    elements.Add(new Dictionary<string, object> { { "chemin", fsi.FullName }, { "rel", rel }, { "taille", t } });
+                }
+                if (vide) elements.Add(new Dictionary<string, object> { { "chemin", cur.Item1.FullName }, { "rel", cur.Item2 }, { "taille", 0L }, { "repertoire", true } });
+            }
+            return new Dictionary<string, object> { { "nom", racine.Name }, { "chemin", racine.FullName }, { "elements", elements }, { "total", total }, { "fichiers", nbFichiers }, { "ignores", ignores } };
+        }
+
         static Dictionary<string, object> InfoFichier(string p)
         {
             bool dossier = Directory.Exists(p);
@@ -548,7 +587,13 @@ namespace LesBauxKines
                 }
                 case "mobile:setPhones": mobile.SetPhones(args as System.Collections.IEnumerable); return true;
                 // Passe-plat : fichiers envoyés en flux à un PC associé (posés sur son Bureau)
-                case "flux:envoyer": return await lan.EnvoyerFlux(Str(args, "pc"), Str(args, "chemin"), Str(args, "transfert"));
+                case "flux:envoyer":
+                {
+                    var d = args as Dictionary<string, object>;
+                    object g;
+                    return await lan.EnvoyerFlux(Str(args, "pc"), Str(args, "chemin"), Str(args, "transfert"), d != null && d.TryGetValue("groupe", out g) ? g as Dictionary<string, object> : null);
+                }
+                case "fs:lister": return ListerDossier(Str(args, "chemin"));
                 case "flux:annuler": lan.AnnulerFlux(Str(args, "transfert")); return true;
                 case "dialog:pickFiles":
                 {

@@ -483,12 +483,16 @@ namespace LesBauxKines
             return addrs;
         }
 
-        public async Task<object> EnvoyerFlux(string peerId, string chemin, string transfert)
+        // groupe (facultatif) : envoi d'un dossier, fichier par fichier. Champs ajoutés à l'en-tête :
+        // groupe (identifiant stable de l'envoi du dossier), rel (chemin relatif « Dossier/sous/fichier »),
+        // repertoire (true = sous-dossier vide à recréer), groupeNb, groupeIndex, groupeTotal, groupeAvant (octets déjà envoyés).
+        public async Task<object> EnvoyerFlux(string peerId, string chemin, string transfert, Dictionary<string, object> groupe)
         {
             var peer = Peer(peerId);
             if (peer == null) throw new Exception("PC non associé.");
+            bool repertoire = groupe != null && groupe.ContainsKey("repertoire") && true.Equals(groupe["repertoire"]);
             var fi = new FileInfo(chemin ?? "");
-            if (!fi.Exists) throw new Exception("Fichier introuvable : " + chemin);
+            if (repertoire ? !Directory.Exists(chemin ?? "") : !fi.Exists) throw new Exception("Introuvable : " + chemin);
             var addrs = AdressesDe(peer);
             if (addrs.Count == 0) throw new Exception(peer.Name + " n'a pas encore été vu sur le réseau.");
             if (string.IsNullOrEmpty(transfert)) transfert = Guid.NewGuid().ToString("N");
@@ -500,7 +504,7 @@ namespace LesBauxKines
                 foreach (var a in addrs)
                 {
                     bool commence = false;
-                    try { return await EnvoyerFluxVers(peer, a.Item1, a.Item2, fi, transfert, cts.Token, () => commence = true); }
+                    try { return await EnvoyerFluxVers(peer, a.Item1, a.Item2, fi, repertoire, groupe, transfert, cts.Token, () => commence = true); }
                     catch (Exception ex) { last = ex; }
                     if (cts.IsCancellationRequested) throw new Exception("Envoi annulé.");
                     if (commence) break; // l'envoi avait commencé : pas de nouvel essai par une autre adresse
@@ -515,7 +519,7 @@ namespace LesBauxKines
             }
         }
 
-        async Task<object> EnvoyerFluxVers(LanPeer peer, string addr, int port, FileInfo fi, string transfert, CancellationToken ct, Action commence)
+        async Task<object> EnvoyerFluxVers(LanPeer peer, string addr, int port, FileInfo fi, bool repertoire, Dictionary<string, object> groupe, string transfert, CancellationToken ct, Action commence)
         {
             byte[] key = Convert.FromBase64String(peer.Key);
             byte[] enc = Hmac(key, Encoding.UTF8.GetBytes("enc")), mac = Hmac(key, Encoding.UTF8.GetBytes("mac"));
@@ -526,7 +530,10 @@ namespace LesBauxKines
                 if (await Task.WhenAny(conn, Task.Delay(4000)) != conn) throw new Exception("pas de réponse de " + addr);
                 await conn;
                 var s = c.GetStream();
-                string entete = json.Serialize(new Dictionary<string, object> { { "nom", fi.Name }, { "taille", fi.Length }, { "transfert", transfert }, { "de", Name } });
+                long total = repertoire ? 0 : fi.Length;
+                var h = new Dictionary<string, object> { { "nom", fi.Name }, { "taille", total }, { "transfert", transfert }, { "de", Name } };
+                if (groupe != null) foreach (var kv in groupe) if (!h.ContainsKey(kv.Key)) h[kv.Key] = kv.Value;
+                string entete = json.Serialize(h);
                 var req = Seal(key, entete);
                 req["t"] = "flux"; req["id"] = cfg.Id;
                 await Delai(WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(req))), 30000, c);
@@ -536,9 +543,10 @@ namespace LesBauxKines
                 byte[] nonce = Convert.FromBase64String((string)accord["nonce"]);
                 commence();
                 Vu(peer, addr, port);
-                long envoye = 0, seq = 0, total = fi.Length;
+                long envoye = 0, seq = 0;
                 DateTime dernier = DateTime.MinValue;
                 var buf = new byte[Morceau];
+                if (!repertoire) // sous-dossier vide : aucune donnée, juste la trame de fin
                 using (var f = new FileStream(fi.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16, true))
                 using (var aes = Aes.Create())
                 {
@@ -587,12 +595,44 @@ namespace LesBauxKines
             string dir = DossierReception != null ? DossierReception() : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             string tmp = Path.Combine(dir, "~lbk-" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".part");
             var info = new Dictionary<string, object> { { "transfert", transfert }, { "de", peer.Name }, { "nom", nom }, { "total", taille }, { "recu", 0L }, { "etat", "encours" } };
+            // Envoi d'un dossier : le fichier va dans l'arborescence recréée sous le dossier racine de l'envoi
+            string groupe = h.ContainsKey("groupe") ? h["groupe"] as string : null;
+            string rel = h.ContainsKey("rel") ? h["rel"] as string : null;
+            bool repertoire = h.ContainsKey("repertoire") && true.Equals(h["repertoire"]);
+            string cible = dir;
             bool fini = false;
             Exception echec = null;
             try
             {
                 if (taille < 0) throw new Exception("Taille du fichier inconnue.");
+                if (!string.IsNullOrEmpty(groupe) && !string.IsNullOrEmpty(rel))
+                {
+                    var segs = rel.Split('/', '\\').Where(x => x.Trim().Trim('.').Length > 0).Select(x => NomSur(x)).ToList();
+                    if (segs.Count == 0) throw new Exception("Chemin invalide.");
+                    string racine = RacineGroupe(peer.Id + "|" + groupe, dir, segs[0]);
+                    int nDossiers = repertoire ? segs.Count : segs.Count - 1;
+                    cible = racine;
+                    for (int i = 1; i < nDossiers; i++) cible = Path.Combine(cible, segs[i]);
+                    if (!repertoire && segs.Count > 1) nom = segs[segs.Count - 1];
+                    string rf = Path.GetFullPath(racine).TrimEnd('\\') + "\\";
+                    if (!(Path.GetFullPath(cible).TrimEnd('\\') + "\\").StartsWith(rf, StringComparison.OrdinalIgnoreCase)) throw new Exception("Chemin invalide.");
+                    info["nom"] = nom; info["groupe"] = groupe; info["racine"] = racine; info["groupeNom"] = Path.GetFileName(racine);
+                    foreach (string k in new[] { "groupeNb", "groupeIndex", "groupeFichiers", "groupeTotal", "groupeAvant" }) if (h.ContainsKey(k)) info[k] = h[k];
+                    if (repertoire) info["repertoire"] = true;
+                }
                 Directory.CreateDirectory(dir);
+                Directory.CreateDirectory(cible);
+                if (repertoire) // sous-dossier vide : créé, aucune donnée attendue
+                {
+                    await WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(Seal(key, json.Serialize(new Dictionary<string, object> { { "ok", true }, { "nonce", Convert.ToBase64String(new byte[16]) } })))));
+                    if ((await Delai(ReadFrame(s), 120000, c)).Length != 0) throw new Exception("Données inattendues.");
+                    fini = true;
+                    info["etat"] = "fini"; info["path"] = cible;
+                    Emit("flux:recu", new Dictionary<string, object>(info));
+                    await WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(Seal(key, json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(cible) }, { "pc", Name }, { "dossier", info.ContainsKey("groupeNom") ? info["groupeNom"] : null } })))));
+                }
+                else
+                {
                 var nonce = new byte[16];
                 using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(nonce);
                 using (var f = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16, true))
@@ -623,7 +663,7 @@ namespace LesBauxKines
                     if (recu != taille) throw new Exception("Fichier incomplet (" + recu + " octets sur " + taille + ").");
                     info["recu"] = recu;
                 }
-                string final = CheminLibre(dir, nom);
+                string final = CheminLibre(cible, nom);
                 File.Move(tmp, final);
                 try { File.SetAttributes(final, File.GetAttributes(final) & ~FileAttributes.Hidden); } catch { }
                 fini = true;
@@ -631,7 +671,8 @@ namespace LesBauxKines
                 Emit("flux:recu", new Dictionary<string, object>(info));
                 if (peer.Addr != remote) { peer.Addr = remote; Save(); }
                 Vu(peer, remote, peer.Port == 0 ? 47812 : peer.Port);
-                await WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(Seal(key, json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(final) }, { "pc", Name } })))));
+                await WriteFrame(s, Encoding.UTF8.GetBytes(json.Serialize(Seal(key, json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(final) }, { "pc", Name }, { "dossier", info.ContainsKey("groupeNom") ? info["groupeNom"] : null } })))));
+                }
             }
             catch (Exception ex) { echec = ex; }
             if (echec == null) return;
@@ -648,6 +689,23 @@ namespace LesBauxKines
         byte[] Erreur(string message)
         {
             return Encoding.UTF8.GetBytes(json.Serialize(new Dictionary<string, object> { { "err", message } }));
+        }
+
+        // Dossier racine d'un envoi de dossier, choisi au premier élément reçu (« Dossier (2) » s'il existe déjà),
+        // puis réutilisé pour tout le reste du même envoi (y compris après un « Réessayer »).
+        readonly Dictionary<string, Tuple<string, DateTime>> racines = new Dictionary<string, Tuple<string, DateTime>>();
+        string RacineGroupe(string cle, string dir, string nom)
+        {
+            lock (racines)
+            {
+                foreach (var k in racines.Where(kv => (DateTime.UtcNow - kv.Value.Item2).TotalDays > 2).Select(kv => kv.Key).ToList()) racines.Remove(k);
+                Tuple<string, DateTime> t;
+                string r;
+                if (racines.TryGetValue(cle, out t) && Directory.Exists(t.Item1)) r = t.Item1;
+                else { r = CheminLibre(dir, nom); Directory.CreateDirectory(r); }
+                racines[cle] = Tuple.Create(r, DateTime.UtcNow);
+                return r;
+            }
         }
 
         static string NomSur(string nom)

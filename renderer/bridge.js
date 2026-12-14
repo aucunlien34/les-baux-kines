@@ -56,6 +56,7 @@
     fluxAnnuler: (transfert) => call('flux:annuler', { transfert }),
     pickFiles: (o) => call('dialog:pickFiles', o || {}),
     fileInfos: (chemins) => call('fs:infos', chemins),
+    listerDossier: (chemin) => call('fs:lister', { chemin }),
     depot: (fichiers) => callAvecFichiers('fs:depot', fichiers),
     autostart: (actif) => call('app:autostart', actif === undefined ? null : !!actif), // sans argument : état actuel
 

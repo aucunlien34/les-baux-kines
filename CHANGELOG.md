@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.8.2
+
+- **Passe-plat : envoi de dossiers entiers.** Glissez un dossier dans la fenêtre, ou utilisez le bouton « Choisir un dossier… ». Il arrive sur le Bureau de l’autre PC avec tous ses sous-dossiers, y compris les sous-dossiers vides.
+  - Si un dossier du même nom existe déjà sur ce Bureau, le nouveau devient « Dossier (2) » : rien n’est mélangé ni écrasé.
+  - Une seule ligne par dossier, avec le nombre de fichiers et une barre de progression globale. Sur l’autre PC, un message « Dossier reçu » propose « Ouvrir » et « Dossier ».
+  - Si l’envoi est interrompu (annulation, PC éteint), le bouton **« Reprendre »** repart du fichier interrompu, dans le même dossier d’arrivée.
+  - **Les deux PC doivent être à jour** (1.8.2 ou plus).
+
 ## 1.8.1
 
 - **Ménage automatique** : un envoi Passe-plat ou un scan interrompu (PC éteint ou application fermée en plein transfert) pouvait laisser un fichier provisoire caché sur le Bureau (« ~lbk-….part ») ou dans le dossier temporaire de Windows. Ces fichiers sont désormais effacés tout seuls au bout de 24 heures. Les transferts en cours et vos documents ne sont jamais touchés.
