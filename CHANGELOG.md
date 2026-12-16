@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.8.3
+
+- **Planning des absences : « Remplacement pourvu »** pour une absence dont le contrat a été fait en dehors de l’application. Il suffit de cliquer sur la période dans le planning, de cocher la case et d’indiquer le nom du remplaçant (facultatif). Ce nom peut être pris dans l’annuaire ou tapé librement.
+  - La période n’apparaît plus comme « non remplacée ». L’agenda affiche le nom du remplaçant (ou ✓), et la liste indique « (contrat hors application) ».
+  - Elle ne compte plus dans les « absences à remplacer » de l’accueil, et elle n’est plus proposée au moment de faire un contrat.
+  - Décocher la case la remet « à remplacer ».
+
 ## 1.8.2
 
 - **Passe-plat : envoi de dossiers entiers.** Glissez un dossier dans la fenêtre, ou utilisez le bouton « Choisir un dossier… ». Il arrive sur le Bureau de l’autre PC avec tous ses sous-dossiers, y compris les sous-dossiers vides.

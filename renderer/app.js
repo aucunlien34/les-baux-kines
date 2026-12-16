@@ -40,7 +40,7 @@ const DEFAULT_DATA = () => ({
   contrats: [],
   contratsArchives: [], // contrats retirés de l'historique : { ...contrat, id: 'ar-…', idOrigine, retireLe }
   memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
-  absences: [], // planning : { id, titulaireId, debut, fin, motif, note }
+  absences: [], // planning : { id, titulaireId, debut, fin, motif, note, pourvu?, remplacantHors? } (pourvu = contrat fait hors appli)
   domiciles: [], // soins à domicile : { id, patient, dateAppel, dateDebut, motif, postOp, frequence, jours: {1..5: idTitulaire}, termine }
   telephones: [], // téléphones associés (appli mobile) : { id, name, tokenHash, pairedAt } — partagés entre les PC
   supprimes: {}, // synchronisation : id → date de suppression

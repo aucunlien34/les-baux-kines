@@ -74,7 +74,9 @@ function periodesAbsence(tIds, from, to) {
   for (const a of S.data.absences.filter((x) => garde(x.titulaireId) && x.debut && x.fin)) {
     const cs = contrats.filter((c) => c.titulaireId === a.titulaireId && croise(a, c));
     cs.forEach((c) => utilises.add(c.id));
-    out.push({ key: 'a' + a.id, absenceId: a.id, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin, motif: a.motif || '', note: a.note || '', contrats: cs, couvert: couverture(a, cs) });
+    // pourvu : remplacement assuré par un contrat fait hors de l'application (coché dans la fiche de l'absence)
+    out.push({ key: 'a' + a.id, absenceId: a.id, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin, motif: a.motif || '', note: a.note || '', contrats: cs,
+      couvert: a.pourvu ? 'total' : couverture(a, cs), pourvu: !!a.pourvu, remplacantHors: a.pourvu ? a.remplacantHors || '' : '' });
   }
   for (const c of contrats.filter((x) => !utilises.has(x.id))) {
     out.push({ key: 'c' + c.id, contratId: c.id, titulaireId: c.titulaireId, debut: c.debut, fin: c.fin, motif: '', note: '', contrats: [c], couvert: 'total' });
@@ -176,8 +178,11 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
       ${montres.map((p) => {
         const T = P.get(p.titulaireId);
         const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
-        const titre = `${P.display(T)}${p.motif ? ' — ' + p.motif : ''} — ${D.range(p.debut, p.fin)} — ${c ? 'remplacé par ' + c.remplacantNom : 'non remplacé'}`;
-        return `<div class="pl-ev ${c ? '' : 'pl-nr'}" style="--c:${couleurTitulaire(p.titulaireId)}" data-key="${p.key}" title="${esc(titre)}"><b>${esc(nomCourt(T))}</b>${c ? ` <span>› ${esc(nomRemplacant(c))}</span>` : ''}</div>`;
+        const hors = !c && p.pourvu; // pourvu hors application
+        const etat = c ? 'remplacé par ' + c.remplacantNom : hors ? 'remplacé' + (p.remplacantHors ? ' par ' + p.remplacantHors : '') + ' (contrat hors application)' : 'non remplacé';
+        const titre = `${P.display(T)}${p.motif ? ' — ' + p.motif : ''} — ${D.range(p.debut, p.fin)} — ${etat}`;
+        const qui = c ? nomRemplacant(c) : hors ? p.remplacantHors : '';
+        return `<div class="pl-ev ${c || hors ? '' : 'pl-nr'}" style="--c:${couleurTitulaire(p.titulaireId)}" data-key="${p.key}" title="${esc(titre)}"><b>${esc(nomCourt(T))}</b>${qui ? ` <span>› ${esc(qui)}</span>` : hors ? ' <span>✓</span>' : ''}</div>`;
       }).join('')}
       ${evs.length > montres.length ? `<div class="pl-more">+ ${evs.length - montres.length} autre${evs.length - montres.length > 1 ? 's' : ''}</div>` : ''}
     </div>`;
@@ -201,6 +206,10 @@ function legendeHTML(tIds) {
 }
 
 function etatRemplacement(p) {
+  if (p.pourvu) {
+    const noms = [...new Set([...p.contrats.map((c) => c.remplacantNom), p.remplacantHors].filter(Boolean))].map(esc).join(', ');
+    return `${noms || 'Pourvu'} <span class="muted small">(contrat hors application)</span>`;
+  }
   if (p.couvert === 'aucun') return '<span class="pl-nonr">Non remplacé</span>';
   const noms = [...new Set(p.contrats.map((c) => c.remplacantNom))].map(esc).join(', ');
   return p.couvert === 'partiel' ? `<span class="pl-part">En partie</span> : ${noms}` : noms;
@@ -477,6 +486,10 @@ function openAbsenceEditor(abs, defaults = {}) {
         <label class="field"><span>Fin</span><input type="date" id="abFin" value="${esc(a.fin)}"></label>
         <label class="field"><span>Motif</span><input type="text" id="abMotif" list="motifs-abs" value="${esc(a.motif)}"></label>
         <label class="field"><span>Note <span class="hint">(facultative)</span></span><input type="text" id="abNote" value="${esc(a.note)}"></label>
+        <label class="check full"><input type="checkbox" id="abPourvu" ${a.pourvu ? 'checked' : ''}><span><b>Remplacement pourvu</b> — le contrat a été fait en dehors de l’application</span></label>
+        <label class="field full" id="abRemplBloc" ${a.pourvu ? '' : 'hidden'}><span>Remplaçant <span class="hint">(facultatif)</span></span>
+          <input type="text" id="abRempl" list="rempl-abs" value="${esc(a.remplacantHors || '')}" placeholder="Nom du remplaçant"></label>
+        <datalist id="rempl-abs">${P.list('remplacant').map((r) => `<option value="${esc(P.display(r))}">`).join('')}</datalist>
         <datalist id="motifs-abs">${MOTIFS_ABSENCE.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
       </div>`,
     footer: `${isNew ? '' : '<button class="btn danger" data-del style="margin-right:auto">Supprimer</button><button class="btn" data-contrat>Faire le contrat</button>'}
@@ -499,7 +512,11 @@ function openAbsenceEditor(abs, defaults = {}) {
   $('#abT', m.el).onchange = (e) => { a.titulaireId = e.target.value; cal.setBusy(busy()); };
   $('#abDebut', m.el).onchange = (e) => { a.debut = e.target.value; if (a.fin && a.fin < a.debut) a.fin = a.debut; $('#abFin', m.el).value = a.fin; enCours = true; try { cal.set(a.debut || null, a.fin || null); auVendredi(); } finally { enCours = false; } sum(); };
   $('#abFin', m.el).onchange = (e) => { a.fin = e.target.value; enCours = true; try { cal.set(a.debut || null, a.fin || null); auVendredi(); } finally { enCours = false; } sum(); };
-  const lire = () => { a.motif = $('#abMotif', m.el).value.trim(); a.note = $('#abNote', m.el).value.trim(); };
+  $('#abPourvu', m.el).onchange = (e) => { $('#abRemplBloc', m.el).hidden = !e.target.checked; if (e.target.checked) $('#abRempl', m.el).focus(); };
+  const lire = () => {
+    a.motif = $('#abMotif', m.el).value.trim(); a.note = $('#abNote', m.el).value.trim();
+    if ($('#abPourvu', m.el).checked) { a.pourvu = true; a.remplacantHors = $('#abRempl', m.el).value.trim(); } else { delete a.pourvu; delete a.remplacantHors; }
+  };
   const valider = async () => {
     lire();
     if (!a.titulaireId) { toast('Choisissez le titulaire absent.', 'err'); return false; }
@@ -515,7 +532,7 @@ function openAbsenceEditor(abs, defaults = {}) {
   $('[data-cancel]', m.el).onclick = () => m.close();
   $('[data-save]', m.el).onclick = async () => {
     if (!await valider()) return;
-    m.close(); toast(isNew ? 'Absence ajoutée au planning.' : 'Absence enregistrée.', 'ok'); render();
+    m.close(); toast(a.pourvu && !(abs && abs.pourvu) ? 'Remplacement marqué comme pourvu.' : isNew ? 'Absence ajoutée au planning.' : 'Absence enregistrée.', 'ok'); render();
   };
   if (!isNew) {
     $('[data-contrat]', m.el).onclick = async () => {
