@@ -45,8 +45,8 @@ function surveillerMenus() {
   planifier();
 }
 // « DUPONT A. »
-// Affichage court (calendrier) : le surnom du titulaire s'il en a un, sinon « NOM P. »
-const nomCourt = (p) => (p ? (p.surnom && p.surnom.trim()) || `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
+// Affichage court (calendrier) : le surnom (titulaire ou remplaçant) s'il y en a un, sinon le prénom puis l'initiale du nom : « Paul M. »
+const nomCourt = (p) => (p ? (p.surnom && p.surnom.trim()) || [p.prenom, p.nom ? p.nom.trim()[0].toUpperCase() + '.' : ''].filter(Boolean).join(' ') || '?' : '?');
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const estOuvre = (iso) => { const j = D.parse(iso).getDay(); return j >= 1 && j <= 5 && !D.holidayName(iso); };
 

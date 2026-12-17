@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 1.8.5
+
+- **Surnom des remplaçants** : le champ « Surnom » existe maintenant aussi dans la fiche des remplaçants. Sur le calendrier du planning, il remplace le nom du remplaçant (par exemple « Paul M. › Nanou »).
+- **Agenda : le prénom avant le nom.** Sans surnom, les personnes s’affichent sous la forme « Paul M. », et non plus « MARTIN P. ».
+
 ## 1.8.4
 
 - **Planning des absences : samedi et dimanche affichés** en colonnes étroites grisées, à l’écran comme dans le PDF. Un mois qui commence ou finit un week-end n’a plus l’air « coupé » (par exemple mai 2027, qui commence un samedi), et les fériés du week-end apparaissent (1er mai, 8 mai…).
