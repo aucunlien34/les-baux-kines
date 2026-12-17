@@ -298,6 +298,7 @@ function renderHome(main) {
           <div class="stat"><b>${S.data.contrats.length}</b><span>contrats</span></div>
         </div>
       </div>
+      ${bandeauConflitsHTML()}
       <div class="tiles">
         ${MODULES.map((m) => `
           <button class="tile ${m.primary ? 'primary' : ''} ${m.soon ? 'soon' : ''}" data-mod="${m.id}" ${m.soon ? 'tabindex="-1"' : ''}>
@@ -917,6 +918,13 @@ function renderMemoNotice() {
   $('[data-memoreset]', el).onclick = () => { resetToDefaults(d); renderContrat($('#main')); toast('Valeurs par défaut appliquées à ce contrat.'); };
 }
 
+// Contrat en préparation : le remplaçant est-il déjà pris chez un autre titulaire ? (contrôle dans planning.js)
+// « Refaire » un contrat de l'historique : ce contrat-là n'est pas compté.
+function conflitsContrat(d) {
+  if (!d.remplacantId || !d.titulaireId || !d.debut || !d.fin) return [];
+  return conflitsPour({ cle: cleRemplacant(d.remplacantId), titulaireId: d.titulaireId, debut: d.debut, fin: d.fin, contratId: d.refaitId || '' });
+}
+
 function busyPeriods(tId) {
   if (!tId) return [];
   return S.data.contrats.filter((c) => c.titulaireId === tId).map((c) => ({ debut: c.debut, fin: c.fin, label: c.remplacantNom }));
@@ -960,6 +968,8 @@ function renderPeriod() {
       <span><b>Inclure le samedi et le dimanche</b> <span class="muted">— contrat jusqu’au ${esc(D.dayShort(D.addDays(vendredi, 2)))} au lieu du ${esc(D.dayShort(vendredi))}</span></span></label>`);
     const hol = D.holidaysBetween(d.debut, d.fin);
     if (hol.length) notes.push(`<div class="notice terre">Jour${hol.length > 1 ? 's' : ''} férié${hol.length > 1 ? 's' : ''} inclus : ${hol.map((h) => `${esc(h.name)} (${D.dayShort(h.iso)})`).join(', ')}.</div>`);
+    const conf = conflitsContrat(d);
+    if (conf.length) notes.push(`<div class="notice alerte">${alerteConflitsHTML(P.display(P.get(d.remplacantId)), conf)}</div>`);
     const overlap = busyPeriods(d.titulaireId).filter((b) => b.debut <= d.fin && b.fin >= d.debut);
     if (overlap.length) notes.push(`<div class="notice warn">Attention : cette période chevauche un contrat déjà établi pour ce titulaire (${overlap.map((o) => `${esc(D.range(o.debut, o.fin))} avec ${esc(o.label)}`).join(' ; ')}).</div>`);
     if (d.titulaireId && d.remplacantId) {
@@ -1156,6 +1166,12 @@ async function generer() {
     if (!ok) return;
   }
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
+  const conf = conflitsContrat(d);
+  if (conf.length && !await ask({
+    title: 'Remplaçant chez deux titulaires',
+    message: alerteConflitsHTML(P.display(R), conf) + '<p>C’est possible (par exemple à mi-temps chez chacun), mais vérifiez que c’est bien voulu avant de générer ce contrat.</p>',
+    ok: 'Générer le contrat', cancel: 'Revoir les dates',
+  })) return;
   // Contrat posé directement sur le Bureau, sans créer de dossier : l'utilisateur le range ensuite lui-même
   const dir = bureauPC();
   if (!dir) return toast('Bureau de Windows introuvable.', 'err');

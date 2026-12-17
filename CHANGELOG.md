@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.9.0
+
+- **Signalement d’un remplaçant chez deux titulaires en même temps.** Ce n’est pas interdit (par exemple un mi-temps chez chacun), mais c’est désormais toujours signalé :
+  - **Accueil et planning** : bandeau rouge « Remplaçant chez deux titulaires en même temps (à vérifier) », qui liste chaque cas à venir avec les deux titulaires et les jours communs.
+  - **Contrat** : alerte dans la période dès que le remplaçant et les dates sont choisis, puis une fenêtre à la génération du PDF (« Générer le contrat » ou « Revoir les dates »).
+  - **Absence « Remplacement pourvu »** (contrat hors application) : même fenêtre à l’enregistrement si le remplaçant nommé est déjà pris ailleurs.
+  - Le remplaçant est reconnu par sa fiche, ou par son nom écrit à la main : nom complet, « Prénom N. » ou surnom.
+
 ## 1.8.9
 
 - **Planning : une absence peut maintenant finir (ou commencer) un samedi ou un dimanche.** Le dernier jour coché est gardé tel quel, il n’est plus ramené au vendredi, et l’application ne corrige plus ces absences au démarrage.

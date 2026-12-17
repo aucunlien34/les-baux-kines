@@ -131,6 +131,8 @@ select.sel-choisi:focus { border-left-color: var(--c); }
 .notice { border-radius: 8px; padding: 9px 12px; font-size: 13px; margin-top: 10px; line-height: 1.45; }
 .notice.info { background: var(--accent-soft); color: var(--accent-2); }
 .notice.warn { background: var(--warn-soft); color: #7a4c0c; }
+.notice.alerte { background: #f8e1de; color: #6d2019; border-left: 4px solid #a63d32; }
+.notice.alerte .warnlist { color: #6d2019; }
 .notice.terre { background: var(--terre-soft); color: #7d3f1d; }
 .period-summary { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); margin-bottom: 12px; }
 .period-summary .ps-main { font-size: 18px; font-weight: 700; color: var(--accent-2); }

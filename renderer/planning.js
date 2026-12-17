@@ -386,6 +386,7 @@ function renderPlanning(main) {
           <div class="muted" style="margin-top:4px">Les absences saisies ici sont proposées au moment de faire le contrat de remplacement. Cliquez sur un jour pour ajouter une absence.</div></div>
         <button class="btn primary" data-addabs ${titus.length ? '' : 'disabled'}>+ Nouvelle absence</button>
       </div>
+      ${bandeauConflitsHTML()}
       ${titus.length ? '' : '<div class="notice info" style="margin-bottom:14px">Ajoutez d’abord des titulaires dans l’annuaire.</div>'}
       <div class="card" style="margin-bottom:14px">
         <div class="row" style="flex-wrap:wrap"><label class="muted small" for="plTitu">Titulaire :</label>
@@ -442,6 +443,65 @@ function renderPlanning(main) {
     go('contrat', { reset: true, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin });
   });
   $$('[data-abspdf]', main).forEach((b) => b.onclick = () => openContratFile(S.data.contrats.find((x) => x.id === b.dataset.abspdf)));
+}
+
+// --------------------------------------------------------------------
+// Signalement : un remplaçant qui remplace deux titulaires en même temps (permis, mais toujours signalé).
+// Engagements = contrats de l'application + absences « pourvues hors application » dont le remplaçant est nommé.
+// Le remplaçant est reconnu par sa fiche, ou par son nom (nom complet, « NOM Prénom », « Prénom N. » ou surnom).
+// --------------------------------------------------------------------
+function cleRemplacant(id, nom) {
+  if (id && P.get(id)) return 'id:' + id;
+  const n = norm(nom || '').trim();
+  if (!n) return '';
+  const r = P.list('remplacant').find((p) => [P.display(p), P.label(p), nomCourt(p), p.surnom].some((x) => x && norm(x).trim() === n));
+  return r ? 'id:' + r.id : 'nom:' + n;
+}
+function nomDeCle(cle, defaut) { const p = cle.startsWith('id:') && P.get(cle.slice(3)); return p ? P.display(p) : defaut; }
+function engagementsRemplacants() {
+  const out = S.data.contrats.filter((c) => c.debut && c.fin).map((c) => ({ cle: cleRemplacant(c.remplacantId, c.remplacantNom), nom: c.remplacantNom, titulaireId: c.titulaireId, debut: c.debut, fin: c.fin, contratId: c.id, quoi: 'contrat' }));
+  for (const a of S.data.absences) {
+    if (a.pourvu && a.remplacantHors && a.debut && a.fin) out.push({ cle: cleRemplacant('', a.remplacantHors), nom: a.remplacantHors, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin, absenceId: a.id, quoi: 'hors' });
+  }
+  return out.filter((e) => e.cle);
+}
+const croiseEng = (x, y) => x.cle === y.cle && x.titulaireId !== y.titulaireId && x.debut <= y.fin && x.fin >= y.debut;
+const communes = (x, y) => [x.debut > y.debut ? x.debut : y.debut, x.fin < y.fin ? x.fin : y.fin];
+// Conflits d'un engagement (contrat en préparation, absence pourvue) avec tous les autres
+function conflitsPour(e) {
+  if (!e.cle || !e.debut || !e.fin) return [];
+  return engagementsRemplacants().filter((x) => croiseEng(e, x) && !(e.absenceId && x.absenceId === e.absenceId) && !(e.contratId && x.contratId === e.contratId))
+    .map((x) => { const [de, a] = communes(e, x); return { ...x, de, a }; });
+}
+// Tous les conflits qui ne sont pas encore passés (bandeau de l'accueil et du planning)
+function conflitsRemplacants(depuis = D.today()) {
+  const l = engagementsRemplacants(), out = [];
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+    const x = l[i], y = l[j];
+    if (!croiseEng(x, y)) continue;
+    const [de, a] = communes(x, y);
+    if (a < depuis) continue;
+    const [p, q] = x.debut <= y.debut ? [x, y] : [y, x];
+    out.push({ nom: nomDeCle(x.cle, x.nom), x: p, y: q, de, a });
+  }
+  return out.sort((p, q) => p.de.localeCompare(q.de));
+}
+const nomTitu = (id) => { const t = P.get(id); return t ? P.display(t) : 'un titulaire'; };
+const quandCommun = (de, a) => (de === a ? 'le ' + D.fr(de) : 'du ' + D.fr(de) + ' au ' + D.fr(a));
+const engTexte = (e) => `<b>${esc(nomTitu(e.titulaireId))}</b> (${esc(D.range(e.debut, e.fin))}${e.quoi === 'hors' ? ', contrat hors application' : ''})`;
+function texteConflit(k) {
+  return `<b>${esc(k.nom)}</b> remplace à la fois ${engTexte(k.x)} et ${engTexte(k.y)} — en même temps ${esc(quandCommun(k.de, k.a))}`;
+}
+function bandeauConflitsHTML() {
+  const l = conflitsRemplacants();
+  if (!l.length) return '';
+  return `<div class="notice alerte" style="margin:0 0 14px"><b>⚠ Remplaçant chez deux titulaires en même temps${l.length > 1 ? ' (' + l.length + ' cas)' : ''}</b> <span style="font-weight:400">(à vérifier)</span>
+    <ul class="warnlist">${l.map((k) => `<li>${texteConflit(k)}</li>`).join('')}</ul></div>`;
+}
+// Texte d'alerte pour un engagement en préparation (contrat ou absence pourvue)
+function alerteConflitsHTML(nom, conflits) {
+  return `<b>⚠ ${esc(nom)} remplace aussi un autre titulaire sur cette période :</b>
+    <ul class="warnlist">${conflits.map((k) => `<li>${engTexte(k)} — en même temps ${esc(quandCommun(k.de, k.a))}</li>`).join('')}</ul>`;
 }
 
 // Contrat retiré de l'historique (erreur, coquille) : sa période reste au planning des absences.
@@ -522,6 +582,12 @@ function openAbsenceEditor(abs, defaults = {}) {
     if (a.fin < a.debut) { toast('La fin doit être après le début.', 'err'); return false; }
     const chev = S.data.absences.filter((x) => x.id !== a.id && x.titulaireId === a.titulaireId && x.debut <= a.fin && x.fin >= a.debut);
     if (chev.length && !await ask({ title: 'Absences qui se chevauchent', message: `Ce titulaire a déjà une absence ${chev.map((x) => esc(D.range(x.debut, x.fin))).join(', ')}.<br>Enregistrer quand même ?`, ok: 'Enregistrer' })) return false;
+    // Remplaçant (hors application) déjà pris chez un autre titulaire sur la même période
+    if (a.pourvu && a.remplacantHors) {
+      const cle = cleRemplacant('', a.remplacantHors);
+      const conf = conflitsPour({ cle, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin, absenceId: a.id });
+      if (conf.length && !await ask({ title: 'Remplaçant chez deux titulaires', message: alerteConflitsHTML(nomDeCle(cle, a.remplacantHors), conf) + '<p>C’est possible (par exemple à mi-temps chez chacun), mais vérifiez que c’est bien voulu.</p>', ok: 'Enregistrer', cancel: 'Corriger' })) return false;
+    }
     const i = S.data.absences.findIndex((x) => x.id === a.id);
     if (i >= 0) S.data.absences[i] = a; else S.data.absences.push(a);
     await persist();
