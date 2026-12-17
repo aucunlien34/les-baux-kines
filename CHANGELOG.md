@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.8.4
+
+- **Planning des absences : samedi et dimanche affichés** en colonnes étroites grisées, à l’écran comme dans le PDF. Un mois qui commence ou finit un week-end n’a plus l’air « coupé » (par exemple mai 2027, qui commence un samedi), et les fériés du week-end apparaissent (1er mai, 8 mai…).
+  - Les week-ends restent vides : ni absences, ni remplacements, ni vacances scolaires, et un clic dessus ne fait rien.
+  - Une semaine dont seul le week-end appartient au mois est affichée en hauteur réduite.
+- **Surnom des titulaires** : nouveau champ facultatif dans la fiche du titulaire. S’il est rempli, il remplace « NOM P. » sur le calendrier du planning (à l’écran et dans le PDF). La légende rappelle qui il désigne : « Marie DUPONT (Mimi) ».
+
 ## 1.8.3
 
 - **Planning des absences : « Remplacement pourvu »** pour une absence dont le contrat a été fait en dehors de l’application. Il suffit de cliquer sur la période dans le planning, de cocher la case et d’indiquer le nom du remplaçant (facultatif). Ce nom peut être pris dans l’annuaire ou tapé librement.

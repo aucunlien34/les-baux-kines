@@ -368,6 +368,8 @@ function openPersonEditor(person, role, onSaved) {
         <label class="field"><span>Adresse électronique</span><input type="email" name="email" value="${esc(p.email)}"></label>
         <label class="field"><span>${isT ? 'Portable <span class="hint">(WhatsApp, depuis l’appli mobile)</span>' : 'Téléphone'}</span><input type="tel" name="telephone" value="${esc(p.telephone || '')}" placeholder="06 12 34 56 78"></label>
         ${isT ? `
+          <label class="field full"><span>Surnom <span class="hint">(facultatif — affichage court, par exemple sur le calendrier du planning)</span></span>
+            <input type="text" name="surnom" maxlength="20" value="${esc(p.surnom || '')}" placeholder="ex. ${esc((p.prenom || 'Marie').split(/[ -]/)[0])}" style="max-width:240px"></label>
           <div class="field full"><span>Couleur <span class="hint">(planning des absences et soins à domicile)</span></span>
             <div class="coul-choix" id="coulChoix"></div></div>
           <div class="field full"><span>Dossier de rangement des contrats de ce titulaire</span>
@@ -537,12 +539,13 @@ function openPersonEditor(person, role, onSaved) {
   }
   $('[data-save]', m.el).onclick = async () => {
     const fd = new FormData(f);
-    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier', 'paraphe', 'telephone']) {
+    for (const k of ['prenom', 'nom', 'naissanceDate', 'naissanceLieu', 'cdo', 'numeroOrdre', 'adresse', 'email', 'notes', 'dossier', 'paraphe', 'telephone', 'surnom']) {
       if (fd.has(k)) p[k] = String(fd.get(k) || '').trim();
     }
     if (p.telephone) p.telephone = telFormat(p.telephone);
     // Les remplaçants signent et paraphent eux-mêmes chaque contrat
-    if (!isT) { delete p.signature; delete p.paraphe; }
+    if (!isT) { delete p.signature; delete p.paraphe; delete p.surnom; }
+    if (!p.surnom) delete p.surnom;
     p.prenom = CAP.prenom(p.prenom); p.nom = CAP.nom(p.nom);
     p.naissanceLieu = CAP.ville(p.naissanceLieu); p.adresse = CAP.adresse(p.adresse); p.cdo = DEP.canon(p.cdo);
     p.civilite = fd.get('civilite') || '';

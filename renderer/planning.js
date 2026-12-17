@@ -45,7 +45,8 @@ function surveillerMenus() {
   planifier();
 }
 // « DUPONT A. »
-const nomCourt = (p) => (p ? `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
+// Affichage court (calendrier) : le surnom du titulaire s'il en a un, sinon « NOM P. »
+const nomCourt = (p) => (p ? (p.surnom && p.surnom.trim()) || `${(p.nom || '').toUpperCase()}${p.prenom ? ' ' + p.prenom[0].toUpperCase() + '.' : ''}` : '?');
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const estOuvre = (iso) => { const j = D.parse(iso).getDay(); return j >= 1 && j <= 5 && !D.holidayName(iso); };
 
@@ -124,10 +125,13 @@ function maxSimultane(periodes, from, to) {
 const PLAN_CSS = `
 .pl-mois { display: flex; flex-direction: column; min-height: 0; }
 .pl-titre { font-family: Georgia, serif; font-size: 17px; font-weight: 600; margin: 0 0 6px; }
-.pl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-top: 1px solid #d9d2c6; border-left: 1px solid #d9d2c6; }
+.pl-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, .32fr)); border-top: 1px solid #d9d2c6; border-left: 1px solid #d9d2c6; }
 .pl-h { font-size: 11px; font-weight: 600; color: #6b655c; text-align: center; padding: 3px 0; background: #f3efe8; border-right: 1px solid #d9d2c6; border-bottom: 1px solid #d9d2c6; }
 .pl-c { border-right: 1px solid #d9d2c6; border-bottom: 1px solid #d9d2c6; padding: 2px 3px; overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
-.pl-c.pl-we { background: #f6f3ee; }
+.pl-c.pl-we { background: #f1ede6; padding: 2px; }
+.pl-c.pl-we .pl-n { font-weight: 400; color: #8a8378; flex-direction: column; gap: 0; }
+.pl-c.pl-we .pl-f { font-size: 8px; line-height: 1.1; white-space: normal; }
+.pl-h.pl-hwe { font-weight: 400; }
 .pl-c.pl-hol { background: #f9ece3; }
 .pl-c.pl-out { background: #fbfaf8; }
 .pl-c.pl-vac { box-shadow: inset 0 3px 0 #6fa8cf; }
@@ -155,19 +159,29 @@ const PLAN_CSS = `
 (function () { const s = document.createElement('style'); s.textContent = PLAN_CSS; document.head.appendChild(s); })();
 
 function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
-  // Du lundi au vendredi seulement : samedis et dimanches ne sont pas affichés
+  // Semaine complète : lundi → vendredi en colonnes normales, samedi et dimanche en colonnes étroites
+  // (numéro du jour et férié seulement : ni absences, ni remplacements, ni vacances, pas de clic).
+  // Une semaine dont seul le week-end appartient au mois (ex. sam. 1er et dim. 2 mai 2027) est réduite.
   const nbJ = new Date(y, m + 1, 0).getDate();
   const jours = [];
-  for (let d = 1; d <= nbJ; d++) { const col = (new Date(y, m, d).getDay() + 6) % 7; if (col < 5) jours.push([d, col]); }
+  for (let d = 1; d <= nbJ; d++) jours.push([d, (new Date(y, m, d).getDay() + 6) % 7]);
   const decal = jours[0][1];
-  const semaines = Math.ceil((decal + jours.length) / 5);
+  const semaines = Math.ceil((decal + nbJ) / 7);
+  const ouvre = (s) => jours.some(([d, col]) => col < 5 && Math.floor((decal + d - 1) / 7) === s);
+  const rangs = Array.from({ length: semaines }, (_, s) => (ouvre(s) ? 'minmax(0, 1fr)' : ecran ? 'auto' : 'minmax(0, .3fr)'));
+  const premierOuvre = (jours.find(([, col]) => col < 5) || [0])[0];
   const today = D.today(), feries = D.holidays(y);
-  const vide = () => '<div class="pl-c pl-out"></div>';
+  const mini = (i) => (ouvre(Math.floor(i / 7)) ? '' : ' pl-mini');
+  const vide = (i) => `<div class="pl-c pl-out${i % 7 >= 5 ? ' pl-we' : ''}${mini(i)}"></div>`;
   let cells = '';
-  for (let i = 0; i < decal; i++) cells += vide();
+  for (let i = 0; i < decal; i++) cells += vide(i);
   for (const [d, col] of jours) {
     const iso = D.iso(new Date(y, m, d));
-    const premierAffiche = d === jours[0][0];
+    if (col >= 5) {
+      cells += `<div class="pl-c pl-we${mini(decal + d - 1)}"${feries[iso] ? ` title="${esc(feries[iso])}"` : ''}><div class="pl-n">${d}${feries[iso] ? `<span class="pl-f">${esc(feries[iso])}</span>` : ''}</div></div>`;
+      continue;
+    }
+    const premierAffiche = d === premierOuvre;
     const evs = periodes.filter((p) => iso >= p.debut && iso <= p.fin);
     const vac = D.vacance(iso);
     // Nom des vacances : premier jour affiché du mois, chaque lundi, ou début en semaine
@@ -187,11 +201,11 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
       ${evs.length > montres.length ? `<div class="pl-more">+ ${evs.length - montres.length} autre${evs.length - montres.length > 1 ? 's' : ''}</div>` : ''}
     </div>`;
   }
-  for (let i = decal + jours.length; i < semaines * 5; i++) cells += vide();
+  for (let i = decal + nbJ; i < semaines * 7; i++) cells += vide(i);
   return `<div class="pl-mois">
       <div class="pl-titre">${capFirst(MOIS[m])} ${y}</div>
-      <div class="pl-grid" style="grid-template-rows:auto repeat(${semaines}, minmax(0, 1fr))">
-        ${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => `<div class="pl-h">${j}</div>`).join('')}
+      <div class="pl-grid" style="grid-template-rows:auto ${rangs.join(' ')}">
+        ${['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => `<div class="pl-h">${j}</div>`).join('')}<div class="pl-h pl-hwe">Sam</div><div class="pl-h pl-hwe">Dim</div>
         ${cells}
       </div></div>`;
 }
@@ -199,7 +213,7 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
 function legendeHTML(tIds) {
   const titus = P.list('titulaire', { parPrenom: true }).filter((t) => !tIds.length || tIds.includes(t.id));
   return `<div class="pl-leg">
-    ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</span>`).join('')}
+    ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}${t.surnom ? ` (${esc(t.surnom)})` : ''}</span>`).join('')}
     <span><i style="--c:#6b655c"></i>remplacé (› remplaçant)</span>
     <span><i class="pl-nr" style="--c:#6b655c"></i>non remplacé</span>
     <span><i class="pl-vacleg"></i>vacances scolaires (zone C)</span></div>`;
