@@ -2,6 +2,7 @@
 //  1) Scanner un contrat signé : photos des pages → envoyées au PC, qui en fait un PDF et le range.
 //     Le téléphone ne garde rien : les photos restent en mémoire le temps de l'envoi.
 //  2) Soins à domicile : fiche du patient mise en forme, envoyée par WhatsApp.
+//  3) Planning des absences (lecture seule) : calculé par le PC, affiché ici mois par mois.
 'use strict';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -218,7 +219,7 @@ function ecranAssociation(code, msg) {
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !S.etat || S.pages.length) return;
   const haut = S.pile[S.pile.length - 1];
-  if (!haut || ![accueil, ecranContrats, ecranDomiciles].includes(haut[0])) return;
+  if (!haut || ![accueil, ecranContrats, ecranDomiciles, ecranPlanning].includes(haut[0])) return;
   if (await charger()) haut[0](...haut[1]);
 });
 
@@ -245,11 +246,14 @@ function accueil() {
       <span class="muted small">${aSigner ? aSigner + ' contrat' + (aSigner > 1 ? 's' : '') + ' en attente de signature' : 'Aucun contrat en attente'}</span></span></button>
     <button class="tuile" id="tBureau"><span class="ico">🖨️</span><span><b>Scanner vers le Bureau</b>
       <span class="muted small">Le téléphone sert de scanner : le PDF est déposé sur le Bureau du PC</span></span></button>
+    <button class="tuile" id="tPlan"><span class="ico">📅</span><span><b>Planning des absences</b>
+      <span class="muted small">${!e.planning ? 'Mettez à jour Les Baux Kinés sur le PC' : e.planning.aRemplacer ? e.planning.aRemplacer + ' absence' + (e.planning.aRemplacer > 1 ? 's' : '') + ' à remplacer' : 'Toutes les absences à venir sont remplacées'}</span></span></button>
     <button class="tuile" id="tDom"><span class="ico">🏠</span><span><b>Soins à domicile</b>
       <span class="muted small">${e.domiciles.length ? e.domiciles.length + ' demande' + (e.domiciles.length > 1 ? 's' : '') + ' en cours' + (aPourvoir ? ' · ' + aPourvoir + ' à pourvoir' : '') : 'Aucune demande en cours'} — envoi par WhatsApp</span></span></button>
     <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et déposés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
   $('#tDom').onclick = () => aller(ecranDomiciles);
+  $('#tPlan').onclick = () => { if (e.planning) aller(ecranPlanning); else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
   $('#tBureau').onclick = () => { viderPages(); S.nomScan = ''; aller(ecranBureau); };
 }
 
@@ -711,5 +715,123 @@ function ecranWhatsApp(id) {
   };
   majLien();
 }
+
+// ---------------- Planning des absences (lecture seule) ----------------
+// Mois en grille (lundi → vendredi, samedi et dimanche étroits comme sur le PC) : une barre colorée par absence,
+// hachurée quand le jour n'est pas remplacé. Toucher un jour en donne le détail ; sous la grille, les absences du mois.
+const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const isoDe = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+const P_ = { mois: null, jour: null, filtre: '' };
+try { P_.filtre = localStorage.getItem('lbk-plan-filtre') || ''; } catch {}
+
+function remplacantDuJour(p, iso) {
+  const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
+  if (c) return { ok: true, court: c.court, nom: c.nom };
+  if (p.pourvu) return { ok: true, court: p.hors, nom: p.hors };
+  return { ok: false };
+}
+function etatAbsence(p) {
+  if (p.pourvu) {
+    const noms = [...new Set([...p.contrats.map((c) => c.nom), p.hors].filter(Boolean))].join(', ');
+    return `<span class="tag ok">${esc(noms || 'Pourvu')}</span> <span class="muted small">contrat hors application</span>`;
+  }
+  if (p.couvert === 'aucun') return '<span class="tag terre">Non remplacé</span>';
+  const noms = [...new Set(p.contrats.map((c) => c.nom))].join(', ');
+  return p.couvert === 'partiel' ? `<span class="tag terre">En partie</span> ${esc(noms)}` : `<span class="tag ok">Remplacé</span> ${esc(noms)}`;
+}
+
+function ecranPlanning() {
+  const pl = S.etat.planning;
+  if (!pl) return retour();
+  const [ty, tm] = pl.today.split('-').map(Number);
+  if (!P_.mois) P_.mois = [ty, tm - 1];
+  let [y, m] = P_.mois;
+  // Bornes des données envoyées par le PC
+  const min = pl.de.slice(0, 7), max = pl.a.slice(0, 7), cle = isoDe(y, m, 1).slice(0, 7);
+  if (cle < min) [y, m] = min.split('-').map((v, i) => Number(v) - i);
+  if (cle > max) [y, m] = max.split('-').map((v, i) => Number(v) - i);
+  P_.mois = [y, m];
+  if (P_.filtre && !S.etat.titulaires.some((t) => t.id === P_.filtre)) P_.filtre = '';
+  const periodes = pl.periodes.filter((p) => !P_.filtre || p.t === P_.filtre);
+  const d1 = isoDe(y, m, 1), nbJ = new Date(y, m + 1, 0).getDate(), dN = isoDe(y, m, nbJ);
+  const vac = (iso) => pl.vacances.find((v) => iso >= v.debut && iso <= v.fin);
+  if (P_.jour && P_.jour.slice(0, 7) !== d1.slice(0, 7)) P_.jour = null;
+  if (!P_.jour && pl.today.slice(0, 7) === d1.slice(0, 7)) P_.jour = pl.today;
+
+  entete('Planning', capitale(MOIS_FR[m]) + ' ' + y, true, true);
+  const decal = (new Date(y, m, 1).getDay() + 6) % 7;
+  const semaines = Math.ceil((decal + nbJ) / 7);
+  let cells = '';
+  for (let i = 0; i < semaines * 7; i++) {
+    const d = i - decal + 1, col = i % 7;
+    if (d < 1 || d > nbJ) { cells += `<div class="pm-c pm-out${col >= 5 ? ' pm-we' : ''}"></div>`; continue; }
+    const iso = isoDe(y, m, d), fer = pl.feries[iso];
+    if (col >= 5) { cells += `<div class="pm-c pm-we${fer ? ' pm-fer' : ''}"><span class="pm-n">${d}</span></div>`; continue; }
+    const evs = fer ? [] : periodes.filter((p) => iso >= p.debut && iso <= p.fin);
+    const montres = evs.slice(0, evs.length > 3 ? 2 : 3);
+    cells += `<button class="pm-c${fer ? ' pm-fer' : ''}${vac(iso) ? ' pm-vac' : ''}${iso === pl.today ? ' pm-auj' : ''}${iso === P_.jour ? ' pm-sel' : ''}" data-j="${iso}">
+      <span class="pm-n">${d}</span>
+      ${fer ? '<span class="pm-fl">férié</span>' : montres.map((p) => { const r = remplacantDuJour(p, iso); return `<i class="${r.ok ? '' : 'pm-nr'}" style="--c:${esc(p.couleur)}">${esc(p.court)}</i>`; }).join('')}
+      ${evs.length > montres.length ? `<span class="pm-plus">+${evs.length - montres.length}</span>` : ''}
+    </button>`;
+  }
+  const duMois = periodes.filter((p) => p.debut <= dN && p.fin >= d1);
+  const titus = S.etat.titulaires;
+  $('#ecran').innerHTML = `
+    <div class="pm-nav"><button class="btn" id="pmPrec" aria-label="Mois précédent">‹</button>
+      <b>${capitale(MOIS_FR[m])} ${y}</b>
+      <button class="btn" id="pmSuiv" aria-label="Mois suivant">›</button></div>
+    ${titus.length > 1 ? `<div class="choix pm-filtre"><button data-f="" class="${P_.filtre ? '' : 'on'}">Tous</button>
+      ${titus.map((t) => `<button data-f="${esc(t.id)}" class="${P_.filtre === t.id ? 'on' : ''}" style="--c:${esc(t.couleur)}"><i></i>${esc(t.prenom || t.nom)}</button>`).join('')}</div>` : ''}
+    <div class="pm-grille">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j, i) => `<div class="pm-h${i >= 5 ? ' pm-we' : ''}">${j}</div>`).join('')}${cells}</div>
+    <div class="pm-leg"><span><i></i>remplacé</span><span><i class="pm-nr"></i>non remplacé</span><span><i class="pm-vacleg"></i>vacances scolaires</span></div>
+    <div id="pmJour"></div>
+    <h2>Absences de ${MOIS_FR[m]}${duMois.length ? ' (' + duMois.length + ')' : ''}</h2>
+    ${duMois.length ? duMois.map((p) => carteAbsence(p, d1)).join('') : '<div class="vide">Aucune absence ce mois-ci.</div>'}`;
+  const changer = (n) => { const d = new Date(y, m + n, 1); P_.mois = [d.getFullYear(), d.getMonth()]; P_.jour = null; ecranPlanning(); window.scrollTo(0, 0); };
+  const k = (v) => v.slice(0, 7);
+  $('#pmPrec').disabled = k(d1) <= min; $('#pmSuiv').disabled = k(d1) >= max;
+  $('#pmPrec').onclick = () => changer(-1);
+  $('#pmSuiv').onclick = () => changer(1);
+  $$('[data-f]').forEach((b) => b.onclick = () => { P_.filtre = b.dataset.f; try { localStorage.setItem('lbk-plan-filtre', P_.filtre); } catch {} ecranPlanning(); });
+  $$('[data-j]').forEach((b) => b.onclick = () => { P_.jour = P_.jour === b.dataset.j ? null : b.dataset.j; ecranPlanning(); if (P_.jour) $('#pmJour').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+  // Balayage horizontal sur la grille : mois précédent / suivant
+  const g = $('.pm-grille');
+  let x0 = null, y0 = 0;
+  g.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  g.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) { if (dx < 0 && k(d1) < max) changer(1); else if (dx > 0 && k(d1) > min) changer(-1); }
+  }, { passive: true });
+  detailJour(periodes);
+}
+
+function detailJour(periodes) {
+  const box = $('#pmJour'), iso = P_.jour;
+  if (!box || !iso) return;
+  const pl = S.etat.planning;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const fer = pl.feries[iso], vac = pl.vacances.find((v) => iso >= v.debut && iso <= v.fin);
+  const evs = fer ? [] : periodes.filter((p) => iso >= p.debut && iso <= p.fin);
+  box.innerHTML = `<div class="carte pm-detail"><b>${capitale(JOURS_FR[dt.getDay()])} ${d} ${MOIS_FR[m - 1]}</b>
+    ${fer ? `<div class="muted small">Férié : ${esc(fer)}</div>` : ''}${vac ? `<div class="muted small">Vacances scolaires : ${esc(vac.nom)}</div>` : ''}
+    ${evs.length ? evs.map((p) => { const r = remplacantDuJour(p, iso); return `<div class="pm-ligne"><i style="--c:${esc(p.couleur)}"></i><span><b>${esc(p.nom)}</b>${p.motif ? ' · ' + esc(p.motif) : ''}<br>
+      ${r.ok ? `<span class="tag ok">› ${esc(r.nom || 'Pourvu')}</span>` : '<span class="tag terre">Non remplacé</span>'}</span></div>`; }).join('')
+      : fer ? '' : '<div class="muted small" style="margin-top:4px">Personne d’absent.</div>'}</div>`;
+}
+
+function carteAbsence(p, d1) {
+  return `<div class="item pm-abs"><span class="bande" style="--c:${esc(p.couleur)}"></span><span class="corps">
+    <span class="l1">${esc(p.nom)}${p.motif ? ` <span class="tag">${esc(p.motif)}</span>` : ''}</span>
+    <span class="l2">${esc(p.periode)}${p.debut < d1 ? ' (suite)' : ''} · ${p.jours} jour${p.jours > 1 ? 's' : ''} ouvré${p.jours > 1 ? 's' : ''}</span>
+    <span class="l2">${etatAbsence(p)}</span>
+    ${p.note ? `<span class="l2">${esc(p.note)}</span>` : ''}
+  </span></div>`;
+}
+function capitale(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
 demarrer();

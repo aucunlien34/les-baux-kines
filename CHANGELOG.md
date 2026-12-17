@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.8.6
+
+- **Application mobile : planning des absences**, consultable sur le téléphone (lecture seule). Nouvelle tuile « Planning des absences » sur l’accueil, avec le nombre d’absences à venir encore à remplacer.
+  - Un mois par écran, du lundi au dimanche : une barre de couleur par titulaire absent (surnom ou « Prénom N. »), hachurée les jours non remplacés. Fériés et vacances scolaires sont signalés.
+  - Toucher un jour affiche qui est absent et qui le remplace ce jour-là.
+  - Sous le calendrier, la liste des absences du mois : période, jours ouvrés, motif, remplaçant (ou « Non remplacé », « En partie »).
+  - Flèches ou balayage pour changer de mois (de 3 mois en arrière à 18 mois en avant), filtre par titulaire gardé d’une fois sur l’autre.
+
 ## 1.8.5
 
 - **Surnom des remplaçants** : le champ « Surnom » existe maintenant aussi dans la fiche des remplaçants. Sur le calendrier du planning, il remplace le nom du remplaçant (par exemple « Paul M. › Nanou »).

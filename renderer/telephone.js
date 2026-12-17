@@ -81,7 +81,29 @@ async function etatMobile() {
   try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
-  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume };
+  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile() };
+}
+
+// Planning des absences pour le téléphone (lecture seule) : de 3 mois en arrière à 18 mois en avant.
+// Le PC fait les calculs (remplacements, couverture, jours ouvrés) ; le téléphone ne fait que l'affichage.
+function planningMobile() {
+  const today = D.today(), t0 = new Date();
+  const de = D.iso(new Date(t0.getFullYear(), t0.getMonth() - 3, 1)), a = D.iso(new Date(t0.getFullYear(), t0.getMonth() + 19, 0));
+  const periodes = periodesAbsence([], de, a).map((p) => {
+    const T = P.get(p.titulaireId);
+    return {
+      t: p.titulaireId, nom: P.display(T), court: nomCourt(T), couleur: couleurTitulaire(p.titulaireId),
+      debut: p.debut, fin: p.fin, periode: D.range(p.debut, p.fin), jours: joursOuvres(p.debut, p.fin),
+      motif: p.motif || '', note: p.note || '', couvert: p.couvert, pourvu: !!p.pourvu, hors: p.remplacantHors || '',
+      // Remplaçants sous contrat, avec leurs dates (un même congé peut avoir plusieurs remplaçants)
+      contrats: p.contrats.map((c) => ({ debut: c.debut, fin: c.fin, court: nomRemplacant(c), nom: c.remplacantNom || '' })),
+    };
+  });
+  const feries = {};
+  for (let y = Number(de.slice(0, 4)); y <= Number(a.slice(0, 4)); y++) Object.assign(feries, D.holidays(y));
+  const vacances = VACANCES.liste().filter((v) => v.fin >= de && v.debut <= a).map((v) => ({ nom: v.nom, debut: v.debut, fin: v.fin }));
+  const aRemplacer = periodes.filter((p) => p.fin >= today && p.couvert !== 'total').length;
+  return { de, a, today, periodes, feries, vacances, aRemplacer };
 }
 
 // Contrat scanné par le téléphone : PDF (assemblé par le PC) rangé comme contrat signé
