@@ -629,7 +629,7 @@ function newDraft(opts = {}) {
   };
   if (opts.titulaireId) d.titulaireId = opts.titulaireId;
   if (opts.remplacantId) d.remplacantId = opts.remplacantId;
-  if (opts.debut) { d.debut = opts.debut; d.fin = opts.fin || ''; }
+  if (opts.debut) { d.debut = opts.debut; d.fin = finContrat(opts.fin || ''); } // « Faire le contrat » depuis une absence du planning
   else if (!opts.from) proposerAbsence(d);
   if (opts.from) { // « Refaire » depuis l'historique : contrat repris à l'identique (dates comprises), on ne change que ce qu'on veut
     const c = opts.from;
@@ -653,8 +653,14 @@ function newDraft(opts = {}) {
 function proposerAbsence(d) {
   if (!d.titulaireId || d.debut) return;
   const a = absencesAVenir(d.titulaireId)[0];
-  if (a) { d.debut = a.debut; d.fin = a.fin; d.periodeProposee = true; }
+  if (a) { d.debut = a.debut; d.fin = finContrat(a.fin); d.periodeProposee = true; }
 }
+
+// Week-end compris dans le contrat : les absences du planning s'arrêtent au vendredi ; le contrat peut aller
+// jusqu'au dimanche qui suit. Choix fait dans la période du contrat, retenu pour les contrats suivants.
+const vendrediAuDimanche = (iso) => (iso && D.parse(iso).getDay() === 5 ? D.addDays(iso, 2) : iso);
+const finContrat = (fin) => (S.data.settings.contratWeekend ? vendrediAuDimanche(fin) : fin);
+const memeFin = (absFin, fin) => fin === absFin || fin === vendrediAuDimanche(absFin);
 
 function lastContrat(pred) {
   return S.data.contrats.filter(pred).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))[0] || null;
@@ -939,9 +945,14 @@ function renderPeriod() {
   const abs = d.titulaireId ? absencesAVenir(d.titulaireId) : [];
   if (abs.length) {
     notes.push(`<div class="notice info"><div>${d.periodeProposee ? 'Période proposée d’après le <b>planning des absences</b>. Autres absences prévues :' : 'Absences prévues au planning pour ce titulaire :'}</div>
-      <div class="chips" style="margin-top:6px">${abs.slice(0, 6).map((a) => `<button type="button" class="chip ${a.debut === d.debut && a.fin === d.fin ? 'on' : ''}" data-abs="${a.debut}|${a.fin}">${esc(D.range(a.debut, a.fin))}${a.motif ? ' · ' + esc(a.motif) : ''}</button>`).join('')}</div></div>`);
+      <div class="chips" style="margin-top:6px">${abs.slice(0, 6).map((a) => `<button type="button" class="chip ${a.debut === d.debut && memeFin(a.fin, d.fin) ? 'on' : ''}" data-abs="${a.debut}|${a.fin}">${esc(D.range(a.debut, a.fin))}${a.motif ? ' · ' + esc(a.motif) : ''}</button>`).join('')}</div></div>`);
   }
   if (d.debut && d.fin) {
+    // Case « samedi et dimanche » : fin un vendredi (on peut prolonger) ou un dimanche (on peut revenir au vendredi)
+    const jf = D.parse(d.fin).getDay();
+    const vendredi = jf === 5 ? d.fin : jf === 0 && D.addDays(d.fin, -2) >= d.debut ? D.addDays(d.fin, -2) : '';
+    if (vendredi) notes.push(`<label class="check" style="margin:10px 0"><input type="checkbox" id="perWeekend" ${jf === 0 ? 'checked' : ''}>
+      <span><b>Inclure le samedi et le dimanche</b> <span class="muted">— contrat jusqu’au ${esc(D.dayShort(D.addDays(vendredi, 2)))} au lieu du ${esc(D.dayShort(vendredi))}</span></span></label>`);
     const hol = D.holidaysBetween(d.debut, d.fin);
     if (hol.length) notes.push(`<div class="notice terre">Jour${hol.length > 1 ? 's' : ''} férié${hol.length > 1 ? 's' : ''} inclus : ${hol.map((h) => `${esc(h.name)} (${D.dayShort(h.iso)})`).join(', ')}.</div>`);
     const overlap = busyPeriods(d.titulaireId).filter((b) => b.debut <= d.fin && b.fin >= d.debut);
@@ -955,9 +966,16 @@ function renderPeriod() {
   }
   $('#periodNotes').innerHTML = notes.join('');
   $$('#periodNotes [data-abs]').forEach((b) => b.onclick = () => {
-    const [x, y] = b.dataset.abs.split('|');
+    const [x, y0] = b.dataset.abs.split('|'), y = finContrat(y0);
     setPeriod(x, y); S.calendar.set(x, y);
   });
+  const we = $('#perWeekend');
+  if (we) we.onchange = () => {
+    const f = we.checked ? D.addDays(d.fin, 2) : D.addDays(d.fin, -2);
+    S.data.settings.contratWeekend = we.checked; // retenu pour les prochains contrats faits depuis le planning
+    persist();
+    setPeriod(d.debut, f); S.calendar.set(d.debut, f);
+  };
 }
 
 function renderPersonCard(which) {

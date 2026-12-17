@@ -182,8 +182,8 @@ window.addEventListener('lbk:mobile:paired', async (e) => {
 function telephoneSectionHTML() {
   return `
     <section class="card"><h3>Application mobile (téléphone)</h3>
-      <p class="muted small" style="margin-top:-6px">Depuis un téléphone (iPhone ou Android) : <b>scanner un contrat signé</b> (plusieurs pages, rangées en un seul PDF sur ce PC)
-        et <b>envoyer une demande de soins à domicile par WhatsApp</b>. Le téléphone doit être sur le <b>Wi-Fi du cabinet</b>, et Les Baux Kinés ouvert sur un des PC.
+      <p class="muted small" style="margin-top:-6px">Depuis un téléphone (iPhone ou Android) : <b>scanner un contrat signé</b> (plusieurs pages, rangées en un seul PDF sur ce PC),
+        <b>envoyer une demande de soins à domicile par WhatsApp</b> et <b>consulter le planning des absences</b>. Le téléphone doit être sur le <b>Wi-Fi du cabinet</b>, et Les Baux Kinés ouvert sur un des PC.
         Aucun PDF n’est conservé sur le téléphone. L’application du téléphone se met à jour toute seule avec celle du PC.</p>
       <div id="telBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-tel-pair>Associer un téléphone…</button></div>

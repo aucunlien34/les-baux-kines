@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.8.7
+
+- **Contrat de remplacement : samedi et dimanche compris.** Quand la période du contrat finit un vendredi, une case « Inclure le samedi et le dimanche » prolonge le contrat jusqu’au dimanche (et la décocher le ramène au vendredi).
+  - Le choix est retenu : les contrats suivants faits depuis le planning des absences (bouton « Faire le contrat » ou période proposée) vont directement jusqu’au dimanche.
+  - Les absences du planning s’arrêtent toujours au vendredi ; une absence du lundi au vendredi couverte par un contrat du lundi au dimanche est bien comptée comme remplacée.
+- Paramètres › Application mobile : la description mentionne le planning des absences.
+
 ## 1.8.6
 
 - **Application mobile : planning des absences**, consultable sur le téléphone (lecture seule). Nouvelle tuile « Planning des absences » sur l’accueil, avec le nombre d’absences à venir encore à remplacer.
