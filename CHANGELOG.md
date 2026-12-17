@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 1.8.9
+
+- **Planning : une absence peut maintenant finir (ou commencer) un samedi ou un dimanche.** Le dernier jour coché est gardé tel quel, il n’est plus ramené au vendredi, et l’application ne corrige plus ces absences au démarrage.
+  - Sur l’agenda, les cases du samedi et du dimanche restent sans barre, comme avant : seuls les jours ouvrés comptent pour le remplacement.
+  - « Faire le contrat » sur une absence qui finit le dimanche propose directement un contrat jusqu’au dimanche.
+  - À mettre à jour sur tous les PC du cabinet : une version plus ancienne ramènerait ces absences au vendredi.
+
 ## 1.8.8
 
 - **Nouveau nom des contrats** : « rempla [surnom du remplaçant] pour [surnom du titulaire] [Mois] [AA] », par exemple « rempla Nanou pour Mimi Mai 27 - à signer.pdf ». Le mois et l’année sont ceux du début du remplacement ; sans surnom, c’est le prénom qui est utilisé.

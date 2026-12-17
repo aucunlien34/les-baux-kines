@@ -473,21 +473,10 @@ function finVendredi(debut, fin) {
   const v = D.addDays(fin, j === 6 ? -1 : -2);
   return v >= debut ? v : fin;
 }
-// Absences déjà saisies : même règle (au démarrage) ; renvoie le nombre de corrections
-function absencesAuVendredi() {
-  let n = 0;
-  for (const a of S.data.absences || []) {
-    const f = finVendredi(a.debut, a.fin);
-    if (f !== a.fin) { a.fin = f; n++; }
-  }
-  return n;
-}
 
 function openAbsenceEditor(abs, defaults = {}) {
   const isNew = !abs;
   const a = abs ? { ...abs } : { id: uid(), titulaireId: defaults.titulaireId || '', debut: defaults.debut || '', fin: defaults.fin || defaults.debut || '', motif: 'Congés', note: '' };
-  a.fin = finVendredi(a.debut, a.fin);
-  let ramene = '';
   const titus = P.list('titulaire');
   const m = modal({
     title: isNew ? 'Nouvelle absence' : 'Absence',
@@ -509,23 +498,18 @@ function openAbsenceEditor(abs, defaults = {}) {
     footer: `${isNew ? '' : '<button class="btn danger" data-del style="margin-right:auto">Supprimer</button><button class="btn" data-contrat>Faire le contrat</button>'}
       <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
   });
-  const sum = () => { $('#abSum', m.el).textContent = a.debut ? `${capFirst(D.range(a.debut, a.fin || null))}${a.fin ? ` — ${joursOuvres(a.debut, a.fin)} jour(s) ouvré(s)` : ''}${ramene ? ` — fin ramenée au vendredi (week-end du ${D.short(ramene)} non compté)` : ''}` : 'Cliquez sur le premier puis sur le dernier jour d’absence.'; };
-  // Applique la règle du vendredi à la fin choisie, et le signale
-  const auVendredi = () => {
-    const f = finVendredi(a.debut, a.fin);
-    ramene = f !== a.fin ? a.fin : '';
-    if (ramene) { a.fin = f; $('#abFin', m.el).value = a.fin; cal.set(a.debut, a.fin); }
-  };
+  const sum = () => { $('#abSum', m.el).textContent = a.debut ? `${capFirst(D.range(a.debut, a.fin || null))}${a.fin ? ` — ${joursOuvres(a.debut, a.fin)} jour(s) ouvré(s)` : ''}` : 'Cliquez sur le premier puis sur le dernier jour d’absence.'; };
+  // Depuis 1.8.9 : une absence peut commencer ou finir un samedi ou un dimanche (plus de retour au vendredi)
   const busy = () => (a.titulaireId ? S.data.contrats.filter((c) => c.titulaireId === a.titulaireId).map((c) => ({ debut: c.debut, fin: c.fin, label: c.remplacantNom })) : []);
   let enCours = false;
   const cal = new RangeCalendar($('#abCal', m.el), {
     start: a.debut || null, end: a.fin || null, busy: busy(),
-    onChange: (d1, d2) => { if (enCours) return; a.debut = d1 || ''; a.fin = d2 || ''; $('#abDebut', m.el).value = a.debut; $('#abFin', m.el).value = a.fin; enCours = true; try { auVendredi(); } finally { enCours = false; } sum(); },
+    onChange: (d1, d2) => { if (enCours) return; a.debut = d1 || ''; a.fin = d2 || ''; $('#abDebut', m.el).value = a.debut; $('#abFin', m.el).value = a.fin; sum(); },
   });
   sum();
   $('#abT', m.el).onchange = (e) => { a.titulaireId = e.target.value; cal.setBusy(busy()); };
-  $('#abDebut', m.el).onchange = (e) => { a.debut = e.target.value; if (a.fin && a.fin < a.debut) a.fin = a.debut; $('#abFin', m.el).value = a.fin; enCours = true; try { cal.set(a.debut || null, a.fin || null); auVendredi(); } finally { enCours = false; } sum(); };
-  $('#abFin', m.el).onchange = (e) => { a.fin = e.target.value; enCours = true; try { cal.set(a.debut || null, a.fin || null); auVendredi(); } finally { enCours = false; } sum(); };
+  $('#abDebut', m.el).onchange = (e) => { a.debut = e.target.value; if (a.fin && a.fin < a.debut) a.fin = a.debut; $('#abFin', m.el).value = a.fin; enCours = true; try { cal.set(a.debut || null, a.fin || null); } finally { enCours = false; } sum(); };
+  $('#abFin', m.el).onchange = (e) => { a.fin = e.target.value; enCours = true; try { cal.set(a.debut || null, a.fin || null); } finally { enCours = false; } sum(); };
   $('#abPourvu', m.el).onchange = (e) => { $('#abRemplBloc', m.el).hidden = !e.target.checked; if (e.target.checked) $('#abRempl', m.el).focus(); };
   const lire = () => {
     a.motif = $('#abMotif', m.el).value.trim(); a.note = $('#abNote', m.el).value.trim();

@@ -656,7 +656,7 @@ function proposerAbsence(d) {
   if (a) { d.debut = a.debut; d.fin = finContrat(a.fin); d.periodeProposee = true; }
 }
 
-// Week-end compris dans le contrat : les absences du planning s'arrêtent au vendredi ; le contrat peut aller
+// Week-end compris dans le contrat : une absence du planning finit souvent un vendredi ; le contrat peut aller
 // jusqu'au dimanche qui suit. Choix fait dans la période du contrat, retenu pour les contrats suivants.
 const vendrediAuDimanche = (iso) => (iso && D.parse(iso).getDay() === 5 ? D.addDays(iso, 2) : iso);
 const finContrat = (fin) => (S.data.settings.contratWeekend ? vendrediAuDimanche(fin) : fin);
@@ -1905,9 +1905,6 @@ async function installUpdate(r) {
   let sigRetirees = 0;
   for (const p of S.data.personnes) if (p.role !== 'titulaire' && (p.signature || p.paraphe)) { delete p.signature; delete p.paraphe; sigRetirees++; }
   if (sigRetirees) await persist();
-  // Absences qui se terminaient un week-end : ramenées au vendredi (enregistré et synchronisé)
-  const corrigees = absencesAuVendredi();
-  if (corrigees) { await persist(); toast(`${corrigees} absence${corrigees > 1 ? 's se terminant un week-end ont été ramenées' : ' se terminant un week-end a été ramenée'} au vendredi.`); }
   render();
   surveillerMenus();
   initTelephones();
