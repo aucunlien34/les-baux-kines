@@ -16,7 +16,7 @@ Export et restauration depuis **Paramètres**.
 
 Conditions (rétrocession, délai de versement, rayon, clause pénale, conciliation, lieu, signatures) mémorisées à chaque PDF généré, par binôme titulaire/remplaçant puis par titulaire, et reprises au contrat suivant.
 
-Contrats : `<Bureau>\AAAA-MM-JJ - REMPLA <titulaire> par <remplaçant> - à signer.pdf` (la date est celle du début du remplacement).
+Contrats (depuis 1.8.8) : `<Bureau>\rempla <surnom remplaçant> pour <surnom titulaire> <Mois> <AA> - à signer.pdf` (`fileNameFor` : mois et année du début, prénom si pas de surnom ; avant : `AAAA-MM-JJ - REMPLA <titulaire> par <remplaçant>`). Version signée : même nom suivi de « - signé ».
 Depuis 1.7.4, **aucun dossier n'est créé** : contrats générés et contrats signés (importés ou scannés par le téléphone) sont posés sur le Bureau (`S.info.desktop`, `LBK_DESKTOP_DIR` en test). L'utilisateur les range ensuite lui-même. L'Historique les retrouve sur le Bureau et dans le dossier de rangement facultatif (Paramètres, ou fiche du titulaire) : « Retrouvé ? » / « Localiser… ». Un fichier signé choisi qui est déjà sur le Bureau est rattaché sans copie. Le dossier doublon (Paramètres), s'il est défini, reçoit toujours une copie.
 Historique : les contrats dont la date de fin est passée sont **archivés automatiquement** dans la section repliable « Contrats archivés ». Ce classement est calculé à l'affichage : les données ne changent pas, et il n'y a donc rien à synchroniser.
 

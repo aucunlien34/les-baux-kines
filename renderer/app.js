@@ -748,9 +748,14 @@ function habituels(tId) {
   return out.slice(0, 6);
 }
 
+// Nom du contrat : « rempla <surnom du remplaçant> pour <surnom du titulaire> <Mois> <AA> - à signer.pdf »
+// (mois et année du début du remplacement ; prénom si la personne n'a pas de surnom)
+const surnomFichier = (p) => (p.surnom && p.surnom.trim()) || p.prenom || P.label(p);
 function fileNameFor(d) {
   const T = P.get(d.titulaireId), R = P.get(d.remplacantId);
-  return cleanName(`${d.debut || 'AAAA-MM-JJ'} - REMPLA ${T ? P.label(T) : '[Titulaire]'} par ${R ? P.label(R) : '[Remplaçant]'} - à signer`) + '.pdf';
+  const mois = d.debut ? MOIS[Number(d.debut.slice(5, 7)) - 1] : '';
+  const quand = d.debut ? mois.charAt(0).toUpperCase() + mois.slice(1) + ' ' + d.debut.slice(2, 4) : '[Mois] [AA]';
+  return cleanName(`rempla ${R ? surnomFichier(R) : '[Remplaçant]'} pour ${T ? surnomFichier(T) : '[Titulaire]'} ${quand} - à signer`) + '.pdf';
 }
 
 function renderContrat(main) {
@@ -1632,7 +1637,7 @@ function renderParametres(main) {
           <div class="row"><input type="text" readonly value="${esc(w.rootDir)}" placeholder="Non défini" style="flex:1">
             <button class="btn" data-root>Choisir…</button>${w.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
           <span class="hint">Sert seulement à retrouver les contrats rangés à la main : sous-dossier « NOM Prénom » de chaque titulaire, sauf si un dossier particulier est choisi dans sa fiche.<br>
-          Nom des fichiers : <b>AAAA-MM-JJ - REMPLA NOM Prénom (titulaire) par NOM Prénom (remplaçant).pdf</b> — la date est celle du début du remplacement.</span></div>
+          Nom des fichiers : <b>rempla Surnom (remplaçant) pour Surnom (titulaire) Mois AA.pdf</b>, par exemple « rempla Nanou pour Mimi Mai 27 » — mois et année du début du remplacement, prénom si pas de surnom.</span></div>
         <label class="check" style="margin-top:12px"><input type="checkbox" id="ouvrir" ${w.ouvrirApres !== false ? 'checked' : ''}><span>Ouvrir le PDF automatiquement après sa génération</span></label>
       </section>
       <section class="card"><h3>Dossier doublon <span class="muted small" style="font-weight:400">(facultatif)</span></h3>
@@ -1647,7 +1652,7 @@ function renderParametres(main) {
             <label><input type="radio" name="copieSub" value="remplacant" ${w.copieSub === 'remplacant' ? 'checked' : ''}>Un sous-dossier par remplaçant</label>
             <label><input type="radio" name="copieSub" value="titulaire" ${w.copieSub === 'titulaire' ? 'checked' : ''}>Un sous-dossier par titulaire</label>
           </div>
-          <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\AAAA-MM-JJ - REMPLA … .pdf</b></span></div>` : ''}
+          <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\rempla … pour … Mois AA.pdf</b></span></div>` : ''}
       </section>
       <section class="card"><h3>Valeurs proposées par défaut</h3>
         <p class="muted small" style="margin-top:-6px">Utilisées pour un titulaire sans contrat précédent. Ensuite, l’application reprend les conditions du dernier contrat du titulaire.</p>

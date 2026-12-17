@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 1.8.8
+
+- **Nouveau nom des contrats** : « rempla [surnom du remplaçant] pour [surnom du titulaire] [Mois] [AA] », par exemple « rempla Nanou pour Mimi Mai 27 - à signer.pdf ». Le mois et l’année sont ceux du début du remplacement ; sans surnom, c’est le prénom qui est utilisé.
+  - La version signée garde le même nom suivi de « - signé ».
+  - Les contrats déjà créés gardent leur ancien nom.
+
 ## 1.8.7
 
 - **Contrat de remplacement : samedi et dimanche compris.** Quand la période du contrat finit un vendredi, une case « Inclure le samedi et le dimanche » prolonge le contrat jusqu’au dimanche (et la décocher le ramène au vendredi).
