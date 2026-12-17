@@ -40,7 +40,7 @@ const DEFAULT_DATA = () => ({
   contrats: [],
   contratsArchives: [], // contrats retirés de l'historique : { ...contrat, id: 'ar-…', idOrigine, retireLe }
   memo: {}, // conditions mémorisées : par titulaire (id) et par binôme (idTitulaire|idRemplaçant)
-  absences: [], // planning : { id, titulaireId, debut, fin, motif, note, pourvu?, remplacantHors? } (pourvu = contrat fait hors appli)
+  absences: [], // planning : { id, titulaireId, debut, fin, motif, note, pourvu?, remplacantHors?, sansRemplacement? } (pourvu = contrat fait hors appli)
   domiciles: [], // soins à domicile : { id, patient, dateAppel, dateDebut, motif, postOp, frequence, jours: {1..5: idTitulaire}, termine }
   telephones: [], // téléphones associés (appli mobile) : { id, name, tokenHash, pairedAt } — partagés entre les PC
   supprimes: {}, // synchronisation : id → date de suppression
@@ -140,7 +140,7 @@ const MODULES = [
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
   { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
   { id: 'planning', titre: 'Planning des absences', desc: 'Absences des titulaires, agenda et liste par mois imprimables en PDF.', icon: ICONS.calendar, view: 'planning',
-    badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && p.couvert !== 'total').length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
+    badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && aRemplacer(p)).length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
   { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
     badge: () => { const n = domAPourvoir(); return n ? `${n} patient${n > 1 ? 's' : ''} à pourvoir` : ''; } },
   { id: 'transfert', titre: 'Passe-plat', desc: 'Envoyer des fichiers à un autre PC du cabinet : ils arrivent sur son Bureau. Glissez-les dans la fenêtre.', icon: ICONS.transfert, view: 'transfert' },

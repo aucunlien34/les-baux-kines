@@ -147,3 +147,5 @@ body.sans-defil { overflow: hidden; }
 .pm-abs { padding-top: 10px; padding-bottom: 10px; }
 .pm-abs .l1, .pm-abs .l2 { display: block; }
 .pm-abs .l2 + .l2 { margin-top: 4px; }
+.pm-c i.pm-sans { background: #fff; color: var(--c); box-shadow: inset 3px 0 0 var(--c), inset 0 0 0 1px var(--c); }
+.pm-leg i.pm-sans { background: #fff; box-shadow: inset 3px 0 0 #6b655c, inset 0 0 0 1px #6b655c; }

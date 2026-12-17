@@ -729,9 +729,11 @@ function remplacantDuJour(p, iso) {
   const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
   if (c) return { ok: true, court: c.court, nom: c.nom };
   if (p.pourvu) return { ok: true, court: p.hors, nom: p.hors };
+  if (p.couvert === 'sans') return { ok: true, sans: true };
   return { ok: false };
 }
 function etatAbsence(p) {
+  if (p.couvert === 'sans') return '<span class="tag">Pas de remplacement</span>';
   if (p.pourvu) {
     const noms = [...new Set([...p.contrats.map((c) => c.nom), p.hors].filter(Boolean))].join(', ');
     return `<span class="tag ok">${esc(noms || 'Pourvu')}</span> <span class="muted small">contrat hors application</span>`;
@@ -772,7 +774,7 @@ function ecranPlanning() {
     const montres = evs.slice(0, evs.length > 3 ? 2 : 3);
     cells += `<button class="pm-c${fer ? ' pm-fer' : ''}${vac(iso) ? ' pm-vac' : ''}${iso === pl.today ? ' pm-auj' : ''}${iso === P_.jour ? ' pm-sel' : ''}" data-j="${iso}">
       <span class="pm-n">${d}</span>
-      ${fer ? '<span class="pm-fl">férié</span>' : montres.map((p) => { const r = remplacantDuJour(p, iso); return `<i class="${r.ok ? '' : 'pm-nr'}" style="--c:${esc(p.couleur)}">${esc(p.court)}</i>`; }).join('')}
+      ${fer ? '<span class="pm-fl">férié</span>' : montres.map((p) => { const r = remplacantDuJour(p, iso); return `<i class="${r.sans ? 'pm-sans' : r.ok ? '' : 'pm-nr'}" style="--c:${esc(p.couleur)}">${esc(p.court)}</i>`; }).join('')}
       ${evs.length > montres.length ? `<span class="pm-plus">+${evs.length - montres.length}</span>` : ''}
     </button>`;
   }
@@ -785,7 +787,7 @@ function ecranPlanning() {
     ${titus.length > 1 ? `<div class="choix pm-filtre"><button data-f="" class="${P_.filtre ? '' : 'on'}">Tous</button>
       ${titus.map((t) => `<button data-f="${esc(t.id)}" class="${P_.filtre === t.id ? 'on' : ''}" style="--c:${esc(t.couleur)}"><i></i>${esc(t.prenom || t.nom)}</button>`).join('')}</div>` : ''}
     <div class="pm-grille">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j, i) => `<div class="pm-h${i >= 5 ? ' pm-we' : ''}">${j}</div>`).join('')}${cells}</div>
-    <div class="pm-leg"><span><i></i>remplacé</span><span><i class="pm-nr"></i>non remplacé</span><span><i class="pm-vacleg"></i>vacances scolaires</span></div>
+    <div class="pm-leg"><span><i></i>remplacé</span><span><i class="pm-nr"></i>non remplacé</span><span><i class="pm-sans"></i>pas de remplacement</span><span><i class="pm-vacleg"></i>vacances scolaires</span></div>
     <div id="pmJour"></div>
     <h2>Absences de ${MOIS_FR[m]}${duMois.length ? ' (' + duMois.length + ')' : ''}</h2>
     ${duMois.length ? duMois.map((p) => carteAbsence(p, d1)).join('') : '<div class="vide">Aucune absence ce mois-ci.</div>'}`;
@@ -820,7 +822,7 @@ function detailJour(periodes) {
   box.innerHTML = `<div class="carte pm-detail"><b>${capitale(JOURS_FR[dt.getDay()])} ${d} ${MOIS_FR[m - 1]}</b>
     ${fer ? `<div class="muted small">Férié : ${esc(fer)}</div>` : ''}${vac ? `<div class="muted small">Vacances scolaires : ${esc(vac.nom)}</div>` : ''}
     ${evs.length ? evs.map((p) => { const r = remplacantDuJour(p, iso); return `<div class="pm-ligne"><i style="--c:${esc(p.couleur)}"></i><span><b>${esc(p.nom)}</b>${p.motif ? ' · ' + esc(p.motif) : ''}<br>
-      ${r.ok ? `<span class="tag ok">› ${esc(r.nom || 'Pourvu')}</span>` : '<span class="tag terre">Non remplacé</span>'}</span></div>`; }).join('')
+      ${r.sans ? '<span class="tag">Pas de remplacement</span>' : r.ok ? `<span class="tag ok">› ${esc(r.nom || 'Pourvu')}</span>` : '<span class="tag terre">Non remplacé</span>'}</span></div>`; }).join('')
       : fer ? '' : '<div class="muted small" style="margin-top:4px">Personne d’absent.</div>'}</div>`;
 }
 

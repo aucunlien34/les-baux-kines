@@ -57,6 +57,7 @@ function joursOuvres(a, b) {
 }
 
 // 'total' : tous les jours ouvrés sont couverts par un contrat ; 'partiel' ; 'aucun'
+// ('sans' : absence marquée « Pas de remplacement », voir periodesAbsence)
 function couverture(a, contrats) {
   if (!contrats.length) return 'aucun';
   for (let d = a.debut; d <= a.fin; d = D.addDays(d, 1)) {
@@ -77,7 +78,9 @@ function periodesAbsence(tIds, from, to) {
     cs.forEach((c) => utilises.add(c.id));
     // pourvu : remplacement assuré par un contrat fait hors de l'application (coché dans la fiche de l'absence)
     out.push({ key: 'a' + a.id, absenceId: a.id, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin, motif: a.motif || '', note: a.note || '', contrats: cs,
-      couvert: a.pourvu ? 'total' : couverture(a, cs), pourvu: !!a.pourvu, remplacantHors: a.pourvu ? a.remplacantHors || '' : '' });
+      // sansRemplacement : période volontairement non remplacée (ni « à remplacer », ni remplaçant affiché)
+      couvert: a.sansRemplacement ? (cs.length ? 'total' : 'sans') : a.pourvu ? 'total' : couverture(a, cs), pourvu: !!a.pourvu, remplacantHors: a.pourvu ? a.remplacantHors || '' : '',
+      sans: !!a.sansRemplacement });
   }
   for (const c of contrats.filter((x) => !utilises.has(x.id))) {
     out.push({ key: 'c' + c.id, contratId: c.id, titulaireId: c.titulaireId, debut: c.debut, fin: c.fin, motif: '', note: '', contrats: [c], couvert: 'total' });
@@ -87,10 +90,12 @@ function periodesAbsence(tIds, from, to) {
     .sort((a, b) => a.debut.localeCompare(b.debut) || nomT(a).localeCompare(nomT(b)));
 }
 
+// Absence encore à remplacer (ni remplacée en entier, ni marquée « Pas de remplacement »)
+const aRemplacer = (p) => p.couvert === 'aucun' || p.couvert === 'partiel';
 // Absences à venir d'un titulaire qui ne sont pas encore entièrement remplacées (pour le contrat)
 function absencesAVenir(tId) {
   const today = D.today();
-  return periodesAbsence([tId], today, null).filter((p) => p.absenceId && p.couvert !== 'total');
+  return periodesAbsence([tId], today, null).filter((p) => p.absenceId && aRemplacer(p));
 }
 
 function nomRemplacant(c) {
@@ -142,6 +147,8 @@ const PLAN_CSS = `
 .pl-ev { --c: #2f6f73; background: var(--c); color: #fff; border: 1px solid var(--c); border-radius: 3px; font-size: 10px; line-height: 1.25; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-ev span { opacity: .9; font-weight: 400; }
 .pl-ev.pl-nr { background: color-mix(in srgb, var(--c) 13%, white); color: var(--c); border-style: dashed; }
+.pl-ev.pl-sans { background: #fff; color: var(--c); border-left-width: 4px; }
+.pl-leg i.pl-sans { background: #fff; border-left-width: 4px; }
 .pl-more { font-size: 9px; color: #6b655c; }
 .pl-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: #4a453f; align-items: center; }
 .pl-leg i { display: inline-block; width: 12px; height: 10px; border-radius: 2px; background: var(--c); border: 1px solid var(--c); vertical-align: -1px; margin-right: 4px; }
@@ -193,10 +200,11 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
         const T = P.get(p.titulaireId);
         const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
         const hors = !c && p.pourvu; // pourvu hors application
-        const etat = c ? 'remplacé par ' + c.remplacantNom : hors ? 'remplacé' + (p.remplacantHors ? ' par ' + p.remplacantHors : '') + ' (contrat hors application)' : 'non remplacé';
+        const sans = !c && p.sans; // pas de remplacement prévu : le nom seul, sans « non remplacé »
+        const etat = c ? 'remplacé par ' + c.remplacantNom : sans ? 'pas de remplacement' : hors ? 'remplacé' + (p.remplacantHors ? ' par ' + p.remplacantHors : '') + ' (contrat hors application)' : 'non remplacé';
         const titre = `${P.display(T)}${p.motif ? ' — ' + p.motif : ''} — ${D.range(p.debut, p.fin)} — ${etat}`;
         const qui = c ? nomRemplacant(c) : hors ? p.remplacantHors : '';
-        return `<div class="pl-ev ${c || hors ? '' : 'pl-nr'}" style="--c:${couleurTitulaire(p.titulaireId)}" data-key="${p.key}" title="${esc(titre)}"><b>${esc(nomCourt(T))}</b>${qui ? ` <span>› ${esc(qui)}</span>` : hors ? ' <span>✓</span>' : ''}</div>`;
+        return `<div class="pl-ev ${c || hors ? '' : sans ? 'pl-sans' : 'pl-nr'}" style="--c:${couleurTitulaire(p.titulaireId)}" data-key="${p.key}" title="${esc(titre)}"><b>${esc(nomCourt(T))}</b>${qui ? ` <span>› ${esc(qui)}</span>` : hors ? ' <span>✓</span>' : ''}</div>`;
       }).join('')}
       ${evs.length > montres.length ? `<div class="pl-more">+ ${evs.length - montres.length} autre${evs.length - montres.length > 1 ? 's' : ''}</div>` : ''}
     </div>`;
@@ -216,10 +224,12 @@ function legendeHTML(tIds) {
     ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}${t.surnom ? ` (${esc(t.surnom)})` : ''}</span>`).join('')}
     <span><i style="--c:#6b655c"></i>remplacé (› remplaçant)</span>
     <span><i class="pl-nr" style="--c:#6b655c"></i>non remplacé</span>
+    <span><i class="pl-sans" style="--c:#6b655c"></i>pas de remplacement</span>
     <span><i class="pl-vacleg"></i>vacances scolaires (zone C)</span></div>`;
 }
 
 function etatRemplacement(p) {
+  if (p.couvert === 'sans') return '<span class="muted">Pas de remplacement</span>';
   if (p.pourvu) {
     const noms = [...new Set([...p.contrats.map((c) => c.remplacantNom), p.remplacantHors].filter(Boolean))].map(esc).join(', ');
     return `${noms || 'Pourvu'} <span class="muted small">(contrat hors application)</span>`;
@@ -245,7 +255,7 @@ function listeHTML(mois, periodes, { ecran = false } = {}) {
             <td>${etatRemplacement(p)}</td>
             ${ecran ? `<td><div class="acts">
               ${p.absenceId ? `<button class="btn sm" data-absedit="${p.absenceId}">Modifier</button>` : ''}
-              ${p.absenceId && p.couvert !== 'total' ? `<button class="btn sm" data-abscontrat="${p.absenceId}">Faire le contrat</button>` : ''}
+              ${p.absenceId && aRemplacer(p) ? `<button class="btn sm" data-abscontrat="${p.absenceId}">Faire le contrat</button>` : ''}
               ${p.contrats.length === 1 ? `<button class="btn sm" data-abspdf="${p.contrats[0].id}">Contrat PDF</button>` : ''}
             </div></td>` : ''}</tr>`;
         }).join('')}</tbody></table>` : '<p class="pl-vide">Aucune absence.</p>'}</div>`;
@@ -549,6 +559,7 @@ function openAbsenceEditor(abs, defaults = {}) {
         <label class="field"><span>Fin</span><input type="date" id="abFin" value="${esc(a.fin)}"></label>
         <label class="field"><span>Motif</span><input type="text" id="abMotif" list="motifs-abs" value="${esc(a.motif)}"></label>
         <label class="field"><span>Note <span class="hint">(facultative)</span></span><input type="text" id="abNote" value="${esc(a.note)}"></label>
+        <label class="check full"><input type="checkbox" id="abSans" ${a.sansRemplacement ? 'checked' : ''}><span><b>Pas de remplacement</b> — cette période ne sera pas remplacée (elle n’apparaît plus « à remplacer »)</span></label>
         <label class="check full"><input type="checkbox" id="abPourvu" ${a.pourvu ? 'checked' : ''}><span><b>Remplacement pourvu</b> — le contrat a été fait en dehors de l’application</span></label>
         <label class="field full" id="abRemplBloc" ${a.pourvu ? '' : 'hidden'}><span>Remplaçant <span class="hint">(facultatif)</span></span>
           <input type="text" id="abRempl" list="rempl-abs" value="${esc(a.remplacantHors || '')}" placeholder="Nom du remplaçant"></label>
@@ -570,9 +581,12 @@ function openAbsenceEditor(abs, defaults = {}) {
   $('#abT', m.el).onchange = (e) => { a.titulaireId = e.target.value; cal.setBusy(busy()); };
   $('#abDebut', m.el).onchange = (e) => { a.debut = e.target.value; if (a.fin && a.fin < a.debut) a.fin = a.debut; $('#abFin', m.el).value = a.fin; enCours = true; try { cal.set(a.debut || null, a.fin || null); } finally { enCours = false; } sum(); };
   $('#abFin', m.el).onchange = (e) => { a.fin = e.target.value; enCours = true; try { cal.set(a.debut || null, a.fin || null); } finally { enCours = false; } sum(); };
-  $('#abPourvu', m.el).onchange = (e) => { $('#abRemplBloc', m.el).hidden = !e.target.checked; if (e.target.checked) $('#abRempl', m.el).focus(); };
+  $('#abPourvu', m.el).onchange = (e) => { $('#abRemplBloc', m.el).hidden = !e.target.checked; if (e.target.checked) { $('#abSans', m.el).checked = false; $('#abRempl', m.el).focus(); } };
+  // « Pas de remplacement » et « Remplacement pourvu » s'excluent
+  $('#abSans', m.el).onchange = (e) => { if (e.target.checked) { $('#abPourvu', m.el).checked = false; $('#abRemplBloc', m.el).hidden = true; } };
   const lire = () => {
     a.motif = $('#abMotif', m.el).value.trim(); a.note = $('#abNote', m.el).value.trim();
+    if ($('#abSans', m.el).checked) a.sansRemplacement = true; else delete a.sansRemplacement;
     if ($('#abPourvu', m.el).checked) { a.pourvu = true; a.remplacantHors = $('#abRempl', m.el).value.trim(); } else { delete a.pourvu; delete a.remplacantHors; }
   };
   const valider = async () => {
@@ -596,7 +610,7 @@ function openAbsenceEditor(abs, defaults = {}) {
   $('[data-cancel]', m.el).onclick = () => m.close();
   $('[data-save]', m.el).onclick = async () => {
     if (!await valider()) return;
-    m.close(); toast(a.pourvu && !(abs && abs.pourvu) ? 'Remplacement marqué comme pourvu.' : isNew ? 'Absence ajoutée au planning.' : 'Absence enregistrée.', 'ok'); render();
+    m.close(); toast(a.pourvu && !(abs && abs.pourvu) ? 'Remplacement marqué comme pourvu.' : a.sansRemplacement && !(abs && abs.sansRemplacement) ? 'Période marquée sans remplacement.' : isNew ? 'Absence ajoutée au planning.' : 'Absence enregistrée.', 'ok'); render();
   };
   if (!isNew) {
     $('[data-contrat]', m.el).onclick = async () => {

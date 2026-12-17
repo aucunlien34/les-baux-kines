@@ -102,8 +102,8 @@ function planningMobile() {
   const feries = {};
   for (let y = Number(de.slice(0, 4)); y <= Number(a.slice(0, 4)); y++) Object.assign(feries, D.holidays(y));
   const vacances = VACANCES.liste().filter((v) => v.fin >= de && v.debut <= a).map((v) => ({ nom: v.nom, debut: v.debut, fin: v.fin }));
-  const aRemplacer = periodes.filter((p) => p.fin >= today && p.couvert !== 'total').length;
-  return { de, a, today, periodes, feries, vacances, aRemplacer };
+  const nb = periodes.filter((p) => p.fin >= today && aRemplacer(p)).length;
+  return { de, a, today, periodes, feries, vacances, aRemplacer: nb };
 }
 
 // Contrat scanné par le téléphone : PDF (assemblé par le PC) rangé comme contrat signé

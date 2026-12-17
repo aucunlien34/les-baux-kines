@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.9.1
+
+- **Planning : option « Pas de remplacement »** dans la fiche d’une absence, pour une période qui ne sera pas remplacée.
+  - L’absence reste au planning, mais en contour plein (sans remplaçant ni « non remplacé »). Elle a sa ligne dans la légende, et la liste indique « Pas de remplacement ».
+  - Elle ne compte plus dans les absences « à remplacer » (accueil, téléphone) et n’est plus proposée au moment de faire un contrat (pas de bouton « Faire le contrat »).
+  - Cocher « Pas de remplacement » décoche « Remplacement pourvu », et inversement. Décocher l’option la remet « à remplacer ».
+  - Même affichage sur le planning du téléphone.
+
 ## 1.9.0
 
 - **Signalement d’un remplaçant chez deux titulaires en même temps.** Ce n’est pas interdit (par exemple un mi-temps chez chacun), mais c’est désormais toujours signalé :
