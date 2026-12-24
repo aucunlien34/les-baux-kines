@@ -930,3 +930,33 @@ body.sombre .sig-preview:has(img), body.sombre td img[src^="data:"] { background
 body.sombre a { color: var(--accent); }
 body.sombre .tag.postop { background: #a53a30; }
 body.sombre .msg-de { color: color-mix(in srgb, var(--c) 50%, #fff); }
+
+/* ---------- 2.6.0 : annulés barrés, SMS reçu, fiches à menu latéral ---------- */
+.ag-ev.st-annule { background: var(--gris); border-style: dashed; border-left-style: solid; color: var(--ink-2); z-index: 2; touch-action: auto; }
+.ag-ev.st-annule b, .ag-ev.st-annule .ag-ev-h { text-decoration: line-through; text-decoration-thickness: 2px; color: var(--ink-2); font-weight: 600; }
+.ag-smsok, .ag-aprev, .ag-prev { float: right; display: inline-flex; align-items: center; margin-left: 4px; border-radius: 5px; font-size: 11px; font-weight: 700; line-height: 1.3; padding: 1px 5px; white-space: nowrap; }
+.ag-smsok { background: #1f7a3d; color: #fff; padding: 1px 4px; }
+.ag-aprev { background: #b45309; color: #fff; }
+.ag-prev { background: var(--surface); color: var(--ink-2); }
+.ag-sv-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ag-sv-note + .ag-sv-note { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.ag-sv-note small { display: block; color: var(--ink-2); }
+[data-rappels], .ag-barre .btn { position: relative; }
+.btn.brille { border-color: #e07b00; box-shadow: 0 0 0 2px rgba(224, 123, 0, .45); animation: brille 1.8s ease-in-out infinite; }
+@keyframes brille { 50% { box-shadow: 0 0 0 5px rgba(224, 123, 0, .55), 0 0 18px rgba(224, 123, 0, .6); } }
+@media (prefers-reduced-motion: reduce) { .btn.brille { animation: none; } }
+.btn .nav-nb { top: -7px; right: -7px; }
+.rg-fiche { grid-template-columns: 220px minmax(0, 1fr); min-height: 440px; }
+.rg-nb { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rg-fiche .pm-nav button { width: 100%; }
+@media (max-width: 860px) { .rg-fiche { grid-template-columns: minmax(0, 1fr); min-height: 0; } .rg-fiche .pm-nav button { width: auto; } }
+.rg-fiche h4:first-child { margin-top: 4px; }
+tr.annule td { color: var(--ink-2); text-decoration: line-through; }
+tr.annule td:last-child { text-decoration: none; }
+tr.ici { background: var(--accent-soft); }
+.pt-stats { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 4px 0 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pt-stats b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.pt-stats span { color: var(--ink-2); font-weight: 600; }
+.pt-stats small { display: block; color: var(--ink-2); font-size: 12.5px; }
+.pt-stats .mal b, .pt-stats .mal span { color: var(--danger); }
+.ai-modes { margin-bottom: 14px; }

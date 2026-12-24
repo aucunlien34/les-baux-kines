@@ -14,6 +14,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Liaison directe avec le PC : envoi immédiat -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
 
     <application
         android:label="LBK Rappels SMS"
@@ -41,6 +45,7 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".Liaison" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".SentReceiver" android:exported="false" />
         <receiver android:name=".DeliveryReceiver" android:exported="false" />

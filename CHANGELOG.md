@@ -1,5 +1,33 @@
 # Nouveautés
 
+## 2.6.0
+
+**Annuler des rendez-vous**
+- **Clic droit sur le nom ou la date › « Annuler… »** : à partir de maintenant (journée en cours), la journée, jusqu’à une heure (13 h par défaut), à partir d’une heure (13 h par défaut), ou une période avec dates et heures. Tout reste modifiable avant de valider.
+- **Annulé par le patient ou par le cabinet** : par le patient, aucun message. Par le cabinet, le patient est prévenu par SMS ou e-mail, ou noté à appeler. Les annulations de masse viennent toujours du cabinet.
+- **Rendez-vous annulés** : ils restent dans l’agenda, barrés, jusqu’à ce qu’on les efface. Un logo SMS avec une coche indique que le patient a reçu le message.
+- **Patients non prévenus** : relance par SMS ou e-mail depuis Rappels › Annulations.
+
+**Rappels**
+- **Envoi immédiat** : le PC garde une liaison avec l’appli SMS et l’envoi forcé part aussitôt. Demande l’appli SMS 1.4.
+- **Notification Windows à chaque vague** : « Envoi SMS : 12/12 ✓ » et le nombre de SMS restant à envoyer. En cas d’échec, l’erreur est indiquée.
+- **Heure d’envoi** affichée dans « À envoyer ».
+- Le bouton « Rappels » brille tant que des patients ne sont pas prévenus.
+- Menu à gauche, comme dans les Paramètres.
+- **Installation de l’appli SMS** : le QR code ouvre une page qui passe par Chrome, car certains navigateurs bloquent le téléchargement.
+
+**Fiches**
+- **Fiche rendez-vous et fiche patient** avec un menu à gauche, ouvertes sur les rendez-vous à venir, avec le nom et le prénom du patient.
+- **Absences** excusées et non excusées, avec leur part sur le total des rendez-vous.
+- Les soins à domicile ne figurent plus dans la fiche rendez-vous.
+
+**Agenda**
+- **Chronique / report auto** (ex-« patient chronique ») : liste imprimable, numérotée, avec jours, horaires et nombre de séances par semaine.
+- **Notes** lisibles au survol de la souris.
+- Plus d’alerte « À vérifier » quand plusieurs créneaux sont ouverts en même temps.
+- « Sa semaine » et « Sa journée » retirés du clic droit.
+- Les PDF de rendez-vous ne sont plus enregistrés sur le disque.
+
 ## 2.5.0
 
 **Planning**

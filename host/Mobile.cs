@@ -42,6 +42,22 @@ namespace LesBauxKines
         DateTime codeUntil;
         int codeFails;
 
+        // Liaison directe avec l'appli SMS : sa demande reste ouverte, on y répond dès qu'un SMS est prêt
+        long reveilNo = DateTime.UtcNow.Ticks / 10000000;
+        TaskCompletionSource<bool> reveil = new TaskCompletionSource<bool>();
+        int enAttente;
+        DateTime derniereAttente = DateTime.MinValue;
+        public int Reveiller()
+        {
+            TaskCompletionSource<bool> t;
+            int n;
+            lock (gate) { reveilNo++; t = reveil; reveil = new TaskCompletionSource<bool>(); n = enAttente; }
+            Task.Run(() => t.TrySetResult(true));
+            return n;
+        }
+        // L'appli SMS est-elle reliée en ce moment ? (elle se reconnecte en quelques secondes entre deux attentes)
+        public bool Reliee() { lock (gate) return enAttente > 0 || (DateTime.UtcNow - derniereAttente).TotalSeconds < 5; }
+
         public Action<string, object> Emit = delegate { };
         public string NomErreur;
         public string NomReseau;                           // « baux-kines.local » (Mdns.cs), adresse fixe pour le téléphone
@@ -224,6 +240,26 @@ namespace LesBauxKines
                 tel.LastSeen = DateTime.Now.ToString("s");
                 if (OnApi == null) { await Repondre(s, 503, "application/json", Err("Application PC pas encore prête.")); return; }
 
+                if (chemin == "/api/attendre" && methode == "POST")
+                {
+                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps)) ?? new Dictionary<string, object>();
+                    long vu = req.ContainsKey("n") ? Convert.ToInt64(req["n"]) : 0;
+                    int sec = req.ContainsKey("s") ? Math.Max(1, Math.Min(280, Convert.ToInt32(req["s"]))) : 60;
+                    Task attente = null;
+                    lock (gate) { if (vu == reveilNo) { attente = reveil.Task; enAttente++; } derniereAttente = DateTime.UtcNow; }
+                    if (attente != null)
+                    {
+                        // Téléphone parti sans prévenir : la lecture se termine, inutile d'attendre la fin du délai
+                        var parti = s.ReadAsync(new byte[1], 0, 1);
+                        try { await Task.WhenAny(attente, parti, Task.Delay(sec * 1000)); }
+                        finally { lock (gate) { enAttente--; derniereAttente = parti.IsCompleted ? DateTime.MinValue : DateTime.UtcNow; } }
+                        var _ = parti.ContinueWith(x => { var e = x.Exception; });
+                        if (parti.IsCompleted) return;
+                    }
+                    long no; lock (gate) no = reveilNo;
+                    await Repondre(s, 200, "application/json", Json(new Dictionary<string, object> { { "n", no } }));
+                    return;
+                }
                 if (chemin == "/api/etat")
                 {
                     string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name }, { "telephoneId", tel.Id } }));

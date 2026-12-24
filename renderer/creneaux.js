@@ -35,7 +35,7 @@ function crMoteur(c) {
     else if (!agOuvert(date)) j = { non: 'cabinet fermé', ferie: true };
     else if (abs && !abs.remplace) j = { non: 'kiné absent' };
     else if (patientPris.has(date)) j = { non: 'patient déjà pris ce jour-là', deja: true };
-    else j = { plages: agPlages(t, date), abs, rdv: agRdvDuJour(date, t).filter((r) => r.id !== c.sauf).map((r) => ({ a: agMin(r.heure), b: agMin(r.heure) + (Number(r.duree) || 0), mats: r.materiels || [], perso: r.type === 'perso' })), multi: agMultiples(t, date), seances: agSeancesGroupe(t, date) };
+    else j = { plages: agPlages(t, date), abs, rdv: agRdvDuJour(date, t).filter((r) => r.id !== c.sauf).map((r) => ({ a: agMin(r.heure), b: agMin(r.heure) + (Number(r.duree) || 0), mats: r.materiels || [], perso: r.type === 'perso' })), multi: agOuvertures(t, date), seances: agSeancesGroupe(t, date) };
     jours.set(k, j);
     return j;
   };

@@ -900,7 +900,7 @@ async function ecranAgenda() {
   const k = j.praticiens.find((t) => t.id === j.praticienId);
   entete('Agenda', k ? k.nom : '', true, true);
   // Rendez-vous et créneaux libres, dans l'ordre de la journée
-  const lignes = [...j.rdv.map((r) => ({ t: r.heure, r })), ...j.libres.map((l) => ({ t: l.debut, l }))].sort((a, b) => a.t.localeCompare(b.t) || (a.r ? -1 : 1));
+  const lignes = [...j.rdv.concat(j.annules || []).map((r) => ({ t: r.heure, r })), ...j.libres.map((l) => ({ t: l.debut, l }))].sort((a, b) => a.t.localeCompare(b.t) || (a.r ? -1 : 1));
   ecran.innerHTML = `
     <div class="sel-kine" style="--c:${esc(k ? k.couleur : '')}"><i></i><select class="champ" id="jKine" aria-label="Kiné">${j.praticiens.map((t) => `<option value="${esc(t.id)}" ${t.id === j.praticienId ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select></div>
     <div class="pm-nav"><button class="btn" id="jPrec">‹</button><b>${esc(j.titre)}</b><button class="btn" id="jSuiv">›</button></div>
@@ -1016,7 +1016,7 @@ async function ecranAbsenceSuivi(op) {
   if (d.fini) { $('#ecran').innerHTML = '<div class="vide">Les rendez-vous ont été rétablis.</div>'; return; }
   entete('Patients prévenus', d.titre, true, true);
   const ordre = { non: 0, echec: 0, cours: 1, envoye: 2 }, aSms = d.patients.filter((p) => p.sms);
-  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Touchez « Prévenu » après l’appel.` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent dans les 5 minutes par le téléphone du cabinet. S’il n’est pas disponible, envoyez-les depuis ce téléphone.' : 'Tous les patients ont été prévenus.'}</div>
+  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Touchez « Prévenu » après l’appel.` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent par le téléphone du cabinet. S’il n’est pas disponible, envoyez-les depuis ce téléphone.' : 'Tous les patients ont été prévenus.'}</div>
     ${d.patients.sort((a, b) => ordre[a.genre] - ordre[b.genre]).map((p) => `<div class="carte"><b>${esc(p.nom)}</b><div class="small muted">${esc(p.rdvs.join(', '))}</div>
       <div class="small ab-e ${p.genre}">${esc(p.etat)}${p.detail ? ` <span class="muted">${esc(p.detail)}</span>` : ''}</div>
       ${p.sms || p.parMain ? `<div class="actions" style="margin:8px 0 0">${p.sms ? `<button class="btn" data-smsp="${esc(p.id)}">SMS depuis ce téléphone</button>` : `<button class="btn" data-smsnon="${esc(p.id)}">Pas envoyé</button>`}</div>` : ''}
@@ -1048,7 +1048,7 @@ function carteRdv(r, k) {
   const p = r.patient || {};
   return `<button class="item ag-rdv-m st-${r.statut || 'prevu'}" data-r="${esc(r.id)}" style="--c:${esc(k ? k.couleur : '')}"><span class="bande"></span><span class="corps">
     <span class="l1"><span class="ag-h">${esc(r.heure)}</span> ${esc(p.nom || 'Patient supprimé')}${r.domicile ? ' 🏠' : ''}${r.statut === 'venu' ? ' ✓' : ''}</span>
-    <span class="l2">${esc(r.duree)} min${r.motif ? ' · ' + esc(r.motif) : ''}${r.statut && r.statut !== 'venu' ? ` · <b>${esc(STATUTS[r.statut])}</b>` : ''}</span>
+    <span class="l2">${esc(r.duree)} min${r.motif ? ' · ' + esc(r.motif) : ''}${r.statut && r.statut !== 'venu' ? ` · <b>${esc(r.statutTexte || STATUTS[r.statut])}</b>${r.prevenu ? ' · ' + esc(r.prevenu) : ''}` : ''}</span>
     ${r.materiels.length ? `<span class="l2">${r.materiels.map((m) => `<span class="tag">${esc(m)}</span>`).join(' ')}</span>` : ''}</span></button>`;
 }
 
@@ -1074,20 +1074,21 @@ async function ecranRdv(id) {
       ${r.motif ? `<div style="margin-top:6px">${esc(r.motif)}</div>` : ''}
       ${r.note ? `<div class="muted small" style="margin-top:4px">${esc(r.note)}</div>` : ''}
       ${r.materiels.length ? `<div style="margin-top:6px">${r.materiels.map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}</div>` : ''}
-      ${r.statut ? `<div style="margin-top:6px"><span class="tag ${r.statut === 'venu' ? 'ok' : 'terre'}">${esc(STATUTS[r.statut])}</span></div>` : ''}
+      ${r.statut ? `<div style="margin-top:6px"><span class="tag ${r.statut === 'venu' ? 'ok' : 'terre'}">${esc(r.statutTexte || STATUTS[r.statut])}</span> ${r.prevenu ? `<span class="small">${esc(r.prevenu)}</span>` : ''}</div>` : ''}
     </div>
     ${d.prochains.length ? `<h2>Prochains rendez-vous</h2><div class="carte small">${d.prochains.map(esc).join('<br>')}</div>` : ''}
     ${r.type === 'perso' ? '' : `<h2>Présence</h2>
     <div class="choix" id="stats">${['', 'venu', 'excuse', 'absent'].map((s) => `<button data-st="${s}" class="${(r.statut || '') === s ? 'on' : ''}">${esc(STATUTS[s])}</button>`).join('')}</div>`}
     <div class="actions" style="margin-top:16px"><button class="btn" id="rModif">✎ Modifier / déplacer</button></div>
     ${p ? '<button class="btn large" id="rListe">✉️ Envoyer ses rendez-vous au patient</button>' : ''}
-    ${r.statut !== 'annule' ? '<button class="btn large" id="rAnnuler" style="color:var(--danger)">Annuler le rendez-vous</button>' : ''}`;
-  const statut = async (st) => {
-    try { await agApi({ action: 'statut', id, statut: st }); toast(st === 'annule' ? 'Rendez-vous annulé' : 'Enregistré', 1500); retour(); } catch (e) { toast(e.message, 3500); }
+    ${r.statut === 'annule' ? '<button class="btn large" id="rRetablir">Rétablir le rendez-vous</button>' : r.type === 'perso' ? '<button class="btn large" data-annule="patient" style="color:var(--danger)">Annuler le rendez-vous</button>' : '<h2>Annuler</h2><div class="actions"><button class="btn" data-annule="patient" style="color:var(--danger)">Annulé par le patient</button><button class="btn" data-annule="cabinet" style="color:var(--danger)">Annulé par le cabinet</button></div>'}`;
+  const statut = async (st, par = '') => {
+    try { const x = await agApi({ action: 'statut', id, statut: st, par }); toast(st !== 'annule' ? 'Enregistré' : { sms: 'Annulé, SMS en cours d’envoi', mail: 'Annulé, e-mail en cours d’envoi', appel: 'Annulé : patient à appeler' }[x.canal] || 'Rendez-vous annulé', x.canal ? 3000 : 1500); retour(); } catch (e) { toast(e.message, 3500); }
   };
   $$('#stats [data-st]').forEach((b) => b.onclick = () => statut(b.dataset.st));
   $('#rModif').onclick = () => aller(ecranRdvForm, { ...r, patientId: p ? p.id : '', patientNom: p ? p.nom : '' });
-  if ($('#rAnnuler')) $('#rAnnuler').onclick = () => { if (confirm('Annuler ce rendez-vous ?')) statut('annule'); };
+  $$('[data-annule]').forEach((b) => b.onclick = () => { const cab = b.dataset.annule === 'cabinet'; if (confirm(cab ? 'Annuler ce rendez-vous et prévenir le patient (SMS ou e-mail) ?' : 'Annuler ce rendez-vous ?')) statut('annule', b.dataset.annule); });
+  if ($('#rRetablir')) $('#rRetablir').onclick = () => statut('');
   if ($('#rListe')) $('#rListe').onclick = () => aller(ecranEnvoiListe, p.id, p.nom);
   if ($('#rFiche')) $('#rFiche').onclick = () => aller(ecranPatient, p.id);
   $$('[data-telm]').forEach((b) => b.onclick = () => feuilleTel(p.id, p.nom, b.dataset.telm));
@@ -1428,7 +1429,7 @@ async function ecranRappelsSms() {
   const hotes = [...new Set([...(nomLocal ? [] : [location.host]), ...String(d.adresses || '').split(',').filter(Boolean), location.host])].join(',');
   const blocAuto = /Android/i.test(navigator.userAgent) ? `<div class="sms-auto"><b>Envoi automatique</b>
       <p class="muted small">Avec l’appli Android « LBK Rappels SMS », ce téléphone envoie les rappels tout seul, à l’heure de chaque paquet.</p>
-      <a class="btn" target="_blank" href="https://github.com/aucunlien34/les-baux-kines/releases/latest/download/LBK-Rappels-SMS.apk">1. Télécharger et installer l’appli</a>
+      <a class="btn" target="_blank" href="sms.html">1. Télécharger et installer l’appli</a>
       <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></div>` : '';
   $('#ecran').innerHTML = blocAuto + (d.liste.length ? paquets.map((k) => {
     const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length;

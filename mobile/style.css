@@ -228,3 +228,5 @@ input.champ[type=date] { min-height: 48px; }
 .ab-e.non, .ab-e.echec { color: var(--danger); }
 .ab-e.cours { color: var(--ink-2); }
 #jAbsence { width: 100%; margin-top: 6px; }
+.ag-rdv-m.st-annule { opacity: .75; }
+.ag-rdv-m.st-annule .l1 { text-decoration: line-through; }

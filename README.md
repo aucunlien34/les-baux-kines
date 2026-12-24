@@ -13,6 +13,8 @@ Application Windows de création de contrats de remplacement de masseur-kinésit
 
 Données (annuaire, historique, conditions mémorisées, paramètres) : `%APPDATA%\Les Baux Kinés\les-baux-kines-data.json` (+ `.bak`).
 Export et restauration depuis **Paramètres**.
+**Annulations et envoi immédiat (2.6.0)** : un rendez-vous annulé porte `annulePar` (`patient` / `cabinet`) et reste affiché barré jusqu’à `annuleEfface`. L’appli SMS 1.4 garde une liaison ouverte (`Liaison.java`, service de premier plan) sur `POST /api/attendre` ; `mobile:reveil` la fait répondre aussitôt, la tournée d’AlarmManager reste en secours. Vagues d’envoi et notification Windows : `rpVagues`, `rpSurveiller` (rappels.js), commande `notifier`. PDF de rendez-vous : dossier temporaire (`agPdfTemp`), vidé automatiquement. `mobile/sms.html` : page d’installation de l’APK, ouvre Chrome par le schéma `googlechrome`.
+
 **Applis mobiles (2.5.0)** : chaque release contient `LBK-Rappels-SMS.apk` (copie de `mobile/lbk-sms.apk` par le workflow), adresse fixe `releases/latest/download/LBK-Rappels-SMS.apk` (`SMS_APK`, telephone.js) : ne pas renommer ce fichier. `app:info` donne la version fournie (`smsAppli`), `telNoterSms` retient celle de chaque téléphone (`telephones[].smsVersion`). Utilisateur du téléphone : `telephones[].moi` (synchronisé, le PC fait foi ; action mobile `telMoi`). Les réponses `/api/agenda` portent `versionPc` : l’application web ouverte se recharge si elle change.
 
 **Affichage (2.5.0)** : `localStorage` `lbk-sombre` (classe `sombre`) et `lbk-aides` (classe `aides`) sur `body` ; un texte d’explication porte la classe `aide`, `hint`, `pm-intro` ou `pm-desc`, masquée par défaut. Pas de couleur claire en dur dans styles.css : `var(--surface)`, `var(--gris)`…

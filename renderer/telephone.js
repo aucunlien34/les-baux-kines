@@ -204,8 +204,7 @@ window.addEventListener('lbk:mobile:paired', async (e) => {
 
 // Installation de Tailscale sur les téléphones : fiche de l'appli dans chaque magasin
 const TS_STORES = [['iPhone', 'App Store', 'https://apps.apple.com/fr/app/tailscale/id1470499037'], ['Android', 'Google Play', 'https://play.google.com/store/apps/details?id=com.tailscale.ipn']];
-// Appli Android des SMS : jointe à chaque version publiée sur GitHub, adresse toujours la même (https : Chrome la télécharge sans blocage)
-const SMS_APK = 'https://github.com/aucunlien34/les-baux-kines/releases/latest/download/LBK-Rappels-SMS.apk';
+// Appli Android des SMS : installée depuis mobile/sms.html, qui ouvre Chrome (dans Edge, le téléchargement reste bloqué à 100 %)
 // « 1.10 » après « 1.9 »
 const versionAvant = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
 const smsAppliEnRetard = (v) => { const n = (S.info && S.info.smsAppli) || ''; return !!(v && n && versionAvant(v, n)); };
@@ -236,9 +235,8 @@ function telephoneSectionHTML() {
     <section class="card"><h3>Appli SMS du cabinet <span class="tag grey">Android</span></h3>
       <p class="muted small pm-intro">Sur le téléphone qui envoie les rappels SMS.</p>
       <div class="ts-qr" style="margin-top:0">
-        <figure><div class="tel-qr">${qrTel(SMS_APK)}</div><figcaption><b>Installer</b><span class="muted small">LBK Rappels SMS ${esc((S.info && S.info.smsAppli) || '')}</span></figcaption></figure>
-        <div class="tel-sms"><button class="btn primary" data-tel-qrsms>Connecter l’appli SMS…</button>
-          <p class="small">Avec l’appareil photo, puis « Ouvrir » dans Chrome. Android demande d’autoriser Chrome à installer des applis, la première fois seulement.</p></div>
+        <div class="tel-sms"><button class="btn primary" data-tel-qrsms>Installer ou connecter l’appli SMS…</button>
+          <span class="muted small">Version ${esc((S.info && S.info.smsAppli) || '')}</span></div>
       </div>
     </section>
     <section class="card"><h3>Accès hors du cabinet <span class="tag grey">Ce PC</span></h3>

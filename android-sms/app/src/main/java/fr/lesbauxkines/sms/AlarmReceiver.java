@@ -16,7 +16,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         final Context app = c.getApplicationContext();
         final PendingResult pr = goAsync();
         new Thread(() -> {
-            try { Envoi.tourner(app, false); }
+            try { Liaison.demarrer(app); Envoi.tourner(app, false); }
             finally { planifier(app, Envoi.reste ? RAPIDE : NORMAL); pr.finish(); }
         }).start();
     }

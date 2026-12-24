@@ -230,7 +230,7 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
   if (!prats.some((t) => t.id === base.praticienId)) { const t = P.get(base.praticienId); if (t) prats.push(t); else if (prats[0]) base.praticienId = prats[0].id; }
   const jours = [1, 2, 3, 4, 5, 6, 0].filter((j) => rg.jours.includes(j) || j === base.jour);
   const m = modal({
-    title: c ? 'Modifier chaque semaine' : 'Rendez-vous chaque semaine (patient chronique)',
+    title: 'Chronique / report auto' + (c ? ' — ' + agNomPatient(agPatient(c.patientId)) : ''),
     wide: true,
     body: `<div id="chMemeJour" class="ag-meme-jour" role="alert" hidden></div>
       <div class="field"><span>Patient</span><div id="chPatient"></div></div>
@@ -374,7 +374,8 @@ function renderChroniques(box) {
       <select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select>
       <span class="muted small">${nbPat} patient${nbPat > 1 ? 's' : ''}, ${miens.length} rendez-vous par semaine</span>
       <span style="flex:1"></span>
-      <button class="btn" data-chnouveau>${ico('calplus')}Rendez-vous chaque semaine</button>
+      ${icoBtn('data-chimprimer', 'imprimer', 'Imprimer la liste des patients chroniques')}
+      <button class="btn" data-chnouveau>${ico('calplus')}Chronique / report auto</button>
     </div>
     <p class="hint" style="margin:0 0 8px">Semaine type : tout ce qui est placé ici se reporte chaque semaine dans l’agenda, jusqu’à ce que vous l’arrêtiez. Cliquez sur un emplacement pour ajouter, glissez pour déplacer.</p>
     ${sans.length ? `<div class="notice warn ch-sans"><b>Patients chroniques sans rendez-vous chaque semaine :</b> ${sans.slice(0, 30).map((p) => `<button type="button" class="btn sm" data-chsans="${esc(p.id)}">${esc(agNomPatient(p))}</button>`).join(' ')}</div>` : ''}
@@ -400,6 +401,10 @@ function renderChroniques(box) {
     </div>`;
   $('#chKine', box).onchange = (e) => { AGV.prat = e.target.value; renderChroniques(box); };
   $('[data-chnouveau]', box).onclick = () => ouvrirChronique(null, { praticienId: prat });
+  $('[data-chimprimer]', box).onclick = async () => {
+    const v = await choice({ title: 'Imprimer les patients chroniques', message: 'Liste numérotée, avec les horaires de chaque semaine.', options: [['kine', agNomPrat(prat), true], ['tous', 'Tout le cabinet']] });
+    if (v) chImprimer(v === 'kine' ? prat : '');
+  };
   $$('[data-chsans]', box).forEach((b) => b.onclick = () => ouvrirChronique(null, { patientId: b.dataset.chsans, praticienId: prat }));
   const det = $('.ch-placer', box);
   if (det) det.ontoggle = () => { AGX.chPlacer = det.open; ajuster(); };
@@ -474,13 +479,33 @@ function renderChroniques(box) {
   $('.ag-tete', box).style.setProperty('--sb', (corps.offsetWidth - corps.clientWidth) + 'px');
 }
 
+// Liste imprimable : « 1. DUPOND Jean. Mardi 13h, Jeudi 17h15 … 2x/semaine », une liste par kiné, par ordre alphabétique
+function chLignes(prat) {
+  const g = new Map(), h = (x) => Number(x.slice(0, 2)) + 'h' + x.slice(3, 5).replace('00', '');
+  for (const c of chListe().filter((x) => x.praticienId === prat && chEnCours(x) && agPatient(x.patientId))) { if (!g.has(c.patientId)) g.set(c.patientId, []); g.get(c.patientId).push(c); }
+  return [...g].map(([id, l]) => ({ nom: agNomPatient(agPatient(id)), n: l.length, quand: l.sort((a, b) => (a.jour + 6) % 7 - (b.jour + 6) % 7 || a.heure.localeCompare(b.heure)).map((c) => capitaliser(JOURS[c.jour]) + ' ' + h(c.heure)).join(', ') })).sort((a, b) => norm(a.nom).localeCompare(norm(b.nom)));
+}
+async function chImprimer(prat) {
+  const kines = agPraticiens().filter((t) => !prat || t.id === prat).map((t) => ({ t, l: chLignes(t.id) })).filter((x) => x.l.length);
+  if (!kines.length) return toast('Aucun patient chronique à imprimer.', 'err');
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+    * { box-sizing: border-box; } body { font-family: 'Segoe UI', Arial, sans-serif; color: #2a2825; margin: 0; padding: 4mm 2mm; font-size: 13px; }
+    h1 { font-family: Georgia, serif; font-size: 18px; color: #2f6f73; margin: 0 0 10px; border-bottom: 2px solid #2f6f73; padding-bottom: 6px; } h2 { font-size: 14.5px; margin: 18px 0 4px; break-after: avoid; }
+    .l { display: flex; gap: 8px; padding: 5px 4px; border-bottom: 1px solid #ece6dc; break-inside: avoid; } .l i { font-style: normal; width: 26px; text-align: right; color: #6b655c; } .l span { flex: 1; } .l em { font-style: normal; font-weight: 700; white-space: nowrap; }
+  </style></head><body><h1>Patients chroniques</h1>${kines.map(({ t, l }) => `<h2>${esc(P.display(t))} (${l.length} patient${l.length > 1 ? 's' : ''})</h2>${l.map((x, i) => `<div class="l"><i>${i + 1}.</i><span><b>${esc(x.nom)}</b>. ${esc(x.quand)}</span><em>${x.n}x/semaine</em></div>`).join('')}`).join('')}</body></html>`;
+  try {
+    const res = await agPdfTemp({ html, fileName: cleanName(`Patients chroniques${prat ? ' ' + agNomPrat(prat) : ''} ${D.today()}`) + '.pdf', footer: 'Patients chroniques, ' + D.fr(D.today()) });
+    if (!res.ok && !res.canceled) toast(res.error || 'La création du PDF a échoué.', 'err');
+  } catch (x) { toast('Erreur : ' + x.message, 'err'); }
+}
+
 // Clic droit sur un patient chronique
 function chMenu(e, c) {
   const p = agPatient(c.patientId), contact = p && (rpMobile(p) || rpMailOk(p.email)), tel = p ? rpMobile(p) || p.tel || p.tel2 || '' : '';
   const pro = AG.rdv.filter((r) => r.chroniqueId === c.id && agActif(r) && r.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date))[0];
   const b = (k, ic, lib, info = '', off = false, cl = '') => `<button type="button" role="menuitem" class="${cl}" data-mr="${k}" ${off ? 'disabled' : ''}>${ico(ic, 17)}<b>${esc(lib)}</b>${info ? `<span>${esc(info)}</span>` : ''}</button>`;
   ouvrirMenuAgenda(e, 'menu-rdv', `<div class="menu-tel-tete">${esc(agNomPatient(p))} · chaque ${esc(JOURS[c.jour])} à ${esc(c.heure)}</div>
-    ${b('modifier', 'crayon', 'Modifier chaque semaine…')}
+    ${b('modifier', 'crayon', 'Chronique / report auto…')}
     ${b('ajouter', 'calplus', 'Autre rendez-vous chaque semaine…')}
     ${b('voir', 'calplus', 'Voir dans l’agenda', pro ? 'prochain : ' + D.dayShort(pro.date) : 'aucun à venir', !pro)}
     ${b('fiche', 'patient', 'Fiche du patient', '', !p)}
@@ -501,7 +526,7 @@ function chMenuLibre(e, r) {
   const date = chProchainJour(r.jour, D.today()), ici = agCreneauxIci(r.praticienId, date, r.heure).filter((x) => x.hebdo);
   const chaqueSemaine = (x) => { ouvrirAjoutCreneau({ praticienId: r.praticienId, date, heure: r.heure }, x); const s = $('#crRep'); if (s) s.value = '1'; };
   ouvrirMenuAgenda(e, 'menu-plan', `<div class="menu-tel-tete">Chaque ${esc(JOURS[r.jour])} à ${esc(r.heure)} · ${esc(agNomPrat(r.praticienId))}</div>
-    <button type="button" role="menuitem" data-mp="patient"><b>Patient chronique</b><span>rendez-vous reporté chaque semaine</span></button>
+    <button type="button" role="menuitem" data-mp="patient"><b>Chronique / report auto</b></button>
     <button type="button" role="menuitem" data-mp="creneau"><b>Créneau</b><span>ajouter : travail, plusieurs patients à la fois, matériel…</span></button>
     ${ici.length ? '<hr>' : ''}${ici.map((c, i) => `<button type="button" role="menuitem" data-mp="modifier:${i}"><b>${c.genre === 'travail' ? 'Modifier les heures de travail' : 'Modifier le créneau'}</b><span>${esc(agNomCreneau(c))}</span></button>${c.genre === 'travail' ? '' : `<button type="button" role="menuitem" data-mp="retirer:${i}"><b>Retirer le créneau</b><span>${esc(agNomCreneau(c))}</span></button>`}`).join('')}`, (k) => {
     if (k === 'patient') return ouvrirChronique(null, r);
@@ -513,5 +538,5 @@ function chMenuLibre(e, r) {
 // Fiche du patient : ses rendez-vous de chaque semaine
 function chFicheHTML(p) {
   const l = chDuPatient(p.id);
-  return `<h4>Chaque semaine (${l.length})</h4><div class="ag-doms">${l.map((c) => `<button type="button" class="ag-dom" data-chc="${esc(c.id)}" title="Modifier ou arrêter"><b>${ico('repeter', 15)} ${esc(capitaliser(JOURS[c.jour]))} à ${esc(c.heure)}</b><span class="muted small">${esc(agNomPrat(c.praticienId))} · ${[c.debut > D.today() ? 'dès le ' + D.fr(c.debut) : '', c.fin ? 'jusqu’au ' + D.fr(c.fin) : ''].filter(Boolean).map(esc).join(', ') || 'sans fin'}</span></button>`).join('')}<button type="button" class="btn sm" data-chplus>+ Rendez-vous chaque semaine</button></div>`;
+  return `<h4>Chaque semaine (${l.length})</h4><div class="ag-doms">${l.map((c) => `<button type="button" class="ag-dom" data-chc="${esc(c.id)}" title="Modifier ou arrêter"><b>${ico('repeter', 15)} ${esc(capitaliser(JOURS[c.jour]))} à ${esc(c.heure)}</b><span class="muted small">${esc(agNomPrat(c.praticienId))} · ${[c.debut > D.today() ? 'dès le ' + D.fr(c.debut) : '', c.fin ? 'jusqu’au ' + D.fr(c.fin) : ''].filter(Boolean).map(esc).join(', ') || 'sans fin'}</span></button>`).join('')}<button type="button" class="btn sm" data-chplus>+ Chronique / report auto</button></div>`;
 }

@@ -63,6 +63,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Liaison.demarrer(this);
+        ui.removeCallbacks(suivre); ui.postDelayed(suivre, 3000);
         // Retour de l'écran « Installer des applis inconnues » : la mise à jour reprend si l'autorisation est donnée
         if (!Config.etat(this, "majApresAutorisation").isEmpty() && getPackageManager().canRequestPackageInstalls()) {
             Config.setEtat(this, "majApresAutorisation", "");
@@ -71,6 +73,10 @@ public class MainActivity extends Activity {
         rafraichir();
         if (Config.pret(this)) new Thread(() -> { Maj.verifier(getApplicationContext(), false); ui.post(this::rafraichir); }).start();
     }
+
+    /** Écran ouvert : état relu toutes les 3 secondes. */
+    private final Runnable suivre = new Runnable() { public void run() { rafraichir(); ui.postDelayed(this, 3000); } };
+    @Override protected void onPause() { super.onPause(); ui.removeCallbacks(suivre); }
 
     /** lbksms://config?pc=hote1:port,hote2:port&k=jeton : connexion en un appui depuis l'appli web du PC. */
     private void lireLien(Intent i) {
@@ -85,6 +91,7 @@ public class MainActivity extends Activity {
         Config.journal(this, "Connecté au PC (" + pc + ")");
         champPc.setText(pc);
         toast("Appli connectée au PC du cabinet.");
+        Liaison.demarrer(this);
         verifier(false);
         AlarmReceiver.planifier(this, 5000);
     }
@@ -123,7 +130,7 @@ public class MainActivity extends Activity {
         actif.setTextSize(16);
         actif.setTextColor(TEXTE);
         actif.setChecked(Config.actif(this));
-        actif.setOnCheckedChangeListener((v, on) -> { Config.setActif(this, on); AlarmReceiver.planifier(this, 5000); rafraichir(); });
+        actif.setOnCheckedChangeListener((v, on) -> { Config.setActif(this, on); Liaison.demarrer(this); AlarmReceiver.planifier(this, 5000); rafraichir(); });
         l.addView(actif, marge());
 
         Button maint = bouton("Vérifier et envoyer maintenant", true);
@@ -138,7 +145,7 @@ public class MainActivity extends Activity {
         l.addView(file, marge());
 
         l.addView(texte("Connexion au PC", 18, TEXTE, true), marge());
-        l.addView(texte("Sur le PC : Agenda → Rappels → « Connecter l'appli SMS (QR code) », puis scannez le QR code affiché.", 13, GRIS, false));
+        l.addView(texte("Sur le PC : Agenda → Rappels → « Installer ou connecter l'appli SMS », puis scannez le QR code affiché.", 13, GRIS, false));
         Button scan = bouton("Scanner le QR code du PC", true);
         scan.setOnClickListener(v -> scanner());
         l.addView(scan, marge());
@@ -173,6 +180,7 @@ public class MainActivity extends Activity {
             b.append(Config.actif(this) ? "Envoi automatique : activé" : "Envoi automatique : en pause");
             String c = Config.etat(this, "contact"), e = Config.etat(this, "erreur"), r = Config.etat(this, "resume"), pl = Config.etat(this, "planifie");
             b.append("\nPC : ").append(Config.etat(this, "hote").isEmpty() ? Config.adresses(this).split(",")[0] : Config.etat(this, "hote"));
+            if (Config.actif(this)) b.append(Liaison.connecte ? "\n✓ Liaison directe : les SMS partent aussitôt" : "\n⚠ Liaison directe coupée : vérification toutes les 5 minutes");
             b.append("\nDernier contact : ").append(c.isEmpty() ? "—" : c);
             if (!r.isEmpty()) b.append("\n").append(r);
             if (!pl.isEmpty() && Config.actif(this)) b.append("\nProchaine vérification : ").append(new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date(Long.parseLong(pl))));
@@ -219,7 +227,7 @@ public class MainActivity extends Activity {
                     Config.setToken(this, r.getString("token"));
                     Config.setActif(this, true);
                     Config.journal(this, "Associé au PC " + r.optString("pc") + " (" + h + ")");
-                    ui.post(() -> { toast("Appli connectée au PC du cabinet."); champPc.setText(Config.adresses(this)); champCode.setText(""); verifier(false); AlarmReceiver.planifier(this, 5000); });
+                    ui.post(() -> { toast("Appli connectée au PC du cabinet."); champPc.setText(Config.adresses(this)); champCode.setText(""); Liaison.demarrer(this); verifier(false); AlarmReceiver.planifier(this, 5000); });
                     return;
                 } catch (Api.Refus e) {
                     erreur = e.getMessage(); break; // code refusé (expiré, déjà utilisé) : inutile d'essayer les autres adresses

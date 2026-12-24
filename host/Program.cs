@@ -170,6 +170,7 @@ namespace LesBauxKines
             menu.Items.Add(ouvrir);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Quitter", null, (s, e) => Quitter()));
+            ViderPdfTemp(0);
             tray = new NotifyIcon
             {
                 Icon = Icon ?? SystemIcons.Application,
@@ -641,6 +642,12 @@ namespace LesBauxKines
                     string payload = json.Serialize(new Dictionary<string, object> { { "nom", nom }, { "data", Convert.ToBase64String(File.ReadAllBytes(src)) }, { "telephone", Str(args, "telephone") } });
                     return json.Deserialize<Dictionary<string, object>>(await lan.EnvoyerFichier(pc, payload));
                 }
+                case "mobile:reveil": return mobile.Reveiller();
+                case "mobile:reliee": return mobile.Reliee();
+                case "notifier":
+                    // Notification Windows (centre de notifications) ; un clic ouvre l'application
+                    tray.ShowBalloonTip(8000, Str(args, "titre") ?? AppName, string.IsNullOrEmpty(Str(args, "texte")) ? " " : Str(args, "texte"), Str(args, "erreur") == "1" ? ToolTipIcon.Warning : ToolTipIcon.Info);
+                    return true;
                 case "mobile:setPhones": mobile.SetPhones(args as System.Collections.IEnumerable); return true;
                 // Passe-plat : fichiers envoyés en flux à un PC associé (posés sur son Bureau)
                 case "flux:envoyer":
@@ -1133,6 +1140,18 @@ namespace LesBauxKines
         }
 
         // ---------------- PDF ----------------
+        static readonly string DossierPdfTemp = Path.Combine(Path.GetTempPath(), "Les Baux Kinés PDF");
+        static void ViderPdfTemp(int minutes)
+        {
+            try
+            {
+                if (!Directory.Exists(DossierPdfTemp)) return;
+                foreach (string f in Directory.GetFiles(DossierPdfTemp, "*.pdf"))
+                    try { if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalMinutes >= minutes) File.Delete(f); } catch { } // encore ouvert : la prochaine fois
+            }
+            catch { }
+        }
+
         async Task<object> GeneratePdf(Dictionary<string, object> a)
         {
             await pdfLock.WaitAsync();
@@ -1141,6 +1160,8 @@ namespace LesBauxKines
             {
                 string dir = Str(a, "dir"), fileName = Str(a, "fileName"), footer = Str(a, "footer") ?? "", mode = Str(a, "mode") ?? "replace";
                 bool open = !(a.ContainsKey("open") && a["open"] is bool && !(bool)a["open"]);
+                // PDF à imprimer ou à consulter : dossier temporaire, vidé des précédents
+                if (a.ContainsKey("temp") && a["temp"] is bool && (bool)a["temp"]) { dir = DossierPdfTemp; ViderPdfTemp(10); }
                 Directory.CreateDirectory(dir);
                 string target = Path.Combine(dir, fileName);
                 if (File.Exists(target) && mode == "keep")

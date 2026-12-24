@@ -23,15 +23,24 @@ final class Api {
         return post(c, "/api/agenda", corps, true);
     }
 
+    /** Demande gardée ouverte par le PC jusqu'à ce qu'un SMS soit prêt (n change) ou que le délai passe. */
+    static JSONObject attendre(Context c, long n, int secondes) throws Exception {
+        return post(c, "/api/attendre", new JSONObject().put("n", n).put("s", secondes), true, secondes * 1000 + 30000);
+    }
+    private static volatile HttpURLConnection enAttente;
+    static void couperAttente() { final HttpURLConnection h = enAttente; if (h != null) new Thread(h::disconnect).start(); }
+
+    static JSONObject post(Context c, String chemin, JSONObject corps, boolean avecJeton) throws Exception { return post(c, chemin, corps, avecJeton, 0); }
+
     /** Essaie chaque adresse connue ; la première qui répond passe en tête de liste. */
-    static JSONObject post(Context c, String chemin, JSONObject corps, boolean avecJeton) throws Exception {
+    static JSONObject post(Context c, String chemin, JSONObject corps, boolean avecJeton, int lecture) throws Exception {
         String[] liste = Config.adresses(c).split(",");
         Exception derniere = new Exception("Adresse du PC inconnue.");
         for (int i = 0; i < liste.length; i++) {
             String hote = liste[i].trim();
             if (hote.isEmpty()) continue;
             try {
-                JSONObject r = postA(hote, chemin, corps, avecJeton ? Config.token(c) : null);
+                JSONObject r = postA(hote, chemin, corps, avecJeton ? Config.token(c) : null, lecture);
                 if (i > 0) {
                     StringBuilder b = new StringBuilder(hote);
                     for (int j = 0; j < liste.length; j++) if (j != i && !liste[j].trim().isEmpty()) b.append(',').append(liste[j].trim());
@@ -51,11 +60,15 @@ final class Api {
         throw new Exception("PC injoignable (" + (essais.length() > 0 ? essais : derniere.getMessage()) + "). Vérifiez que le PC est allumé, l’application ouverte, et que ce téléphone est sur le Wi-Fi du cabinet.");
     }
 
-    static JSONObject postA(String hote, String chemin, JSONObject corps, String jeton) throws Exception {
+    static JSONObject postA(String hote, String chemin, JSONObject corps, String jeton) throws Exception { return postA(hote, chemin, corps, jeton, 0); }
+
+    /** lecture : délai de réponse en ms (0 = 20 s) ; au-delà, la connexion peut être coupée par couperAttente(). */
+    static JSONObject postA(String hote, String chemin, JSONObject corps, String jeton, int lecture) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL("http://" + hote + chemin).openConnection();
         try {
             h.setConnectTimeout(6000);
-            h.setReadTimeout(20000);
+            h.setReadTimeout(lecture > 0 ? lecture : 20000);
+            if (lecture > 0) enAttente = h;
             h.setRequestMethod("POST");
             h.setDoOutput(true);
             h.setRequestProperty("Content-Type", "application/json");
@@ -78,6 +91,7 @@ final class Api {
             if (code >= 400) throw new Refus("Erreur " + code);
             return r;
         } finally {
+            if (enAttente == h) enAttente = null;
             h.disconnect();
         }
     }

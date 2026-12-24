@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LBK Rappels SMS</title>
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    main { max-width: 460px; margin: 0 auto; padding: 28px 20px 40px; }
+    h1 { font-size: 24px; margin: 14px 0 20px; }
+    .btn.primary { display: flex; align-items: center; justify-content: center; min-height: 56px; font-size: 18px; text-decoration: none; }
+    ol { margin: 26px 0 0; padding-left: 24px; line-height: 1.5; }
+    li { margin-bottom: 12px; }
+    #ios { margin-top: 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="icon-192.png" alt="" width="64" height="64" style="border-radius:14px">
+    <h1>Appli SMS du cabinet</h1>
+    <a class="btn primary large" id="installer" href="https://github.com/aucunlien34/les-baux-kines/releases/latest/download/LBK-Rappels-SMS.apk">Installer</a>
+    <ol>
+      <li id="ouvrir" hidden>Touchez <b>« Ouvrir »</b> pour passer dans Chrome, et choisissez <b>« Chrome »</b> si le téléphone le demande.</li>
+      <li>Chrome prévient d’un fichier dangereux, comme pour toute appli hors du Play Store : touchez <b>« Télécharger quand même »</b>.</li>
+      <li>Touchez <b>« Ouvrir »</b> quand le téléchargement est fini.</li>
+      <li>La première fois, autorisez Chrome à installer des applis, puis revenez en arrière.</li>
+      <li>Touchez <b>« Installer »</b>, puis ouvrez l’appli et scannez le deuxième QR code du PC.</li>
+    </ol>
+    <div class="notice warn" id="ios" hidden>Cette appli n’existe que pour les téléphones Android.</div>
+  </main>
+  <script>
+    // (Edge ignore un lien « intent » https vers un autre navigateur ; avec « googlechrome », il propose « Ouvrir Chrome »)
+    // Toujours par Chrome : dans Edge et d'autres navigateurs, l'appli téléchargée reste bloquée « en attente » à 100 %
+    var ua = navigator.userAgent, a = document.getElementById('installer');
+    var chrome = /Chrome\//.test(ua) && !/EdgA|OPR\/|SamsungBrowser|MiuiBrowser|Firefox|DuckDuckGo|Brave|; wv\)/.test(ua);
+    if (/Android/.test(ua) && !chrome) a.href = 'intent://navigate?url=' + a.href + '#Intent;scheme=googlechrome;package=com.android.chrome;end', document.getElementById('ouvrir').hidden = false;
+    if (/iPhone|iPad|iPod/.test(ua)) { document.getElementById('ios').hidden = false; a.hidden = true; }
+  </script>
+</body>
+</html>
