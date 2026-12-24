@@ -560,3 +560,5 @@ table.ag-horaires td:first-child .check { margin-top: 3px; font-weight: 400; col
 /* Rappels */
 .rp-ok { color: #3b7d4f; font-weight: 600; }
 .rp-att { color: #a56a12; font-weight: 600; }
+.ag-mc-dow { border: 0; background: none; cursor: pointer; border-radius: 6px; font-family: inherit; }
+.ag-mc-dow:hover { background: var(--accent-soft); color: var(--accent-2); }

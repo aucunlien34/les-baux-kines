@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 2.0.1
+
+- **Mini-calendrier des rendez-vous** : un clic sur la lettre d’un jour (L, M, M, J, V, S, D) coche tous ces jours du mois (par exemple tous les jeudis de janvier), à la même heure. Un second clic les décoche. Les jours déjà passés sont ignorés.
+
 ## 2.0.0
 
 - **Nouveau module Agenda : prise de rendez-vous au téléphone** pour la secrétaire, sans site web. Les données restent sur les PC du cabinet.

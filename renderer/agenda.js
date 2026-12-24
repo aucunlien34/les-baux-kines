@@ -732,7 +732,7 @@ function ouvrirRdv(r0, { apres } = {}) {
       const off = (new Date(y, mo, 1).getDay() + 6) % 7, nbj = new Date(y, mo + 1, 0).getDate();
       let cells = '<span class="cal-empty"></span>'.repeat(off);
       for (let d = 1; d <= nbj; d++) cells += caseJour(D.iso(new Date(y, mo, d)), x, ptDates);
-      return `<div class="cal-month"><div class="cal-title">${MOIS[mo]} ${y}</div><div class="cal-grid">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j) => `<span class="cal-dow">${j}</span>`).join('')}${cells}</div></div>`;
+      return `<div class="cal-month"><div class="cal-title">${MOIS[mo]} ${y}</div><div class="cal-grid">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j, k) => `<button type="button" class="cal-dow ag-mc-dow" data-dow="${(k + 1) % 7}" data-ym="${y}-${mo}" title="Cocher tous les ${JOURS[(k + 1) % 7]}s de ${MOIS[mo]}">${j}</button>`).join('')}${cells}</div></div>`;
     };
     const y = calRef.getFullYear(), mo = calRef.getMonth(), n = new Date(y, mo + 1, 1);
     box.innerHTML = `<div class="cal ag-mc">
@@ -740,6 +740,23 @@ function ouvrirRdv(r0, { apres } = {}) {
         <div class="cal-months">${mois(y, mo)}${mois(n.getFullYear(), n.getMonth())}</div>
         <div class="cal-legend"><span><i class="lg lg-sel"></i>Choisie</span><span><i class="lg ag-lg-conf"></i>Conflit</span><span><i class="lg ag-lg-pt"></i>Patient déjà pris</span>${existe ? '<span><i class="lg ag-lg-cur"></i>Ce rendez-vous</span>' : ''}</div></div>`;
     $$('[data-mcnav]', box).forEach((b) => b.onclick = () => { calRef = new Date(calRef.getFullYear(), calRef.getMonth() + Number(b.dataset.mcnav), 1); renderCal(); });
+    // Clic sur la lettre d'un jour : coche tous ces jours du mois (ou les décoche s'ils l'étaient tous)
+    $$('[data-dow]', box).forEach((b) => b.onclick = () => {
+      const [y, mo] = b.dataset.ym.split('-').map(Number), dow = Number(b.dataset.dow), x = lire();
+      const ds = [];
+      for (let d = 1; d <= new Date(y, mo + 1, 0).getDate(); d++) {
+        const iso = D.iso(new Date(y, mo, d));
+        if (new Date(y, mo, d).getDay() === dow && iso >= D.today() && !(existe && iso === x.date)) ds.push(iso);
+      }
+      if (!ds.length) return toast('Plus aucun de ces jours à venir dans ce mois.', 'err');
+      if (ds.every((d) => sel.has(d))) {
+        ds.forEach((d) => { sel.delete(d); accepte.delete(d); });
+        if (!existe && !sel.size) sel.add(x.date);
+      } else ds.forEach((d) => sel.add(d));
+      $('#rdvSerieBox', el).open = true;
+      syncDate();
+      verifier();
+    });
     $$('.cal-day', box).forEach((b) => b.onclick = () => {
       const iso = b.dataset.iso;
       if (existe && iso === lire().date) return;
