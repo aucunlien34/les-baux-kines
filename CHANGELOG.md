@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 2.4.1
+
+- **Absence imprévue, téléphone du cabinet indisponible** : sur l’application mobile, l’écran « Patients prévenus » propose « SMS depuis ce téléphone ». Chaque appui ouvre vos SMS avec le message prêt, patient par patient. Le téléphone du cabinet ne renvoie pas ces messages ; « Pas envoyé » remet un SMS à envoyer.
+
 ## 2.4.0
 
 - **Absence imprévue (maladie…)** : bouton « Absence » de l’agenda, ou clic droit sur le planning. Choisissez le kiné et la période (jours entiers ou à partir d’une heure) : tous les rendez-vous concernés s’affichent, à décocher si besoin, et sont annulés en une fois.

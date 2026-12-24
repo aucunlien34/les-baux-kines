@@ -169,6 +169,7 @@ function aiEtat(op, pid, rdvs) {
   const canal = e.type === 'mail' ? 'E-mail' : 'SMS', fait = e.type === 'mail' ? e.rappelMail : e.rappelSms;
   if (e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3)) return { genre: 'echec', texte: canal + ' en échec : à appeler', appel: true, detail: e.erreur || e.rappelSmsErreur || '' };
   if (!fait) return { genre: 'cours', texte: canal + ' en attente d’envoi' };
+  if (e.parMain) return { genre: 'envoye', texte: 'SMS envoyé depuis ' + e.parMain, detail: 'le ' + le(fait), parMain: true };
   return { genre: 'envoye', texte: canal + (e.rappelSmsEtat === 'recu' ? ' reçu' : ' envoyé'), detail: 'le ' + le(fait) };
 }
 // Annulations des 29 derniers jours (les messages sont gardés 30 jours), la plus récente d'abord
@@ -187,6 +188,20 @@ async function aiPrevenu(op, pid, oui, qui) {
   const now = agNow();
   for (const r of AG.rdv) if (r.annulationId === op && r.patientId === pid) { if (oui) r.absPrevenu = now; else delete r.absPrevenu; r.modifiePar = qui; r.maj = now; }
   await agEnregistrer();
+}
+
+// SMS envoyé à la main depuis l'appli mobile (téléphone du cabinet indisponible) : réservé avant l'ouverture des SMS,
+// le téléphone du cabinet ne l'enverra donc pas une deuxième fois. oui = false : pas envoyé, il revient dans la file.
+async function aiSmsMain(op, pid, oui, qui) {
+  const e = AG.envois.filter((x) => x.annulation === op && x.patientId === pid && !x.maintien && x.type === 'sms').pop();
+  if (!e) throw new Error('Pas de SMS pour ce patient.');
+  if (oui && e.rappelSms && e.rappelSmsEtat !== 'nonrecu') throw new Error('Ce SMS est déjà parti.');
+  if (!oui && !e.parMain) throw new Error('Ce SMS a été envoyé par le téléphone du cabinet.');
+  for (const k of ['rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais', 'parMain']) delete e[k];
+  if (oui) { e.rappelSms = agNow(); e.parMain = qui; }
+  e.maj = agNow();
+  await agEnregistrer();
+  return { tel: e.tel, texte: e.texte };
 }
 
 // Le kiné est finalement là : rendez-vous à venir remis en place, messages pas encore partis retirés.
@@ -375,9 +390,10 @@ async function absencesMobile(d) {
     return { ok: true, ...r };
   }
   const x = aiOperations().find((y) => y.op === d.op);
-  if (d.action === 'absSuivi') return !x ? { fini: true } : { ...court(x), patients: x.patients.map((g) => ({ id: g.id, nom: agNomPatient(g.p), tels: g.p ? [g.p.tel, g.p.tel2].filter(Boolean) : [], rdvs: g.rdvs.map(quand), genre: g.etat.genre, etat: g.etat.texte, detail: g.etat.detail || '', appel: !!g.etat.appel, main: !!g.etat.main })) };
+  if (d.action === 'absSuivi') return !x ? { fini: true } : { ...court(x), patients: x.patients.map((g) => ({ id: g.id, nom: agNomPatient(g.p), tels: g.p ? [g.p.tel, g.p.tel2].filter(Boolean) : [], rdvs: g.rdvs.map(quand), genre: g.etat.genre, etat: g.etat.texte, detail: g.etat.detail || '', appel: !!g.etat.appel, main: !!g.etat.main, parMain: !!g.etat.parMain, sms: ['cours', 'echec'].includes(g.etat.genre) && AG.envois.some((e) => e.annulation === x.op && e.patientId === g.id && e.type === 'sms' && !e.maintien) })) };
   if (!x) throw new Error('Annulation introuvable (déjà rétablie ?).');
   if (d.action === 'absPrevenu') { await aiPrevenu(d.op, d.patientId, !!d.oui, qui); return { ok: true }; }
+  if (d.action === 'absSms') return aiSmsMain(d.op, d.patientId, d.oui !== false, qui);
   if (d.action === 'absRetablir') {
     const r = await aiRetablir(d.op, !!d.prevenir, qui);
     toast(`📱 ${qui} : ${r.rdv} rendez-vous rétabli${aiS(r.rdv)} (${agNomPrat(x.prat)}).`, 'ok');

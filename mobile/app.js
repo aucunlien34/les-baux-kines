@@ -987,12 +987,24 @@ async function ecranAbsenceSuivi(op) {
   if (S.pile[S.pile.length - 1][0] !== ecranAbsenceSuivi) return;
   if (d.fini) { $('#ecran').innerHTML = '<div class="vide">Les rendez-vous ont été rétablis.</div>'; return; }
   entete('Patients prévenus', d.titre, true, true);
-  const ordre = { non: 0, echec: 0, cours: 1, envoye: 2 };
-  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Touchez « Prévenu » après l’appel.` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent dans les 5 minutes par le téléphone du cabinet.' : 'Tous les patients ont été prévenus.'}</div>
+  const ordre = { non: 0, echec: 0, cours: 1, envoye: 2 }, aSms = d.patients.filter((p) => p.sms);
+  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Touchez « Prévenu » après l’appel.` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent dans les 5 minutes par le téléphone du cabinet. S’il n’est pas disponible, envoyez-les depuis ce téléphone.' : 'Tous les patients ont été prévenus.'}</div>
     ${d.patients.sort((a, b) => ordre[a.genre] - ordre[b.genre]).map((p) => `<div class="carte"><b>${esc(p.nom)}</b><div class="small muted">${esc(p.rdvs.join(', '))}</div>
       <div class="small ab-e ${p.genre}">${esc(p.etat)}${p.detail ? ` <span class="muted">${esc(p.detail)}</span>` : ''}</div>
+      ${p.sms || p.parMain ? `<div class="actions" style="margin:8px 0 0">${p.sms ? `<button class="btn" data-smsp="${esc(p.id)}">SMS depuis ce téléphone</button>` : `<button class="btn" data-smsnon="${esc(p.id)}">Pas envoyé</button>`}</div>` : ''}
       ${p.appel || p.main ? `<div class="actions" style="margin:8px 0 0;flex-wrap:wrap">${p.appel ? p.tels.map((t) => `<a class="btn" href="tel:${esc(t.replace(/[^\d+]/g, ''))}">📞 ${esc(t)}</a>`).join('') || '<span class="muted small">Pas de téléphone</span>' : ''}<button class="btn" data-ok="${esc(p.id)}" data-oui="${p.main ? '' : '1'}">${p.main ? 'Pas encore prévenu' : 'Prévenu ✓'}</button></div>` : ''}</div>`).join('')}
-    <button class="btn large" id="abRet">Rétablir les rendez-vous</button>`;
+    <button class="btn large" id="abRet">Rétablir les rendez-vous</button>
+    ${aSms.length ? `<p class="muted small">Depuis ce téléphone : chaque appui ouvre vos SMS avec le message prêt. Appuyez sur « Envoyer », puis revenez ici pour le suivant.</p><div class="pied"><button class="btn primary large" id="abSms">SMS depuis ce téléphone (${aSms.length} restant${aSms.length > 1 ? 's' : ''})</button></div>` : ''}`;
+  const envoyerSms = async (p, b) => {
+    b.disabled = true;
+    let r;
+    try { r = await agApi({ action: 'absSms', op, patientId: p.id }); } catch (e) { toast(e.message, 4000); ecranAbsenceSuivi(op); return; }
+    location.href = `sms:${r.tel}${/iPhone|iPad|iPod/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(r.texte)}`;
+    setTimeout(() => { if (S.pile[S.pile.length - 1][0] === ecranAbsenceSuivi) ecranAbsenceSuivi(op); }, 1500);
+  };
+  if ($('#abSms')) $('#abSms').onclick = (e) => envoyerSms(aSms[0], e.currentTarget);
+  $$('[data-smsp]').forEach((b) => b.onclick = () => envoyerSms(d.patients.find((p) => p.id === b.dataset.smsp), b));
+  $$('[data-smsnon]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await agApi({ action: 'absSms', op, patientId: b.dataset.smsnon, oui: false }); toast('SMS remis à envoyer.'); } catch (e) { toast(e.message, 4000); } ecranAbsenceSuivi(op); });
   $$('[data-ok]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await agApi({ action: 'absPrevenu', op, patientId: b.dataset.ok, oui: !!b.dataset.oui }); const y = scrollY; await ecranAbsenceSuivi(op); scrollTo(0, y); } catch (e) { toast(e.message, 4000); b.disabled = false; } });
   $('#abRet').onclick = async () => {
     if (!confirm('Rétablir les rendez-vous à venir ?\n\nL’absence est retirée, et les messages pas encore partis ne partiront pas.')) return;
@@ -1385,7 +1397,9 @@ async function ecranRappelsSms() {
     + '<p class="muted small" style="margin-top:12px">Chaque appui ouvre vos SMS avec le message prêt : appuyez sur « Envoyer », puis revenez ici. Les premiers rendez-vous partent en premier.</p>';
   const envoyer = async (x) => {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-    try { await agApi({ action: 'rappelSmsFait', id: x.id }); } catch (e) { toast(e.message, 3000); return; }
+    let r;
+    try { r = await agApi({ action: 'rappelSmsFait', id: x.id }); } catch (e) { toast(e.message, 3000); return; }
+    if (r.n === 0) { toast('Ce SMS est déjà parti.', 3000); ecranRappelsSms(); return; }
     location.href = `sms:${x.tel}${ios ? '&' : '?'}body=${encodeURIComponent(x.texte)}`;
     setTimeout(() => { if (S.pile[S.pile.length - 1][0] === ecranRappelsSms) ecranRappelsSms(); }, 1500);
   };
