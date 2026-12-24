@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 2.0.9
+
+- **Clic sur le planning** : un menu propose **Patient** (rendez-vous patient), **Perso** (réunion, pause…) ou **Créneau** (ajouter à un kiné un créneau de travail ou une séance en groupe, ce jour seulement ou chaque semaine). Un créneau ajouté pour un seul jour se retire par le même menu.
+- **Trouver un créneau** (agenda) : la recherche est entièrement refaite.
+  - **Un ou plusieurs kinés** au choix.
+  - **Plusieurs disponibilités par patient** : tous les jours ou un jour précis, avant, après ou entre deux heures (par exemple « lundi après 17 h » ou « mardi avant 10 h »).
+  - **Nombre de séances par semaine**, répétées sur plusieurs semaines : l’application propose des semaines types, avec le même kiné et des séances espacées de préférence.
+  - **Solutions approchantes** quand rien ou presque ne correspond : horaire voisin, autre jour, autre kiné, début plus tard, quelques semaines manquantes ou une séance en moins. Ce qui diffère de la demande est indiqué.
+  - « Choisir » prépare tous les rendez-vous ; le résumé permet d’en retirer avant de confirmer.
+- Les créneaux réservés aux séances en groupe (piscine…) ne sont plus proposés pour un rendez-vous individuel.
+
 ## 2.0.8
 
 - **Paramètres réorganisés par catégories** : un menu à gauche (Agenda et rappels, Contrats, Téléphones, Synchronisation, Ce PC, Sauvegardes, Mises à jour) et une seule catégorie affichée à la fois.
