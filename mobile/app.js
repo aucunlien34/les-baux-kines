@@ -883,7 +883,7 @@ async function ecranAgenda() {
     ${(j.notesCabinet || []).map((n) => `<button class="ag-note-m pleine" data-note="" data-nid="${esc(n.id)}">📝 <b>Cabinet :</b> ${esc(n.texte)}</button>`).join('')}
     ${(j.notesKine || []).map((n) => `<button class="ag-note-m pleine" data-note="${esc(j.praticienId)}" data-nid="${esc(n.id)}">📝 <b>${esc(k ? k.court : '')} :</b> ${esc(n.texte)}</button>`).join('')}
     <div class="ag-notes-ajout"><button class="ag-note-m" data-note="">+ Note (tout le cabinet)</button><button class="ag-note-m" data-note="${esc(j.praticienId)}">+ Note (${esc(k ? k.court : '')})</button></div>
-    <div id="jListe" class="ag-liste-m">${lignes.length ? lignes.map(({ r, l }) => r ? carteRdv(r, k) : `<button class="ag-libre" data-libre="${esc(l.debut)}"><span>${esc(l.debut)} – ${esc(l.fin)}</span><span>Libre ＋</span></button>`).join('')
+    <div id="jListe" class="ag-liste-m">${lignes.length ? lignes.map(({ r, l }) => r ? carteRdv(r, k) : `<button class="ag-libre" data-libre="${esc(l.debut)}"><span>${esc(l.debut)} – ${esc(l.fin)}</span><span>${l.places ? `${l.places} place${l.places > 1 ? 's' : ''} ＋` : 'Libre ＋'}</span></button>`).join('')
       : `<div class="vide">${j.ouvert ? 'Aucun rendez-vous.' : 'Pas de consultation ce jour-là.'}</div>`}</div>
     <div class="pied"><button class="btn primary large" id="jNouveau">＋ Nouveau rendez-vous</button></div>`;
   $('#jKine').onchange = (e) => { A_.prat = e.target.value; ecranAgenda(); };

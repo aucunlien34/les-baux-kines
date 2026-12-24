@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 2.2.0
+
+- **Plusieurs patients en même temps** : clic droit sur le planning › Créneau, même là où un créneau existe déjà, puis 1 à 6 patients à la fois, ce jour seulement ou chaque semaine. Le créneau est marqué « ×3 » et l’application prévient quand il est plein.
+- **Clic droit sur un créneau : « Modifier »** (heures, matériel, nombre de patients, répétition) ou « Retirer ». Les heures de travail se modifient de la même façon.
+- **Patient déjà pris le même jour** : bandeau orange et petit son lors de la prise de rendez-vous, sans fenêtre supplémentaire.
+- **Rendez-vous du patient mis en avant dans le planning** pendant la prise de rendez-vous : les siens ressortent en orange, les autres s’estompent, et ses jours déjà pris sont signalés, même s’il voit un autre kiné.
+- **SMS de rappel en bas de la fiche rendez-vous** : « Ce rendez-vous » ou « Plusieurs rendez-vous », à cocher par kiné, par matériel ou un par un.
+- **Créneaux étiquetés avec un matériel** (piscine, onde de choc…) : les rendez-vous pris dedans sont affectés à ce matériel, sauf si vous le décochez.
+- **Matériels en couleur** dans la prise de rendez-vous, avec les couleurs de l’agenda.
+- **Piscine par demi-heure**, comme les autres rendez-vous : les places libres sont comptées pour chaque demi-heure.
+- **Mode sombre** dans l’agenda (bouton lune, à côté du plein écran), propre à chaque PC.
+- Fiche rendez-vous : onglets simplifiés, « Rendez-vous » et « Personnel ».
+
 ## 2.1.0
 
 - **Recherche de créneaux plus efficace** : un jour où le patient a déjà un rendez-vous n’écarte plus ce jour de toutes les autres semaines. Si l’horaire habituel est pris une semaine, l’application propose un autre horaire le même jour, ou un autre kiné parmi ceux choisis (« sauf le 12/02 à 10 h 15 »).

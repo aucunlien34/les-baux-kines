@@ -35,7 +35,7 @@ function crMoteur(c) {
     else if (!agOuvert(date)) j = { non: 'cabinet fermé', ferie: true };
     else if (abs && !abs.remplace) j = { non: 'kiné absent' };
     else if (patientPris.has(date)) j = { non: 'patient déjà pris ce jour-là', deja: true };
-    else j = { plages: agPlages(t, date), abs, rdv: agRdvDuJour(date, t).filter((r) => r.id !== c.sauf).map((r) => ({ a: agMin(r.heure), b: agMin(r.heure) + (Number(r.duree) || 0), mats: r.materiels || [] })), seances: agSeancesGroupe(t, date) };
+    else j = { plages: agPlages(t, date), abs, rdv: agRdvDuJour(date, t).filter((r) => r.id !== c.sauf).map((r) => ({ a: agMin(r.heure), b: agMin(r.heure) + (Number(r.duree) || 0), mats: r.materiels || [], perso: r.type === 'perso' })), multi: agMultiples(t, date), seances: agSeancesGroupe(t, date) };
     jours.set(k, j);
     return j;
   };
@@ -46,9 +46,9 @@ function crMoteur(c) {
     if (date === auj && m < maintenant) return 'passé';
     if (c.actuel === t + date + agHm(m)) return 'créneau actuel';
     if (!j.plages.some(([a, b]) => m >= a && f <= b)) return 'hors horaires';
-    if (j.rdv.some((r) => r.a < f && m < r.b && !groupes.some((g) => r.mats.includes(g)))) return 'créneau pris';
-    // Séances en groupe (piscine…) : réservées à ce matériel, et ce matériel seulement pendant ses séances
-    if (j.seances.some((s) => !groupes.includes(s.mat.id) && s.a < f && m < s.b)) return 'séance en groupe';
+    if (agTrop(j.rdv.filter((r) => r.a < f && m < r.b && !groupes.some((g) => r.mats.includes(g))), j.multi, m, f).length) return 'créneau pris';
+    // Créneaux étiquetés (piscine, onde de choc…) : réservés à ce matériel ; en groupe : ce matériel seulement pendant ses séances
+    if (j.seances.some((s) => !c.materiels.includes(s.mat.id) && s.a < f && m < s.b)) return 'réservé à un matériel';
     if (groupes.some((g) => ((agMateriel(g) || {}).seances || []).length && !j.seances.some((s) => s.mat.id === g && m >= s.a && f <= s.b))) return 'pas de séance en groupe';
     if (c.materiels.length && agConflitsMateriel({ id: c.sauf || '', praticienId: t, date, heure: agHm(m), duree: c.duree, materiels: c.materiels }).length) return 'matériel pris';
     return '';
@@ -231,7 +231,7 @@ function ouvrirCreneauLibre(pre = {}) {
         <label class="field"><span>Durée</span><select id="clDuree">${opt([...new Set([...AG_DUREES, rg.duree, c.duree])].sort((a, b) => a - b).map((d) => [d, d + ' min']), c.duree)}</select></label>
         <label class="field"><span>À partir du</span><input type="date" id="clDe" value="${esc(c.de)}"></label>
       </div>
-      ${rg.materiels.length ? `<div class="field" style="margin-top:12px"><span>Avec le matériel</span><div class="ag-jours">${rg.materiels.map((mt) => `<label><input type="checkbox" data-clm="${esc(mt.id)}" ${c.materiels.includes(mt.id) ? 'checked' : ''}> ${esc(mt.nom)}</label>`).join('')}</div></div>` : ''}
+      ${rg.materiels.length ? `<div class="field" style="margin-top:12px"><span>Avec le matériel</span><div class="ag-jours">${agCasesMat('data-clm', c.materiels)}</div></div>` : ''}
       <div id="clRes" class="cr-res" aria-live="polite"></div>`,
     footer: '<button class="btn" data-c>Fermer</button>',
   });

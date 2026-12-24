@@ -727,3 +727,99 @@ body.ag-plein .ag-col { --ag-libre: 14px; }
 .cr-dep > label:nth-child(1), .cr-dep > label:nth-child(2) { display: none; }
 .cr-change { font-size: 12.5px; color: var(--ink-2); font-weight: 400; }
 .menu-plan button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* 2.2.0 : créneaux à plusieurs patients, alerte « même jour », choix des rendez-vous à envoyer */
+.ag-multi { position: absolute; left: 0; right: 0; z-index: 1; background: color-mix(in srgb, var(--accent) 9%, transparent); border: 1px dashed var(--accent); border-left-width: 3px; border-radius: 4px; }
+.ag-multi span { position: absolute; right: 2px; top: 1px; font-size: 11px; font-weight: 700; color: var(--accent-2); }
+.ag-ev.etroit .ag-ev-h, .ag-ev.etroit .ag-mat { display: none; }
+.menu-tel hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.menu-plan { max-height: calc(100vh - 16px); overflow-y: auto; }
+.ag-meme-jour { display: flex; align-items: center; gap: 12px; background: #ffe3b8; color: #5c2f00; border: 2px solid #e07b00; border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+.ag-meme-jour svg { flex: none; color: #c25e00; }
+.ag-meme-jour b { display: block; font-size: 15px; }
+.ag-meme-jour.neuf { animation: memejour .45s ease-in-out 3; }
+@keyframes memejour { 50% { background: #ffb14a; box-shadow: 0 0 0 5px rgba(224, 123, 0, .3); } }
+@media (prefers-reduced-motion: reduce) { .ag-meme-jour.neuf { animation: none; } }
+.ag-mj-l { color: #a34d00; font-weight: 600; }
+.toast.alerte { background: #9a4b00; }
+.rdv-sms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.rdv-sms b { display: inline-flex; align-items: center; gap: 7px; margin-right: 4px; }
+.ev-choix { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; padding: 8px 12px; }
+.ev-groupes { align-items: center; padding: 3px 0; }
+.ev-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 3px 14px; max-height: 210px; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.ev-liste label { cursor: pointer; }
+.ag-ico + .ag-ico { margin-left: 0; }
+
+/* ---------- Mode sombre (agenda et ses fenêtres) ---------- */
+body.sombre { --bg: #15191b; --surface: #1e2426; --surface-2: #272e31; --line: #3b4548; --ink: #ebe8e2; --ink-2: #aab0ae; --accent: #6dbfc2; --accent-2: #9ad6d8; --accent-soft: #213c3f; --terre: #e39a70; --terre-soft: #43301f; --ok: #7cc48d; --warn: #e5ae5c; --warn-soft: #40331c; --danger: #f08c80; --shadow: 0 1px 2px rgba(0, 0, 0, .4); color-scheme: dark; }
+body.sombre .btn.primary, body.sombre .seg button.on, body.sombre .seg label:has(input:checked), body.sombre .step, body.sombre .cal-day.start, body.sombre .cal-day.end, body.sombre .cal-day.ag-mc-sel, body.sombre .ag-sel b, body.sombre .lg-sel { background: #2c7579; border-color: #2c7579; color: #fff; }
+body.sombre .btn.primary:hover { background: #36898d; color: #fff; }
+body.sombre .cal-day.ag-mc-conf, body.sombre .ag-lg-conf, body.sombre .nav-nb, body.sombre .msg-nb { background: #b4463a; }
+body.sombre .cal-day.ag-mc-acc { background: #a86f1c; }
+body.sombre .brand-mark { background: linear-gradient(140deg, #2f6f73, #24585b); }
+body.sombre input:focus, body.sombre select:focus, body.sombre textarea:focus { background: #2d3538; }
+body.sombre select.sel-kine::picker(select) { background: var(--surface); }
+body.sombre .tabs, body.sombre .badge, body.sombre .tag.grey { background: #2b3235; }
+body.sombre .list tr:hover td, body.sombre .cal-day:hover { background: #2a3235; }
+body.sombre .menu-tel, body.sombre .ag-sel-pat, body.sombre .ag-dom, body.sombre .rp-paquet, body.sombre .rp-pop { background: var(--surface); }
+body.sombre .ag-bandeau-sel, body.sombre .ag-actions-ck { background: #20373a; border-color: #35585c; }
+body.sombre .notice.warn, body.sombre .ag-note, body.sombre .ag-th-note.pleine, body.sombre .ag-note-jour.pleine { color: #f0cf94; border-color: #6a5226; }
+body.sombre .notice.alerte, body.sombre .notice.alerte .warnlist { background: #46231f; color: #ffc9c1; }
+body.sombre .notice.terre, body.sombre .tag.terre { color: #f3bd9d; }
+body.sombre .ok-notice, body.sombre .tag.ok, body.sombre .rp-h-et { background: #213d2a; color: #a5dcb3; }
+body.sombre .rp-h-et.non { background: #40331c; color: #f0cf94; }
+body.sombre .rp-h-et.echec { background: #46231f; color: #ffb5aa; }
+body.sombre .rp-h-et.cours { background: #2b3235; color: var(--ink-2); }
+body.sombre .ag-mc-l.conf { background: #3a2320; }
+body.sombre .ag-mc-l.acc { background: #372d1b; }
+body.sombre .toast { background: #39464a; }
+body.sombre .toast.ok { background: #2f5e3a; }
+body.sombre .toast.err { background: #a63d32; }
+body.sombre .toast.alerte { background: #9a4b00; }
+body.sombre .ag-meme-jour { background: #5a3506; color: #ffe3b8; }
+body.sombre .ag-meme-jour svg { color: #ffb14a; }
+body.sombre .ag-meme-jour.neuf { animation-name: memejour-s; }
+@keyframes memejour-s { 50% { background: #a35d00; box-shadow: 0 0 0 5px rgba(224, 123, 0, .4); } }
+body.sombre .ag-mj-l { color: #ffb866; }
+body.sombre .update-bar, body.sombre .update-bar b { color: #f3bd9d; border-color: #5d422c; }
+body.sombre .ag-tete { border-bottom-color: #687377; }
+body.sombre .ag-l.q0 { border-top-color: #687377; }
+body.sombre .ag-l.q2 { border-top-color: #465155; }
+body.sombre .ag-l.q1, body.sombre .ag-l.q3 { border-top-color: #3f494d; }
+body.sombre .ag-off { background: rgba(0, 0, 0, .34); }
+body.sombre .ag-col.absent { background: repeating-linear-gradient(-45deg, #3a2523, #3a2523 6px, #1e2426 6px, #1e2426 12px); }
+body.sombre .ag-ev { background: #2d3639; border-color: #4a575b; border-left-color: color-mix(in srgb, var(--c) 72%, #fff); color: #f1eee8; }
+body.sombre .ag-ev-h, body.sombre .ag-ev.st-perso .ag-ev-h { color: color-mix(in srgb, var(--c) 35%, #fff); }
+body.sombre .ag-ev-m { color: #bcc2c0; }
+body.sombre .ag-ev.st-venu { background: #26402e; }
+body.sombre .ag-ev.st-absent { background: #4b2723; }
+body.sombre .ag-ev.st-excuse { background: #30363a; color: #a9afad; }
+body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 34%, #1e2426); border-color: color-mix(in srgb, var(--m) 65%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); }
+body.sombre .ag-ev.avec-mat .ag-ev-m { color: #dfe2e0; }
+body.sombre .ag-ev.st-perso { background: repeating-linear-gradient(-45deg, #2a3134, #2a3134 5px, #343d40 5px, #343d40 10px); border-color: #4a575b; color: #c9cecb; }
+body.sombre .ag-grp { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--m) 18%, transparent) 0 8px, color-mix(in srgb, var(--m) 30%, transparent) 8px 16px); }
+body.sombre .ag-grp span { background: rgba(21, 25, 27, .85); }
+body.sombre .ag-grp.plein span { color: #ffb866; }
+body.sombre .pl-dot { background: color-mix(in srgb, var(--c) 72%, #fff); }
+body.sombre .mr-statuts button.on:hover { color: #fff; }
+body.sombre .tel-qr { background: #fff; }
+
+/* Matériels en couleur dans la prise de rendez-vous */
+.ag-jours .mat-case { padding: 5px 11px 5px 8px; gap: 6px; border: 2px solid var(--m); border-radius: 8px; background: color-mix(in srgb, var(--m) 16%, var(--surface)); font-weight: 600; }
+.ag-jours:has(> .mat-case) { gap: 6px 8px; }
+.ag-jours .mat-case input { accent-color: var(--m); }
+.ag-jours .mat-case:has(input:checked) { background: var(--m); color: var(--e); }
+.ag-jours .mat-case:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Prise de rendez-vous : rendez-vous du patient mis en avant, jours déjà pris signalés */
+.ag-grille.vise .ag-ev:not(.du-patient) { opacity: .4; }
+.ag-ev.du-patient { z-index: 5; background: #ffd89a; color: #4a2600; border: 2px solid #e07b00; box-shadow: 0 0 0 3px rgba(224, 123, 0, .35); }
+.ag-ev.du-patient .ag-ev-h, .ag-ev.du-patient .ag-ev-m { color: #6b3a00; }
+.ag-col.jour-pris::after { content: ''; position: absolute; inset: 0; background: rgba(224, 123, 0, .09); pointer-events: none; }
+.ag-th-pris { display: block; background: #b85f00; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-bottom: 3px; }
+.ag-autre { position: absolute; left: 2px; right: 2px; z-index: 5; pointer-events: none; overflow: hidden; font-size: 12px; padding: 1px 6px; border: 2px dashed #e07b00; border-radius: 6px; background: rgba(255, 216, 154, .85); color: #4a2600; }
+.ag-sel.double { border-color: #c25e00; background: #ffb866; color: #4a2600; }
+.ag-sel.double b { background: #c25e00; }
+body.sombre .ag-ev.du-patient, body.sombre .ag-autre { background: #7a4808; color: #fff1dc; border-color: #ffa53d; }
+body.sombre .ag-ev.du-patient .ag-ev-h, body.sombre .ag-ev.du-patient .ag-ev-m { color: #ffe3b8; }
+body.sombre .ag-sel.double b { background: #c25e00; }

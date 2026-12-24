@@ -31,6 +31,9 @@ const AG_PX_BASE = 1.4; // pixels par minute dans la grille (1 h = 84 px)
 let AG_PX = AG_PX_BASE; // plein écran : calculé pour que toute la journée tienne à l'écran
 // Couleur d'un matériel sur les cartes de rendez-vous : celle des réglages, sinon une couleur proposée
 const AG_COUL_MAT = ['#2b7de0', '#e08a1e', '#8a4fd0', '#1d9a6c', '#d0457e', '#b8860b', '#3aa6b9', '#7a6a58'];
+// Cases à cocher des matériels, dans leur couleur de l'agenda (texte blanc ou foncé selon la couleur)
+const agEncre = (c) => { const n = parseInt(String(c).slice(1), 16) || 0; return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? '#1b1b1b' : '#fff'; };
+const agCasesMat = (attr, coches) => agReglages().materiels.map((mt) => { const c = agCouleurMat(mt); return `<label class="mat-case" style="--m:${c};--e:${agEncre(c)}"><input type="checkbox" ${attr}="${esc(mt.id)}" ${(coches || []).includes(mt.id) ? 'checked' : ''}> ${esc(mt.nom)}</label>`; }).join('');
 const agCouleurMat = (mt, i) => mt.couleur || AG_COUL_MAT[Math.max(0, i === undefined ? agReglages().materiels.findIndex((x) => x.id === mt.id) : i) % AG_COUL_MAT.length];
 let AG = null;
 const AGX = { pat: new Map(), jour: new Map(), cle: new Map(), ecriture: Promise.resolve() };
@@ -316,14 +319,84 @@ function agConflits(r) {
   const a = agMin(r.heure), b = a + (Number(r.duree) || 0);
   // Séance en groupe (piscine…) : pas de conflit avec les autres patients du même groupe (les places sont comptées par agConflitsMateriel)
   const groupes = (r.materiels || []).filter((id) => (agMateriel(id) || {}).groupe);
-  return agRdvDuJour(r.date, r.praticienId).filter((x) => x.id !== r.id && agMin(x.heure) < b && a < agMin(x.heure) + (Number(x.duree) || 0)
-    && !(groupes.length && groupes.some((id) => (x.materiels || []).includes(id))));
+  const autres = agRdvDuJour(r.date, r.praticienId).filter((x) => x.id !== r.id && !(groupes.length && groupes.some((id) => (x.materiels || []).includes(id))))
+    .map((x) => ({ x, a: agMin(x.heure), b: agMin(x.heure) + (Number(x.duree) || 0), perso: x.type === 'perso' }));
+  return agTrop(autres, agMultiples(r.praticienId, r.date), a, b, r.type === 'perso').map((y) => y.x);
 }
-// Séances en groupe répétées chaque semaine (piscine, gym…) pour un kiné et un jour : [{ mat, a, b, n }]
+// Créneaux où le kiné reçoit plusieurs patients en même temps : [{ a, b, places }]. Un seul jour : creneaux[].places ;
+// chaque semaine : settings.agenda.multiples [{ id, prat, jour, a, b, places }]
+function agMultiples(prat, date) {
+  const dow = D.parse(date).getDay();
+  return [...agCreneaux(prat, date).filter((x) => x.places > 1), ...(agReglages().multiples || []).filter((x) => x.prat === prat && x.jour === dow)]
+    .map((x) => ({ a: agMin(x.a), b: agMin(x.b), places: Number(x.places) || 1 }));
+}
+// Parmi « autres » [{ a, b, perso }], ceux qui empêchent un rendez-vous de a à b : à aucun moment plus de patients que de places
+function agTrop(autres, zones, a, b, perso = false) {
+  const l = autres.filter((x) => x.a < b && a < x.b);
+  if (!l.length || !zones.length || perso) return l;
+  const gene = new Set();
+  for (const t of [a, ...l.map((x) => x.a), ...zones.flatMap((z) => [z.a, z.b])]) {
+    if (t < a || t >= b) continue;
+    const ici = l.filter((x) => x.a <= t && t < x.b), places = Math.max(1, ...zones.filter((z) => z.a <= t && t < z.b).map((z) => z.places));
+    if (ici.length >= places || ici.some((x) => x.perso)) ici.forEach((x) => gene.add(x));
+  }
+  return l.filter((x) => gene.has(x));
+}
+// Matériel des créneaux étiquetés (piscine, onde de choc…) à cet horaire : affecté automatiquement au rendez-vous
+const agMatsCreneau = (prat, date, heure) => [...new Set(agSeancesGroupe(prat, date).filter((g) => agMin(heure) >= g.a && agMin(heure) < g.b).map((g) => g.mat.id))];
+// Autres rendez-vous du patient le même jour
+const agMemeJour = (pId, date, sauf) => (pId && date ? agRdvPatient(pId).filter((x) => agActif(x) && x.date === date && x.id !== sauf) : []);
+const agTexteMemeJour = (l) => l.map((y) => `${y.heure}–${agFin(y)} avec ${agNomPrat(y.praticienId)}${(y.materiels || []).map(agMateriel).filter(Boolean).map((x) => ' (' + x.nom + ')').join('')}`).join(', ');
+// Prise de rendez-vous : ceux du patient ressortent dans le planning, les autres s'estompent, et ses jours déjà pris sont signalés
+const agPatientVise = () => (AGV.selection ? AGV.selection.patientId || '' : AGX.prisePat || '');
+function agMarquerPatient() {
+  const g = $('.ag-grille'), id = agPatientVise(), p = id && agPatient(id);
+  if (!g) return;
+  $$('.ag-autre', g).forEach((x) => x.remove());
+  $$('.ag-th-pris').forEach((x) => x.remove());
+  g.classList.toggle('vise', !!p);
+  const siens = new Map((p ? agRdvPatient(id).filter(agActif) : []).map((r) => [r.id, r]));
+  $$('.ag-ev', g).forEach((ev) => ev.classList.toggle('du-patient', siens.has(ev.dataset.rdv)));
+  const cols = $$('.ag-col', g), tetes = $$('.ag-th', g), pris = [], cabinet = AGV.vue === 'cabinet', [d0] = agBornes();
+  for (const date of new Set(cols.map((c) => c.dataset.date))) {
+    const l = [...siens.values()].filter((r) => r.date === date).sort((a, b) => a.heure.localeCompare(b.heure));
+    cols.forEach((c, i) => {
+      if (c.dataset.date !== date) return;
+      c.classList.toggle('jour-pris', l.length > 0);
+      if (l.length && !cabinet) tetes[i].insertAdjacentHTML('afterbegin', `<span class="ag-th-pris" title="${esc(agTexteMemeJour(l))}">⚠ déjà pris à ${esc(l.map((r) => r.heure).join(', '))}</span>`);
+    });
+    // Rendez-vous avec un kiné qui n'est pas affiché : indiqué à son heure
+    const col = cols.find((c) => c.dataset.date === date);
+    for (const r of l) if (!$(`.ag-ev[data-rdv="${CSS.escape(r.id)}"]`, g)) col.insertAdjacentHTML('beforeend', `<div class="ag-autre" style="top:${Math.max(0, (agMin(r.heure) - d0) * AG_PX)}px;height:${Math.max(18, (Number(r.duree) || 30) * AG_PX - 2)}px"><b>${esc(r.heure)} ${esc(agNomPatient(p))}</b> avec ${esc(agNomPrat(r.praticienId))}</div>`);
+    pris.push(...l);
+  }
+  const box = $('#agPris');
+  if (!box) return;
+  const unJour = cabinet || AGV.vue === 'jour';
+  box.hidden = !pris.length;
+  if (pris.length) box.innerHTML = `${ico('bell', 22)}<div><b>${esc(agNomPatient(p))} a déjà ${pris.length > 1 ? pris.length + ' rendez-vous' : 'un rendez-vous'} ${unJour ? 'ce jour-là' : 'cette semaine'}</b><span>${esc(pris.map((r) => (unJour ? '' : capitaliser(D.dayShort(r.date)) + ' ') + agTexteMemeJour([r])).join(' ; '))}</span></div>`;
+}
+// Créneau coché un jour où le patient a déjà un rendez-vous (ou un autre créneau coché)
+const agSlotDouble = (sl) => !!AGV.selection.patientId && (agMemeJour(AGV.selection.patientId, sl.date, '').length > 0 || AGV.selection.slots.some((x) => x !== sl && x.date === sl.date));
+// Petit son d'alerte (deux notes)
+let agAudio = null;
+function agSon() {
+  AGX.sons = (AGX.sons || 0) + 1;
+  try {
+    agAudio = agAudio || new AudioContext();
+    if (agAudio.state === 'suspended') agAudio.resume();
+    [[880, 0], [660, 0.16]].forEach(([f, d]) => {
+      const o = agAudio.createOscillator(), g = agAudio.createGain(), t = agAudio.currentTime + d;
+      o.frequency.value = f; o.connect(g); g.connect(agAudio.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      o.start(t); o.stop(t + 0.17);
+    });
+  } catch {}
+}
+// Créneaux réservés à un matériel (piscine, onde de choc…) pour un kiné et un jour : [{ mat, a, b, n }]
 function agSeancesGroupe(prat, date) {
   const dow = D.parse(date).getDay(), out = [];
   for (const mt of agReglages().materiels) {
-    if (!mt.groupe) continue;
     for (const se of mt.seances || []) {
       if (se.prat && se.prat !== prat) continue;
       if (!(se.jours || []).includes(dow)) continue;
@@ -336,10 +409,23 @@ function agSeancesGroupe(prat, date) {
   }
   for (const x of agCreneaux(prat, date)) {
     const mt = x.mat && agMateriel(x.mat), a = agMin(x.a), b = agMin(x.b);
-    if (!mt || !mt.groupe || out.some((y) => y.mat.id === mt.id && y.a < b && a < y.b)) continue;
+    if (!mt || out.some((y) => y.mat.id === mt.id && y.a < b && a < y.b)) continue;
     out.push({ mat: mt, a, b, n: agRdvDuJour(date, prat).filter((r) => (r.materiels || []).includes(mt.id) && agMin(r.heure) < b && a < agMin(r.heure) + (Number(r.duree) || 0)).length });
   }
   return out;
+}
+// Pour l'affichage : les séances en groupe sont découpées à la durée habituelle d'un rendez-vous (½ heure), chacune avec ses places
+function agSeancesDecoupees(prat, date) {
+  const pas = agReglages().duree;
+  return agSeancesGroupe(prat, date).flatMap((g) => {
+    if (!g.mat.groupe) return [g];
+    const out = [];
+    for (let a = g.a; a < g.b; a += pas) {
+      const b = Math.min(a + pas, g.b);
+      out.push({ mat: g.mat, a, b, n: agRdvDuJour(date, prat).filter((r) => (r.materiels || []).includes(g.mat.id) && agMin(r.heure) < b && a < agMin(r.heure) + (Number(r.duree) || 0)).length });
+    }
+    return out;
+  });
 }
 // Rendez-vous déplacé (autre jour ou autre heure) : le rappel déjà envoyé portait sur l'ancien horaire, il sera renvoyé
 function agRappelAZero(r, avant) {
@@ -387,7 +473,17 @@ function agProchain(pId) {
 // ====================================================================
 // Écran Agenda
 // ====================================================================
+// Mode sombre : réglage propre à ce PC, seulement dans l'agenda
+const agSombre = () => { try { return localStorage.getItem('lbk-sombre') === '1'; } catch { return false; } };
+const agBtnSombre = () => { const s = agSombre(), t = s ? 'Revenir au mode clair' : 'Mode sombre'; return `<button class="icon-btn ag-ico" data-sombre title="${t}" aria-label="${t}">${ico(s ? 'soleil' : 'lune', 18)}</button>`; };
+document.addEventListener('click', (e) => {
+  if (!e.target.closest || !e.target.closest('[data-sombre]')) return;
+  try { localStorage.setItem('lbk-sombre', agSombre() ? '0' : '1'); } catch {}
+  AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
+  render();
+});
 function renderAgenda(main) {
+  document.body.classList.toggle('sombre', agSombre());
   if (!AG) { main.innerHTML = '<div class="page"><p class="muted">Chargement de l’agenda…</p></div>'; return; }
   if (!AGV.date) AGV.date = D.today();
   const pr = agPraticiens();
@@ -402,6 +498,7 @@ function renderAgenda(main) {
         <button class="btn primary" data-nouveau title="Chercher un créneau libre et prendre rendez-vous">${ICONS.plus.replace(/22/g, '16')} Rendez-vous</button>
         <button class="btn" data-rappels title="Rappels de rendez-vous par SMS et e-mail">Rappels</button>
         <button class="icon-btn" data-reglages title="Réglages de l’agenda et import des données">⚙</button>
+        ${agBtnSombre()}
         ${AGV.onglet === 'agenda' ? `<button class="icon-btn ag-ico" data-plein title="Plein écran : toute la journée du cabinet" aria-label="Plein écran">${ico('agrandir', 18)}</button>` : ''}
       </div>
       <div id="agContenu"></div>
@@ -508,11 +605,11 @@ function renderGrille(box) {
       <span class="muted small">${nb} rendez-vous</span>
       <div class="seg ag-vue"><button class="${vue === 'cabinet' ? 'on' : ''}" data-vue="cabinet" title="Tous les kinés, une journée">Cabinet</button><button class="${vue === 'jour' ? 'on' : ''}" data-vue="jour" title="Un kiné, une journée">Jour</button><button class="${semaine ? 'on' : ''}" data-vue="semaine" title="Un kiné, toute la semaine">Semaine</button></div>
       ${vue !== 'cabinet' ? `<select id="agPrat" class="ag-prat" style="width:auto;--c:${couleurTitulaire(AGV.prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === AGV.prat ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select>` : ''}
-      ${plein ? `<button class="btn ag-quitter" data-plein-non title="Quitter le plein écran (Échap)">${ico('reduire', 16)} Quitter le plein écran</button>` : ''}
+      ${plein ? agBtnSombre() + `<button class="btn ag-quitter" data-plein-non title="Quitter le plein écran (Échap)">${ico('reduire', 16)} Quitter le plein écran</button>` : ''}
     </div>
     ${!semaine ? agNotesHTML(AGV.date, '', true) : ''}
     ${!pr.length ? '<div class="empty-state">Aucun titulaire dans l’annuaire : ajoutez les kinés du cabinet dans l’Annuaire (onglet Titulaires) pour avoir leurs colonnes d’agenda.</div>' : `
-    ${AGV.selection ? bandeauSelection() : ''}
+    ${AGV.selection ? bandeauSelection() + '<div id="agPris" class="ag-meme-jour" role="alert" hidden></div>' : ''}
     <div class="ag-grille ${AGV.selection ? 'en-selection' : ''}" style="--n:${colonnes.length}">
       <div class="ag-tete">
         <div class="ag-coin"></div>
@@ -540,10 +637,12 @@ function renderGrille(box) {
             let t = d0;
             for (const [a, b] of ferme ? [] : agPlages(c.prat, c.date).sort((x, y) => x[0] - y[0])) { if (a > t) off.push([t, a]); t = Math.max(t, b); }
             if (t < d1) off.push([t, d1]);
-            const evs = agLanes(agRdvDuJour(c.date, c.prat));
+            // Plusieurs patients à la fois : tant qu'il reste une place, elle est laissée vide à droite
+            const multi = agMultiples(c.prat, c.date);
+            const evs = agLanes(agRdvDuJour(c.date, c.prat)).map((e) => { const z = multi.find((x) => e.a >= x.a && e.a < x.b); return z && e.n < z.places ? { ...e, n: e.n + 1 } : e; });
             return `<div class="ag-col ${abs && !abs.remplace ? 'absent' : ''}" data-date="${c.date}" data-prat="${esc(c.prat)}" style="--c:${couleurTitulaire(c.prat)}">
               ${off.map(([a, b]) => `<div class="ag-off" style="top:${(a - d0) * AG_PX}px;height:${(b - a) * AG_PX}px"></div>`).join('')}
-              ${ferme || (abs && !abs.remplace) ? '' : agSeancesGroupe(c.prat, c.date).map((g) => `<div class="ag-grp ${g.n >= (Number(g.mat.quantite) || 1) ? 'plein' : ''}" data-grp="${esc(g.mat.id)}" data-a="${g.a}" data-b="${g.b}" style="--m:${agCouleurMat(g.mat)};top:${(g.a - d0) * AG_PX}px;height:${(g.b - g.a) * AG_PX}px" title="${esc(g.mat.nom)} : ${g.n} / ${Number(g.mat.quantite) || 1} places prises — cliquer pour ajouter un patient"><span>${esc(g.mat.nom)} · ${g.n}/${Number(g.mat.quantite) || 1}</span></div>`).join('')}
+              ${ferme || (abs && !abs.remplace) ? '' : agMultiples(c.prat, c.date).map((z) => `<div class="ag-multi" style="top:${(z.a - d0) * AG_PX}px;height:${(z.b - z.a) * AG_PX}px" title="Jusqu’à ${z.places} patients en même temps — clic : ajouter un patient ; clic droit : modifier le créneau"><span>×${z.places}</span></div>`).join('') + agSeancesDecoupees(c.prat, c.date).map((g) => !g.mat.groupe ? `<div class="ag-grp" style="--m:${agCouleurMat(g.mat)};top:${(g.a - d0) * AG_PX}px;height:${(g.b - g.a) * AG_PX}px" title="Créneau ${esc(g.mat.nom)} — clic : ajouter un patient ; clic droit : modifier le créneau"><span>${esc(g.mat.nom)}</span></div>` : `<div class="ag-grp ${g.n >= (Number(g.mat.quantite) || 1) ? 'plein' : ''}" data-grp="${esc(g.mat.id)}" data-a="${g.a}" data-b="${g.b}" style="--m:${agCouleurMat(g.mat)};top:${(g.a - d0) * AG_PX}px;height:${(g.b - g.a) * AG_PX}px" title="${esc(g.mat.nom)} : ${g.n} / ${Number(g.mat.quantite) || 1} places prises — clic : ajouter un patient ; clic droit : modifier le créneau"><span>${esc(g.mat.nom)} · ${g.n}/${Number(g.mat.quantite) || 1}</span></div>`).join('')}
               ${c.date === today && nowMin >= d0 && nowMin <= d1 ? `<div class="ag-maintenant" style="top:${(nowMin - d0) * AG_PX}px"></div>` : ''}
               ${evs.map(({ r, a, b, lane, n }) => {
                 const p = agPatient(r.patientId);
@@ -551,11 +650,11 @@ function renderGrille(box) {
                 const court = h < 30;
                 const mats = (r.materiels || []).map(agMateriel).filter(Boolean);
                 if (r.type === 'perso') return `<div class="ag-ev st-perso ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" style="top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)"><span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(r.libelle || 'Personnel')}</b>${!court && r.note ? `<div class="ag-ev-m">${esc(r.note)}</div>` : ''}</div>`;
-                return `<div class="ag-ev st-${r.statut || 'prevu'} ${mats.length ? 'avec-mat' : ''} ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" style="${mats.length ? `--m:${agCouleurMat(mats[0])};` : ''}top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)">
+                return `<div class="ag-ev st-${r.statut || 'prevu'} ${mats.length ? 'avec-mat' : ''} ${n > 2 ? 'etroit' : ''} ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" style="${mats.length ? `--m:${agCouleurMat(mats[0])};` : ''}top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)">
                   <span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(agNomPatient(p))}</b>${r.domicile ? ' 🏠' : ''}${(() => { const na = typeof rpNonAverti === 'function' ? rpNonAverti(r) : ''; return na ? ` <span class="ag-nonav" title="Patient non averti : ${esc(na)}">⚠</span>` : ''; })()}${r.statut === 'venu' ? ' ✓' : ''}${mats.map((x) => ` <span class="ag-mat" style="background:${agCouleurMat(x)}">${esc(x.nom)}</span>`).join('')}
                   ${!court && (r.motif || r.statut) ? `<div class="ag-ev-m">${esc([r.statut && r.statut !== 'venu' ? AG_STATUTS[r.statut] : '', r.motif].filter(Boolean).join(' · '))}</div>` : ''}</div>`;
               }).join('')}
-              ${AGV.selection ? AGV.selection.slots.map((sl, k) => sl.date === c.date && sl.prat === c.prat ? `<div class="ag-sel" data-slot="${k}" style="top:${(agMin(sl.heure) - d0) * AG_PX}px;height:${Math.max(16, (Number(AGV.selection.duree) || rg.duree) * AG_PX - 2)}px" title="Cliquer pour retirer"><b>${k + 1}</b> ${esc(sl.heure)}</div>` : '').join('') : ''}
+              ${AGV.selection ? AGV.selection.slots.map((sl, k) => sl.date === c.date && sl.prat === c.prat ? `<div class="ag-sel ${agSlotDouble(sl) ? 'double' : ''}" data-slot="${k}" style="top:${(agMin(sl.heure) - d0) * AG_PX}px;height:${Math.max(16, (Number(AGV.selection.duree) || rg.duree) * AG_PX - 2)}px" title="${agSlotDouble(sl) ? 'Le patient a déjà un rendez-vous ce jour-là. ' : ''}Cliquer pour retirer"><b>${k + 1}</b> ${esc(sl.heure)}${agSlotDouble(sl) ? ' ⚠' : ''}</div>` : '').join('') : ''}
             </div>`;
           }).join('')}
         </div>
@@ -577,6 +676,7 @@ function renderGrille(box) {
   const sp = $('#agPrat', box);
   if (sp) sp.onchange = () => { AGV.prat = sp.value; renderGrille(box); };
   if (AGV.selection) lierBandeauSelection(box);
+  agMarquerPatient();
   if ($('[data-plein-non]', box)) $('[data-plein-non]', box).onclick = () => agPleinEcran(false);
   const case15 = (col, e) => agHm(Math.max(d0, Math.min(d0 + Math.floor((e.clientY - col.getBoundingClientRect().top) / AG_PX / rg.pas) * rg.pas, d1 - rg.pas)));
   const seance = (g) => (g ? { mat: g.dataset.grp, a: Number(g.dataset.a), b: Number(g.dataset.b) } : null);
@@ -586,27 +686,29 @@ function renderGrille(box) {
     if (AGV.selection) return;
     const ev = e.target.closest('.ag-ev'), r = ev && AG.rdv.find((x) => x.id === ev.dataset.rdv);
     if (r) return menuRdv(e, r);
-    menuPlanning(e, { date: col.dataset.date, praticienId: col.dataset.prat, heure: case15(col, e) }, seance(e.target.closest('.ag-grp')));
+    menuPlanning(e, { date: col.dataset.date, praticienId: col.dataset.prat, heure: case15(col, e) }, seance(e.target.closest('.ag-grp[data-grp]')));
   });
   // Clic gauche : ouvrir le rendez-vous, ou en prendre un sur un emplacement libre
   $$('.ag-col', box).forEach((col) => col.onclick = (e) => {
     if (AGX.apresGlisser) return;
     if (AGV.selection) {
       // Mode série : chaque clic coche (ou décoche) un créneau
-      const sl = e.target.closest('.ag-sel'), gr = e.target.closest('.ag-grp');
+      const sl = e.target.closest('.ag-sel'), gr = e.target.closest('.ag-grp[data-grp]');
       if (sl) AGV.selection.slots.splice(Number(sl.dataset.slot), 1);
-      else if (gr) AGV.selection.slots.push({ date: col.dataset.date, prat: col.dataset.prat, heure: agHm(Number(gr.dataset.a)), grp: gr.dataset.grp });
+      else if (gr) AGV.selection.slots.push({ date: col.dataset.date, prat: col.dataset.prat, heure: agHm(Number(gr.dataset.a)) });
       else {
         const y = e.clientY - col.getBoundingClientRect().top;
         const m = d0 + Math.floor(y / AG_PX / rg.pas) * rg.pas;
         AGV.selection.slots.push({ date: col.dataset.date, prat: col.dataset.prat, heure: agHm(Math.min(m, d1 - rg.pas)) });
       }
+      const neuf = !sl && AGV.selection.slots[AGV.selection.slots.length - 1];
+      if (neuf && agSlotDouble(neuf)) { agSon(); toast(`${agNomPatient(agPatient(AGV.selection.patientId))} a déjà un rendez-vous ${D.dayShort(neuf.date)} : cliquez à nouveau sur le créneau pour le retirer.`, 'alerte'); }
       AGX.scrollGarde = $('#agCorps', box).scrollTop;
       masquerSurvol();
       renderGrille(box);
       return;
     }
-    const ev = e.target.closest('.ag-ev'), grp = e.target.closest('.ag-grp');
+    const ev = e.target.closest('.ag-ev'), grp = e.target.closest('.ag-grp[data-grp]');
     if (ev) { masquerSurvol(); const r = AG.rdv.find((x) => x.id === ev.dataset.rdv); if (r) ouvrirRdv(r); return; }
     prendreRdvPatient({ date: col.dataset.date, praticienId: col.dataset.prat, heure: case15(col, e) }, seance(grp));
   });
@@ -731,7 +833,9 @@ async function deplacerRdv(r0, c) {
   agRappelAZero(r, avant);
   await agEnregistrer();
   if (S.view === 'agenda') render();
-  toast(`${agLibelleRdv(r)} déplacé : ${quand}.`, 'ok', [['Annuler', async () => { Object.assign(r, ancien, rappels, { maj: agNow() }); AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; await agEnregistrer(); if (S.view === 'agenda') render(); }]]);
+  const mj = agMemeJour(r.patientId, r.date, r.id);
+  if (mj.length) agSon();
+  toast(`${agLibelleRdv(r)} déplacé : ${quand}.${mj.length ? ' ⚠ Déjà un autre rendez-vous ce jour-là : ' + agTexteMemeJour(mj) + '.' : ''}`, mj.length ? 'alerte' : 'ok', [['Annuler', async () => { Object.assign(r, ancien, rappels, { maj: agNow() }); AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; await agEnregistrer(); if (S.view === 'agenda') render(); }]]);
 }
 async function annulerRdv(r) {
   const suite = r.serieId ? AG.rdv.filter((x) => x.serieId === r.serieId && agActif(x) && (x.date + x.heure) > (r.date + r.heure)) : [];
@@ -755,14 +859,14 @@ async function supprimerRdv(r) {
   toast('Rendez-vous supprimé.', 'ok');
   return true;
 }
-const prendreRdvPatient = (r, grp) => ouvrirRdv(grp ? { ...r, heure: agHm(grp.a), duree: grp.b - grp.a, materiels: [grp.mat] } : r);
+const prendreRdvPatient = (r, grp) => ouvrirRdv(grp ? { ...r, heure: agHm(grp.a) } : r); // matériel : affecté d'après le créneau
 
 // ---------------- Clic droit sur un rendez-vous ----------------
 function menuRdv(e, r) {
   const p = r.type === 'perso' ? null : agPatient(r.patientId), avenir = r.date >= D.today();
   const tel = p ? [p.tel2, p.tel].filter(Boolean).sort((a, b) => !!rpMobileNum(a) - !!rpMobileNum(b)).pop() || '' : '', mob = p ? rpMobile(p) : '', nb = p ? rpListeRdv(p).length : 0;
   const b = (k, ic, lib, info = '', off = false, cl = '') => `<button type="button" role="menuitem" class="${cl}" data-mr="${k}" ${off ? 'disabled' : ''}>${ico(ic, 17)}<b>${esc(lib)}</b>${info ? `<span>${esc(info)}</span>` : ''}</button>`;
-  const contact = p && (mob || rpMailOk(p.email));
+  const contact = p && (mob || rpMailOk(p.email)), creneau = agCreneauxIci(r.praticienId, r.date, r.heure).find((c) => c.genre !== 'travail' && (c.mat || c.places > 1));
   ouvrirMenuAgenda(e, 'menu-rdv', `<div class="menu-tel-tete">${esc(agLibelleRdv(r))} · ${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)}</div>
     ${p ? `<div class="mr-statuts" role="group" aria-label="Présence">${[['venu', 'Venu'], ['absent', 'Absent'], ['excuse', 'Excusé']].map(([s, l]) => `<button type="button" role="menuitemcheckbox" aria-checked="${r.statut === s}" class="${r.statut === s ? 'on' : ''} s-${s}" data-mr="st-${s}">${l}</button>`).join('')}</div>
     ${b('fiche', 'patient', 'Fiche du patient')}
@@ -771,6 +875,7 @@ function menuRdv(e, r) {
     ${b('appel', 'appel', 'Appeler', tel ? agTel(tel) : 'pas de téléphone', !tel)}
     ${b('libre', 'crayon', 'SMS à compléter…', mob ? '' : 'pas de portable', !mob)}
     ${b('copie', 'copie', 'Copier le numéro', '', !tel)}<hr>` : ''}
+    ${b('creneau', 'people', creneau ? 'Modifier le créneau…' : 'Plusieurs patients à cet horaire…', creneau ? agNomCreneau(creneau).split(', ').slice(0, 2).join(', ') : '')}
     ${b('deplacer', 'calplus', 'Déplacer ailleurs…', 'cherche un créneau libre')}
     ${b('annuler', 'calx', 'Annuler le rendez-vous…')}
     ${b('supprimer', 'corbeille', 'Supprimer…', '', false, 'danger')}`, async (k) => {
@@ -787,6 +892,7 @@ function menuRdv(e, r) {
     if (k === 'appel') return rpAppeler(tel);
     if (k === 'libre') return ouvrirSmsLibre(p, mob);
     if (k === 'copie') { try { await api.copyText(agTel(tel)); toast('Numéro copié : ' + agTel(tel), 'ok'); } catch { toast(agTel(tel)); } return; }
+    if (k === 'creneau') return ouvrirAjoutCreneau({ praticienId: r.praticienId, date: r.date, heure: r.heure, duree: r.duree }, creneau || null);
     if (k === 'deplacer') return ouvrirCreneauLibre({ deplacer: r });
     AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
     const fait = await (k === 'annuler' ? annulerRdv(r) : supprimerRdv(r));
@@ -796,17 +902,17 @@ function menuRdv(e, r) {
 
 // ---------------- Clic droit sur un emplacement libre : Patient, Perso ou Créneau ----------------
 function menuPlanning(e, r, grp) {
-  const mat = grp && agMateriel(grp.mat), min = agMin(r.heure);
-  const ajoute = agCreneaux(r.praticienId, r.date).find((x) => min >= agMin(x.a) && min < agMin(x.b));
+  const mat = grp && agMateriel(grp.mat);
+  const ici = agCreneauxIci(r.praticienId, r.date, r.heure);
   ouvrirMenuAgenda(e, 'menu-plan', `<div class="menu-tel-tete">${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)} · ${esc(agNomPrat(r.praticienId))}</div>
     <button type="button" role="menuitem" data-mp="patient"><b>Patient</b><span>${mat ? 'ajouter un patient à la séance ' + esc(mat.nom) : 'ajouter un rendez-vous patient'}</span></button>
     <button type="button" role="menuitem" data-mp="perso"><b>Perso</b><span>réunion, pause, indisponibilité…</span></button>
-    <button type="button" role="menuitem" data-mp="creneau"><b>Créneau</b><span>ajouter un créneau de travail ou une séance en groupe</span></button>
-    ${ajoute ? `<button type="button" role="menuitem" data-mp="retirer"><b>Retirer le créneau ajouté</b><span>${esc(agTextePlages([[ajoute.a, ajoute.b]]))}, ce jour seulement</span></button>` : ''}`, (k) => {
+    <button type="button" role="menuitem" data-mp="creneau"><b>Créneau</b><span>ajouter : travail, plusieurs patients à la fois, matériel…</span></button>
+    ${ici.length ? '<hr>' : ''}${ici.map((c, i) => `<button type="button" role="menuitem" data-mp="modifier:${i}"><b>${c.genre === 'travail' ? 'Modifier les heures de travail' : 'Modifier le créneau'}</b><span>${esc(agNomCreneau(c))}</span></button>${c.genre === 'travail' ? '' : `<button type="button" role="menuitem" data-mp="retirer:${i}"><b>Retirer le créneau</b><span>${esc(agNomCreneau(c))}</span></button>`}`).join('')}`, (k) => {
     if (k === 'patient') prendreRdvPatient(r, grp);
     else if (k === 'perso') { ouvrirRdv({ ...r, type: 'perso' }); setTimeout(() => { const i = $('#rdvLibelle'); if (i) i.focus(); }, 60); }
     else if (k === 'creneau') ouvrirAjoutCreneau(r);
-    else retirerCreneau(ajoute);
+    else { const c = ici[Number(k.split(':')[1])]; if (k.startsWith('modifier')) ouvrirAjoutCreneau(r, c); else retirerCreneau(c); }
   });
 }
 
@@ -840,62 +946,121 @@ function ouvrirMenuAgenda(e, classe, html, choisir) {
   };
 }
 
-// Ajouter un créneau à un kiné : temps de travail, ou séance en groupe (piscine…) ; ce jour seulement ou chaque semaine
-function ouvrirAjoutCreneau(r) {
-  const rg = agReglages(), [g0, g1] = agBornes(), a0 = agMin(r.heure), dow = D.parse(r.date).getDay();
-  const groupes = rg.materiels.filter((x) => x.groupe), heures = [];
-  for (let m = g0; m <= g1; m += rg.pas) heures.push(agHm(m));
-  // Fin proposée : une heure plus tard, ou jusqu'au prochain créneau du kiné
-  const suivant = agPlages(r.praticienId, r.date).map(([a]) => a).filter((a) => a > a0)[0];
-  const fin0 = agHm(Math.min(a0 + 60, suivant || g1, g1));
-  if (!heures.includes(fin0)) heures.push(fin0), heures.sort();
-  const opt = (v) => heures.map((h) => `<option ${h === v ? 'selected' : ''}>${h}</option>`).join('');
-  const m = modal({
-    title: 'Ajouter un créneau',
-    body: `<p style="margin-top:0"><b>${esc(agNomPrat(r.praticienId))}</b>, ${esc(D.long(r.date))}</p>
-      <label class="field"><span>Type</span><select id="crType"><option value="">Créneau de travail (le kiné reçoit des patients)</option>${groupes.map((g) => `<option value="${esc(g.id)}">Séance en groupe : ${esc(g.nom)} (${Number(g.quantite) || 1} places)</option>`).join('')}</select></label>
-      <div class="grid2" style="margin-top:12px"><label class="field"><span>De</span><select id="crA">${opt(r.heure)}</select></label><label class="field"><span>À</span><select id="crB">${opt(fin0)}</select></label></div>
-      <label class="field" style="margin-top:12px"><span>Répétition</span><select id="crRep"><option value="">Ce jour seulement</option><option value="1">Tous les ${JOURS[dow]}s (horaires habituels du kiné)</option></select></label>
-      ${groupes.length ? '' : '<p class="hint" style="margin:12px 0 0">Pour des séances en groupe (piscine, balnéo…), ajoutez d’abord le matériel « en groupe » dans les réglages de l’agenda.</p>'}${agOuvert(r.date) ? '' : '<div class="notice warn" style="margin-top:12px">Le cabinet est fermé ce jour-là : le créneau ne sera pas utilisable tant que ce jour n’est pas ouvert dans les réglages de l’agenda.</div>'}`,
-    footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Ajouter</button>',
+// Créneaux présents à un horaire : [{ genre: 'jour' | 'multi' | 'seance' | 'travail', a, b (« HH:MM »), mat, places, hebdo, … }]
+function agCreneauxIci(prat, date, heure) {
+  const rg = agReglages(), m = agMin(heure), dow = D.parse(date).getDay(), dans = (a, b) => m >= agMin(a) && m < agMin(b), out = [];
+  for (const x of agCreneaux(prat, date)) if (dans(x.a, x.b)) out.push({ genre: 'jour', id: x.id, a: x.a, b: x.b, mat: x.mat || '', places: x.places || 1, hebdo: false });
+  for (const x of rg.multiples || []) if (x.prat === prat && x.jour === dow && dans(x.a, x.b)) out.push({ genre: 'multi', id: x.id, a: x.a, b: x.b, mat: '', places: x.places, hebdo: true });
+  for (const mt of rg.materiels) (mt.seances || []).forEach((se, j) => {
+    if ((se.prat && se.prat !== prat) || !(se.jours || []).includes(dow)) return;
+    for (const [a, b] of agLirePlages(se.horaires || '') || []) if (dans(a, b)) out.push({ genre: 'seance', idx: j, a, b, mat: mt.id, places: 1, hebdo: true });
   });
-  const el = m.el;
-  $('[data-c]', el).onclick = () => m.close();
-  $('[data-ok]', el).onclick = async () => {
-    const a = $('#crA', el).value, b = $('#crB', el).value, mat = $('#crType', el).value, hebdo = !!$('#crRep', el).value;
-    if (agMin(b) <= agMin(a)) return toast('L’heure de fin doit être après l’heure de début.', 'err');
-    const t = r.praticienId, st = S.data.settings, base = { ...(st.agenda || {}) };
-    if (!mat && agDansPlages(t, r.date, agMin(a), agMin(b)) && !hebdo) return toast('Le kiné travaille déjà à ces heures-là.', 'err');
-    if (hebdo) {
-      const vers = (l) => agUnir([...(l || []), [a, b]].map(([x, y]) => [agMin(x), agMin(y)])).map(([x, y]) => [agHm(x), agHm(y)]);
-      // Kiné sans horaires propres : il part de ceux du cabinet
-      const h = rg.horaires[t] ? { ...rg.horaires[t] } : Object.fromEntries(rg.jours.map((j) => [j, agPlagesCabinet().map((p) => [...p])]));
-      const avant = JSON.stringify(h[dow] || []);
-      h[dow] = vers(h[dow]);
-      if (!mat && JSON.stringify(h[dow]) === avant) return toast('Le kiné travaille déjà à ces heures-là.', 'err');
-      if (JSON.stringify(h[dow]) !== avant) base.horaires = { ...rg.horaires, [t]: h };
-      if (mat) base.materiels = rg.materiels.map((x) => (x.id === mat ? { ...x, seances: [...(x.seances || []), { prat: t, jours: [dow], horaires: agTextePlages([[a, b]]) }] } : x));
-    } else {
-      const vieux = D.addMonths(D.today(), -12);
-      base.creneaux = [...(rg.creneaux || []).filter((x) => x.date >= vieux), { id: 'cr' + uid(), prat: t, date: r.date, a, b, ...(mat ? { mat } : {}) }];
-    }
-    st.agenda = base;
-    m.close();
-    AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
-    await persist();
-    if (S.view === 'agenda') render();
-    toast(`Créneau ajouté : ${hebdo ? 'tous les ' + JOURS[dow] + 's' : D.dayShort(r.date)}, ${agTextePlages([[a, b]])}.`, 'ok');
-  };
+  for (const [a, b] of rg.horaires[prat] ? rg.horaires[prat][dow] || [] : agPlagesCabinet()) if (dans(a, b)) out.push({ genre: 'travail', a, b, mat: '', places: 1, hebdo: true });
+  return out.map((x) => ({ ...x, prat, date }));
 }
-async function retirerCreneau(x) {
-  const n = agRdvDuJour(x.date, x.prat).filter((r) => agMin(r.heure) < agMin(x.b) && agMin(x.a) < agMin(r.heure) + (Number(r.duree) || 0)).length;
-  if (n && !await ask({ title: 'Retirer ce créneau ?', message: `${n} rendez-vous ${n > 1 ? 'sont pris' : 'est pris'} dans ce créneau : ${n > 1 ? 'ils restent' : 'il reste'} dans l’agenda.`, ok: 'Retirer le créneau' })) return;
-  const st = S.data.settings;
-  st.agenda = { ...st.agenda, creneaux: (st.agenda.creneaux || []).filter((y) => y.id !== x.id) };
+function agNomCreneau(c) {
+  const mt = c.mat && agMateriel(c.mat);
+  return `${mt ? mt.nom : c.places > 1 ? c.places + ' patients à la fois' : 'heures de travail'}, ${agTextePlages([[c.a, c.b]])}${c.hebdo ? ', tous les ' + JOURS[D.parse(c.date).getDay()] + 's' : ', ce jour seulement'}`;
+}
+// Horaires du kiné, modifiables (sans horaires propres : il part de ceux du cabinet)
+const agHorairesDe = (base, t) => { const h = (base.horaires || {})[t]; return h ? { ...h } : Object.fromEntries(agReglages().jours.map((j) => [j, agPlagesCabinet().map((p) => [...p])])); };
+// Réglages de l'agenda (copie) sans ce créneau
+function agSansCreneau(base, c) {
+  const dow = D.parse(c.date).getDay(), autrePlage = (l) => l.filter(([a, b]) => !(a === c.a && b === c.b));
+  if (c.genre === 'jour') return { ...base, creneaux: (base.creneaux || []).filter((x) => x.id !== c.id) };
+  if (c.genre === 'multi') return { ...base, multiples: (base.multiples || []).filter((x) => x.id !== c.id) };
+  if (c.genre === 'travail') { const h = agHorairesDe(base, c.prat); h[dow] = autrePlage(h[dow] || []); return { ...base, horaires: { ...(base.horaires || {}), [c.prat]: h } }; }
+  // Séance hebdomadaire : on ne retire que ce jour, cette plage et ce kiné ; le reste de la séance est gardé
+  return { ...base, materiels: (base.materiels || []).map((mt) => (mt.id !== c.mat ? mt : { ...mt, seances: (mt.seances || []).flatMap((se, j) => {
+    if (j !== c.idx) return [se];
+    const jours = se.jours.filter((x) => x !== dow), reste = autrePlage(agLirePlages(se.horaires || '') || []);
+    return [...(jours.length ? [{ ...se, jours }] : []), ...(reste.length ? [{ ...se, jours: [dow], horaires: agTextePlages(reste) }] : []),
+      ...(se.prat ? [] : agPraticiens().filter((t) => t.id !== c.prat).map((t) => ({ prat: t.id, jours: [dow], horaires: agTextePlages([[c.a, c.b]]) })))];
+  }) })) };
+}
+// Réglages de l'agenda (copie) avec ce créneau en plus : c = { prat, date, a, b, mat, places, hebdo }
+function agAvecCreneau(base, c) {
+  const dow = D.parse(c.date).getDay();
+  if (!c.hebdo) {
+    const vieux = D.addMonths(D.today(), -12);
+    return { ...base, creneaux: [...(base.creneaux || []).filter((x) => x.date >= vieux && !(c.places > 1 && !c.mat && !x.mat && x.prat === c.prat && x.date === c.date && x.a === c.a && x.b === c.b)),
+      { id: 'cr' + uid(), prat: c.prat, date: c.date, a: c.a, b: c.b, ...(c.mat ? { mat: c.mat } : {}), ...(c.places > 1 ? { places: c.places } : {}) }] };
+  }
+  const h = agHorairesDe(base, c.prat), avant = JSON.stringify(h[dow] || []);
+  h[dow] = agUnir([...(h[dow] || []), [c.a, c.b]].map(([x, y]) => [agMin(x), agMin(y)])).map(([x, y]) => [agHm(x), agHm(y)]);
+  const out = { ...base };
+  if (JSON.stringify(h[dow]) !== avant) out.horaires = { ...(base.horaires || {}), [c.prat]: h };
+  if (c.mat) out.materiels = (base.materiels || []).map((x) => (x.id === c.mat ? { ...x, seances: [...(x.seances || []), { prat: c.prat, jours: [dow], horaires: agTextePlages([[c.a, c.b]]) }] } : x));
+  if (c.places > 1) out.multiples = [...(base.multiples || []).filter((x) => !(x.prat === c.prat && x.jour === dow && x.a === c.a && x.b === c.b)), { id: 'mu' + uid(), prat: c.prat, jour: dow, a: c.a, b: c.b, places: c.places }];
+  return out;
+}
+async function agEnregistrerCreneaux(base) {
+  S.data.settings.agenda = base;
   AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
   await persist();
   if (S.view === 'agenda') render();
+}
+
+// Ajouter un créneau à un kiné, ou en modifier un (modif : élément de agCreneauxIci) : temps de travail, plusieurs patients
+// en même temps, ou créneau réservé à un matériel (piscine, onde de choc…) ; ce jour seulement ou chaque semaine
+function ouvrirAjoutCreneau(r, modif = null) {
+  const rg = agReglages(), [g0, g1] = agBornes(), a0 = agMin(modif ? modif.a : r.heure), dow = D.parse(r.date).getDay(), heures = [];
+  for (let m = g0; m <= g1; m += rg.pas) heures.push(agHm(m));
+  const travaille = agDansPlages(r.praticienId, r.date, a0, a0 + rg.pas);
+  // Fin proposée : la durée du rendez-vous cliqué, ou une heure plus tard (au plus jusqu'au prochain créneau du kiné)
+  const suivant = agPlages(r.praticienId, r.date).map(([a]) => a).filter((a) => a > a0)[0];
+  const fin0 = modif ? modif.b : agHm(Math.min(a0 + (Number(r.duree) || (travaille ? rg.duree : 60)), suivant || g1, g1));
+  for (const h of [agHm(a0), fin0]) if (!heures.includes(h)) heures.push(h);
+  heures.sort();
+  const v0 = modif || { mat: '', places: travaille ? 2 : 1, hebdo: false };
+  const opt = (v) => heures.map((h) => `<option ${h === v ? 'selected' : ''}>${h}</option>`).join('');
+  const m = modal({
+    title: modif ? 'Modifier le créneau' : 'Ajouter un créneau',
+    body: `<p style="margin-top:0"><b>${esc(agNomPrat(r.praticienId))}</b>, ${esc(D.long(r.date))}</p>
+      <div class="grid2"><label class="field"><span>De</span><select id="crA">${opt(agHm(a0))}</select></label><label class="field"><span>À</span><select id="crB">${opt(fin0)}</select></label></div>
+      <div class="grid2" style="margin-top:12px"><label class="field"><span>Matériel</span><select id="crType"><option value="">Aucun</option>${rg.materiels.map((g) => `<option value="${esc(g.id)}" ${g.id === v0.mat ? 'selected' : ''}>${esc(g.nom)}${g.groupe ? ` (en groupe, ${Number(g.quantite) || 1} places)` : ''}</option>`).join('')}</select></label>
+      <label class="field" id="crNbBloc"><span>Patients en même temps</span><select id="crNb">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === v0.places ? 'selected' : ''}>${n === 1 ? '1 (un seul à la fois)' : n + ' patients'}</option>`).join('')}</select></label></div>
+      <p class="hint" id="crInfo" style="margin:8px 0 0"></p>
+      <label class="field" style="margin-top:12px"><span>Répétition</span><select id="crRep"><option value="">Ce jour seulement</option><option value="1" ${v0.hebdo ? 'selected' : ''}>Tous les ${JOURS[dow]}s</option></select></label>
+      ${agOuvert(r.date) ? '' : '<div class="notice warn" style="margin-top:12px">Le cabinet est fermé ce jour-là : le créneau ne sera pas utilisable tant que ce jour n’est pas ouvert dans les réglages de l’agenda.</div>'}`,
+    footer: `${modif ? '<button class="btn danger" data-suppr>Supprimer</button><span style="flex:1"></span>' : ''}<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>${modif ? 'Enregistrer' : 'Ajouter'}</button>`,
+  });
+  const el = m.el;
+  let finTouchee = !!modif || !!r.duree;
+  const maj = () => {
+    const mt = agMateriel($('#crType', el).value);
+    $('#crNbBloc', el).hidden = !!(mt && mt.groupe);
+    $('#crInfo', el).textContent = mt ? `Les rendez-vous pris dans ce créneau seront affectés à « ${mt.nom} » (à décocher si besoin lors de la prise de rendez-vous).` : '';
+  };
+  $('#crB', el).onchange = () => { finTouchee = true; };
+  $('#crType', el).onchange = () => {
+    const mat = $('#crType', el).value;
+    if (!finTouchee) { const f = agHm(Math.min(g1, agMin($('#crA', el).value) + (mat ? rg.duree : agMin(fin0) - a0))); if (heures.includes(f)) $('#crB', el).value = f; }
+    if (mat && !modif) $('#crNb', el).value = '1';
+    maj();
+  };
+  maj();
+  $('[data-c]', el).onclick = () => m.close();
+  if (modif) $('[data-suppr]', el).onclick = async () => { if (await retirerCreneau(modif)) m.close(); };
+  $('[data-ok]', el).onclick = async () => {
+    const mat = $('#crType', el).value, c = { prat: r.praticienId, date: r.date, a: $('#crA', el).value, b: $('#crB', el).value, mat, places: (agMateriel(mat) || {}).groupe ? 1 : Number($('#crNb', el).value), hebdo: !!$('#crRep', el).value };
+    if (agMin(c.b) <= agMin(c.a)) return toast('L’heure de fin doit être après l’heure de début.', 'err');
+    const base = { ...(S.data.settings.agenda || {}) };
+    if (!modif && !mat && c.places === 1) {
+      const pl = c.hebdo ? agHorairesDe(base, c.prat)[dow] || [] : agPlages(c.prat, c.date).map(([a, b]) => [agHm(a), agHm(b)]);
+      if (pl.some(([a, b]) => agMin(c.a) >= agMin(a) && agMin(c.b) <= agMin(b))) return toast('Le kiné travaille déjà à ces heures-là : choisissez 2 à 6 patients en même temps, ou un matériel.', 'err');
+    }
+    m.close();
+    await agEnregistrerCreneaux(agAvecCreneau(modif ? agSansCreneau(base, modif) : base, c));
+    toast(`Créneau ${modif ? 'modifié' : 'ajouté'} : ${agNomCreneau(c)}.`, 'ok');
+  };
+}
+async function retirerCreneau(c) {
+  const n = c.hebdo ? 0 : agRdvDuJour(c.date, c.prat).filter((r) => agMin(r.heure) < agMin(c.b) && agMin(c.a) < agMin(r.heure) + (Number(r.duree) || 0)).length;
+  if ((n || c.hebdo) && !await ask({ title: 'Retirer ce créneau ?', message: `${esc(capitaliser(agNomCreneau(c)))}.<br>${c.hebdo ? 'Les rendez-vous déjà pris restent dans l’agenda.' : `${n} rendez-vous ${n > 1 ? 'sont pris' : 'est pris'} dans ce créneau : ${n > 1 ? 'ils restent' : 'il reste'} dans l’agenda.`}`, ok: 'Retirer le créneau' })) return false;
+  await agEnregistrerCreneaux(agSansCreneau({ ...(S.data.settings.agenda || {}) }, c));
   toast('Créneau retiré.', 'ok');
+  return true;
 }
 
 // ---------------- Survol d'un rendez-vous : fiche du patient ----------------
@@ -957,8 +1122,10 @@ function ouvrirRdv(r0, { apres } = {}) {
   const m = modal({
     title: existe ? 'Rendez-vous' : 'Nouveau rendez-vous',
     wide: true,
+    onClose: () => { AGX.prisePat = ''; agMarquerPatient(); },
     body: `
-      <div class="seg" id="rdvType" style="margin-bottom:10px"><button type="button" data-type="patient" class="${type === 'patient' ? 'on' : ''}">Rendez-vous patient</button><button type="button" data-type="perso" class="${type === 'perso' ? 'on' : ''}">Personnel (réunion, pause, indisponibilité…)</button></div>
+      <div class="seg" id="rdvType" style="margin-bottom:10px"><button type="button" data-type="patient" class="${type === 'patient' ? 'on' : ''}">Rendez-vous</button><button type="button" data-type="perso" class="${type === 'perso' ? 'on' : ''}">Personnel</button></div>
+      <div id="rdvMemeJour" class="ag-meme-jour" role="alert" hidden></div>
       <div class="field" id="rdvBlocPatient" ${type === 'perso' ? 'hidden' : ''}><span>Patient</span><div id="rdvPatient"></div></div>
       <label class="field" id="rdvBlocPerso" ${type === 'perso' ? '' : 'hidden'}><span>Libellé</span><input type="text" id="rdvLibelle" list="rdvLibelles" value="${esc(r.libelle || '')}" placeholder="Réunion, pause déjeuner, formation, personnel…">
         <datalist id="rdvLibelles">${['Réunion', 'Pause déjeuner', 'Formation', 'Personnel', 'Administratif', 'Visites à domicile'].map((x) => `<option value="${x}">`).join('')}</datalist></label>
@@ -977,7 +1144,7 @@ function ouvrirRdv(r0, { apres } = {}) {
       </div>
       <div class="row" style="margin-top:10px;gap:18px;align-items:flex-start">
         <label class="check"><input type="checkbox" id="rdvDom" ${r.domicile ? 'checked' : ''}> <span>Soin à domicile</span></label>
-        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${rg.materiels.map((mt) => `<label><input type="checkbox" data-mat="${esc(mt.id)}" ${(r.materiels || []).includes(mt.id) ? 'checked' : ''}> ${esc(mt.nom)}</label>`).join('')}</div></div>` : ''}
+        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${agCasesMat('data-mat', r.materiels)}</div><span class="hint" id="rdvMatAuto"></span></div>` : ''}
       </div>
       ${existe ? `
         <div class="field" style="margin-top:12px"><span>Statut</span>
@@ -993,7 +1160,9 @@ function ouvrirRdv(r0, { apres } = {}) {
         </div>
         <div class="ag-mc-wrap"><div id="rdvCal"></div><div class="ag-mc-liste" id="rdvDates"></div></div>
         <p class="hint" style="margin:6px 0 0">Cliquez sur les jours du calendrier pour ajouter ou retirer une date : l’heure et la durée du rendez-vous sont gardées pour chaque jour. Les dates en conflit sont prises quand même, sauf si vous décochez « Prendre quand même ».</p>
-      </details>`,
+      </details>
+      ${existe && patient && type !== 'perso' ? (() => { const joindre = rpMobile(patient) || rpMailOk(patient.email), nbAV = rpListeRdv(patient).length, fini = r.date < D.today() || !agActif(r);
+        return `<div class="rdv-sms" id="rdvSms"><b>${ico('sms', 18)} SMS de rappel</b><button type="button" class="btn sm" data-sms="un" ${joindre && !fini ? '' : 'disabled'}>Ce rendez-vous</button><button type="button" class="btn sm" data-sms="plus" ${joindre && nbAV ? '' : 'disabled'}>Plusieurs rendez-vous…</button><span class="muted small">${!joindre ? 'ni portable ni e-mail dans la fiche du patient' : !rpMobile(patient) ? 'pas de portable : envoi par e-mail' : fini ? 'rendez-vous passé ou annulé' : ''}</span></div>`; })() : ''}`,
     footer: `${existe ? '<button class="btn danger" data-suppr>Supprimer</button>' + (r.statut !== 'annule' ? '<button class="btn" data-annuler>' + ico('calx') + 'Annuler le rendez-vous</button>' : '') + '<button class="btn" data-copier title="Prendre un autre rendez-vous pour le même patient">' + ico('calplus') + 'Autre rendez-vous</button>' : ''}
       <span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok>Enregistrer</button>`,
   });
@@ -1038,15 +1207,46 @@ function ouvrirRdv(r0, { apres } = {}) {
     $$('#rdvType [data-type]', el).forEach((x) => x.classList.toggle('on', x === b));
     $('#rdvBlocPatient', el).hidden = type === 'perso';
     $('#rdvBlocPerso', el).hidden = type !== 'perso';
+    if ($('#rdvSms', el)) $('#rdvSms', el).hidden = type === 'perso';
     if (type === 'perso') setTimeout(() => $('#rdvLibelle', el).focus(), 20);
+    verifier();
+  });
+  // SMS de rappel : ce rendez-vous, ou plusieurs à cocher (par kiné, par matériel, un par un)
+  $$('[data-sms]', el).forEach((b) => b.onclick = () => {
+    const x = lire(), cur = AG.rdv.find((y) => y.id === r.id);
+    if (!cur || !patient) return;
+    if (['date', 'heure', 'praticienId'].some((k) => x[k] !== cur[k])) return toast('Enregistrez d’abord la modification du rendez-vous : le rappel indiquerait l’ancien horaire.', 'err');
+    ouvrirEnvoiRdv(patient, b.dataset.sms === 'un' ? { rdv: cur } : {});
   });
 
   // --- Alertes : créneau déjà pris, kiné absent, jour fermé
-  const lire = () => ({ ...r, praticienId: $('#rdvPrat', el).value, date: $('#rdvDate', el).value, heure: $('#rdvHeure', el).value, duree: Number($('#rdvDuree', el).value),
+  // Nouveau rendez-vous dans un créneau étiqueté (piscine, onde de choc…) : matériel coché tout seul, sauf choix contraire
+  let matChoisi = existe || (r.materiels || []).length > 0;
+  const autoMat = () => {
+    if (matChoisi) return;
+    const auto = type === 'perso' ? [] : agMatsCreneau($('#rdvPrat', el).value, $('#rdvDate', el).value, $('#rdvHeure', el).value);
+    $$('[data-mat]', el).forEach((c) => { c.checked = auto.includes(c.dataset.mat); });
+    if ($('#rdvMatAuto', el)) $('#rdvMatAuto', el).textContent = auto.length ? 'coché d’après le créneau ; décochez si besoin' : '';
+  };
+  $$('[data-mat]', el).forEach((c) => c.addEventListener('change', () => { matChoisi = true; if ($('#rdvMatAuto', el)) $('#rdvMatAuto', el).textContent = ''; }));
+  // Patient déjà pris le même jour : bandeau bien visible et petit son
+  let memeJourVu = null;
+  const memeJour = (x) => {
+    const l = type === 'perso' || !patient ? [] : agMemeJour(patient.id, x.date, r.id), box = $('#rdvMemeJour', el), cle = l.map((y) => y.id).join();
+    box.hidden = !l.length;
+    if (l.length) box.innerHTML = `${ico('bell', 26)}<div><b>${esc(agNomPatient(patient))} a déjà ${l.length > 1 ? l.length + ' rendez-vous' : 'un rendez-vous'} ce jour-là</b><span>${esc(capitaliser(D.long(x.date)))} : ${esc(agTexteMemeJour(l))}</span></div>`;
+    // Son : à la prise de rendez-vous ou au changement de patient ou de date, pas à la simple ouverture
+    if (cle && cle !== memeJourVu && !(existe && memeJourVu === null)) { agSon(); box.classList.remove('neuf'); void box.offsetWidth; box.classList.add('neuf'); }
+    memeJourVu = cle;
+    if (!existe) { AGX.prisePat = type !== 'perso' && patient ? patient.id : ''; agMarquerPatient(); }
+  };
+  const lire = () => ({ ...r, type: type === 'perso' ? 'perso' : '', praticienId: $('#rdvPrat', el).value, date: $('#rdvDate', el).value, heure: $('#rdvHeure', el).value, duree: Number($('#rdvDuree', el).value),
     materiels: $$('[data-mat]', el).filter((c) => c.checked).map((c) => c.dataset.mat) });
   const verifier = () => {
+    if (!$('#rdvDate', el).value) return;
+    autoMat();
     const x = lire(), msgs = [];
-    if (!x.date) return;
+    memeJour(x);
     const conf = agConflits(x);
     if (conf.length) msgs.push(`Créneau déjà pris : ${conf.map((c) => `${c.heure}–${agFin(c)} ${agLibelleRdv(c)}`).map(esc).join(', ')}`);
     const abs = agAbsence(x.praticienId, x.date);
@@ -1161,7 +1361,7 @@ function ouvrirRdv(r0, { apres } = {}) {
       if (pb.length) { nConf++; if (!refuse.has(d)) nAcc++; }
       return `<div class="ag-mc-l ${pb.length ? (refuse.has(d) ? 'conf' : 'acc') : 'ok'}">
           <div class="ag-mc-d"><b>${esc(capitaliser(D.dayShort(d)))}</b>${d.slice(0, 4) !== D.today().slice(0, 4) ? '/' + d.slice(0, 4) : ''} à ${esc(x.heure)}
-            ${pb.length ? `<div class="small ag-mc-pb">${esc(pb.join(' ; '))}</div><label class="check small"><input type="checkbox" data-acc="${d}" ${refuse.has(d) ? '' : 'checked'}> <span>Prendre quand même</span></label>` : '<div class="small muted">libre</div>'}</div>
+            ${pb.length ? `<div class="small ag-mc-pb">${esc(pb.join(' ; '))}</div><label class="check small"><input type="checkbox" data-acc="${d}" ${refuse.has(d) ? '' : 'checked'}> <span>Prendre quand même</span></label>` : '<div class="small muted">libre</div>'}${(() => { const mj = type === 'perso' || !patient ? [] : agMemeJour(patient.id, d, r.id); return mj.length ? `<div class="small ag-mj-l">⚠ déjà ce jour-là : ${esc(agTexteMemeJour(mj))}</div>` : ''; })()}</div>
           ${!existe && ds.length === 1 ? '' : `<button type="button" class="icon-btn" data-rm="${d}" title="Retirer cette date">×</button>`}</div>`;
     }).join('') : `<div class="muted small">${existe ? 'Cliquez sur des jours du calendrier pour copier ce rendez-vous à la même heure.' : ''}</div>`;
     const res = $('#rdvSerieRes', el);
@@ -1568,7 +1768,7 @@ function ouvrirReglagesAgenda() {
         <label class="small">${x.groupe ? 'Places' : 'Nombre d’appareils'} <input type="number" data-mq="${i}" min="1" max="50" value="${Number(x.quantite) || 1}" style="width:70px"></label>
         <label class="small" title="Plusieurs patients en même temps avec le même kiné (piscine, balnéo…) : pas de conflit de créneau tant qu’il reste des places"><input type="checkbox" data-mg="${i}" ${x.groupe ? 'checked' : ''}> en groupe</label>
         <button class="btn sm danger" data-md="${i}">Retirer</button></div>
-        ${x.groupe ? `<div class="ag-seances"><div class="small"><b>Séances chaque semaine</b> <span class="muted">(affichées dans l’agenda avec les places libres)</span></div>
+        ${(x.seances || []).length || x.groupe ? `<div class="ag-seances"><div class="small"><b>Créneaux réservés chaque semaine</b> <span class="muted">(les rendez-vous pris à ces heures sont affectés à ce matériel)</span></div>
           ${(x.seances || []).map((se, j) => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">
             <select data-sp="${i}:${j}" style="width:auto"><option value="">Tous les kinés</option>${titus.map((t) => `<option value="${esc(t.id)}" ${se.prat === t.id ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select>
             <span class="ag-jours">${JOURS7.map((d) => `<label><input type="checkbox" data-sj="${i}:${j}:${d}" ${(se.jours || []).includes(d) ? 'checked' : ''}> ${['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'][d]}</label>`).join('')}</span>
@@ -1610,7 +1810,7 @@ function ouvrirReglagesAgenda() {
       }
       horaires[tr.dataset.kine] = h;
     }
-    const mats = materiels.map((x, i) => ({ id: x.id, nom: String(x.nom || '').trim(), quantite: Math.max(1, Number(x.quantite) || 1), couleur: agCouleurMat(x, i), ...(x.groupe ? { groupe: true, seances: (x.seances || []).filter((se) => (se.jours || []).length && agLirePlages(se.horaires || '')).map((se) => ({ prat: se.prat || '', jours: [...se.jours].sort(), horaires: agTextePlages(agLirePlages(se.horaires)) })) } : {}) })).filter((x) => x.nom);
+    const mats = materiels.map((x, i) => ({ id: x.id, nom: String(x.nom || '').trim(), quantite: Math.max(1, Number(x.quantite) || 1), couleur: agCouleurMat(x, i), ...(x.groupe ? { groupe: true } : {}), ...(x.groupe || (x.seances || []).length ? { seances: (x.seances || []).filter((se) => (se.jours || []).length && agLirePlages(se.horaires || '')).map((se) => ({ prat: se.prat || '', jours: [...se.jours].sort(), horaires: agTextePlages(agLirePlages(se.horaires)) })) } : {}) })).filter((x) => x.nom);
     S.data.settings.agenda = { ...(S.data.settings.agenda || {}), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats,
       masques: $$('tr[data-kine]', el).filter((tr) => !$('[data-aff]', tr).checked).map((tr) => tr.dataset.kine) };
     await persist();
@@ -1653,6 +1853,11 @@ async function agendaMobile(d) {
           if (y - t >= rg.pas) libres.push({ debut: agHm(t), fin: agHm(y) });
         }
       }
+      // Plusieurs patients à la fois : horaires déjà pris où il reste des places
+      if (agOuvert(date) && pratId) for (const z of agMultiples(pratId, date)) for (let t = z.a; t + rg.duree <= z.b; t += rg.duree) {
+        const n = rdv.filter((r) => agMin(r.heure) < t + rg.duree && t < agMin(r.heure) + (Number(r.duree) || 0)).length;
+        if (n && !agConflits({ id: '', praticienId: pratId, date, heure: agHm(t), duree: rg.duree }).length) libres.push({ debut: agHm(t), fin: agHm(t + rg.duree), places: z.places - n });
+      }
       const abs = pratId ? agAbsence(pratId, date) : null;
       const nk = pratId ? agNotes(date, pratId) : [], nc = agNotes(date, '');
       return { date, titre: capitaliser(D.long(date)), ferie: D.holidayName(date) || '', ouvert: agOuvert(date), praticienId: pratId, praticiens, absence: abs,
@@ -1691,13 +1896,16 @@ async function agendaMobile(d) {
       const perso = x.type === 'perso';
       let patient = agPatient(x.patientId);
       if (!perso && !patient && !d.patient) throw new Error('Choisissez le patient.');
+      const matsRdv = perso ? [] : cur ? cur.materiels || [] : agMatsCreneau(x.praticienId, x.date, heure); // créneau étiqueté : matériel affecté
       if (!d.force) {
-        const conf = agConflits({ id: x.id || '', praticienId: x.praticienId, date: x.date, heure, duree });
+        const conf = agConflits({ id: x.id || '', type: perso ? 'perso' : '', praticienId: x.praticienId, date: x.date, heure, duree, materiels: matsRdv });
+        const mj = perso || !patient ? [] : agMemeJour(patient.id, x.date, x.id || '');
         const abs = agAbsence(x.praticienId, x.date);
         const msgs = [];
         if (conf.length) msgs.push('Créneau déjà pris : ' + conf.map((c) => `${c.heure} ${agLibelleRdv(c)}`).join(', ') + '.');
         if (abs && !abs.remplace) msgs.push(`${agNomPrat(x.praticienId)} : ${abs.texte.toLowerCase()} ce jour-là.`);
         if (!agOuvert(x.date)) msgs.push(D.holidayName(x.date) ? `Jour férié (${D.holidayName(x.date)}).` : 'Le cabinet est fermé ce jour-là.');
+        if (mj.length) msgs.push('Ce patient a déjà un rendez-vous ce jour-là : ' + agTexteMemeJour(mj) + '.');
         if (msgs.length) return { aConfirmer: msgs.join('\n') };
       }
       const now = agNow();
@@ -1713,7 +1921,7 @@ async function agendaMobile(d) {
         : { praticienId: x.praticienId, patientId: patient.id, type: '', libelle: '', date: x.date, heure, duree, motif: String(x.motif || '').trim(), note: String(x.note || '').trim(), domicile: !!x.domicile };
       let r;
       if (cur) { const avant = cur.date + cur.heure; Object.assign(cur, champs, { modifiePar: qui, maj: now }); agRappelAZero(cur, avant); if (cur.statut === 'annule') { cur.statut = ''; delete cur.annuleLe; } r = cur; }
-      else { r = { id: 'rv' + uid(), ...champs, statut: '', creePar: qui, creeLe: now, maj: now }; AG.rdv.push(r); }
+      else { r = { id: 'rv' + uid(), ...champs, ...(perso ? {} : { materiels: matsRdv }), statut: '', creePar: qui, creeLe: now, maj: now }; AG.rdv.push(r); }
       await agEnregistrer();
       toast(`📱 ${qui} : rendez-vous ${cur ? 'modifié' : 'pris'} — ${agLibelleRdv(r)}, ${D.dayShort(r.date)} à ${r.heure} (${nomCourt(P.get(r.praticienId))}).`, 'ok');
       if (S.view === 'agenda' && !document.querySelector('.overlay')) render();
@@ -1755,7 +1963,7 @@ function bandeauSelection() {
       <div><b>Prise de rendez-vous</b> — cliquez sur le planning les créneaux voulus (changez de jour ou de semaine si besoin) ; un clic sur un créneau coché le retire.</div>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
         ${p ? `<span class="ag-sel-pat">👤 <b>${esc(agNomPatient(p))}</b> <button class="link-btn small" data-selpat-x>changer</button></span>`
-          : `<div class="ag-cherche" style="min-width:240px;max-width:340px"><input type="search" id="selPat" placeholder="Patient (facultatif ici)" autocomplete="off"><div class="ag-resultats" id="selRes" hidden></div></div>`}
+          : `<div class="ag-cherche" style="min-width:240px;max-width:340px"><input type="search" id="selPat" placeholder="Patient : ses rendez-vous ressortiront" autocomplete="off"><div class="ag-resultats" id="selRes" hidden></div></div>`}
         <label class="small">Durée <select id="selDuree" style="width:auto">${durees.map((d) => `<option value="${d}" ${d === Number(sel.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></label>
         <span class="muted small">${sel.slots.length} créneau${sel.slots.length > 1 ? 'x' : ''} coché${sel.slots.length > 1 ? 's' : ''}</span>
         <span style="flex:1"></span>
@@ -1776,6 +1984,7 @@ function lierBandeauSelection(box) {
   $('[data-sel-valider]', box).onclick = () => validerSelection();
 }
 function validerSelection() {
+  $$('.toast.alerte').forEach((t) => { t.style.display = 'none'; }); // ne pas masquer le bouton de validation
   const sel = AGV.selection, rg = agReglages();
   if (!sel || !sel.slots.length) return;
   let patient = agPatient(sel.patientId);
@@ -1786,7 +1995,7 @@ function validerSelection() {
     body: `<div class="field"><span>Patient</span><div id="vsPatient"></div></div>
       <div class="grid2" style="margin-top:10px">
         <label class="field"><span>Motif</span><input type="text" id="vsMotif" placeholder="ex. rééducation genou"></label>
-        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${rg.materiels.map((mt) => `<label><input type="checkbox" data-vmat="${esc(mt.id)}" ${(sel.materiels || []).includes(mt.id) ? 'checked' : ''}> ${esc(mt.nom)}</label>`).join('')}</div></div>` : '<span></span>'}
+        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${agCasesMat('data-vmat', sel.materiels)}</div></div>` : '<span></span>'}
       </div>
       <label class="field" style="margin-top:10px;max-width:360px"><span>Répéter chaque semaine</span><select id="vsSemaines">${[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => `<option value="${n}">${n === 1 ? 'non (une seule fois)' : n + ' semaines'}</option>`).join('')}</select></label>
       <div id="vsListe" class="ag-mc-liste" style="max-height:none;margin-top:12px"></div>`,
@@ -1798,27 +2007,35 @@ function validerSelection() {
     if (patient) { b.innerHTML = `<div class="ag-patient-carte"><div><b>${esc(agNomPatient(patient))}</b> <span class="small">${agTelLien(patient, patient.tel)}</span></div><button class="btn sm" data-chg>Changer</button></div>`; $('[data-chg]', b).onclick = () => { patient = null; blocPatient(); }; }
     else {
       b.innerHTML = '<div class="ag-cherche"><input type="search" id="vsCherche" placeholder="Nom, prénom ou téléphone du patient" autocomplete="off"><div class="ag-resultats" id="vsRes" hidden></div></div>';
-      bindRecherchePatient($('#vsCherche', b), $('#vsRes', b), (p) => { patient = p; sel.patientId = p.id; blocPatient(); },
-        { nouveau: (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: undefined }, { apres: () => { patient = AG.patients[AG.patients.length - 1] || null; if (patient) sel.patientId = patient.id; blocPatient(); } }) });
+      bindRecherchePatient($('#vsCherche', b), $('#vsRes', b), (p) => { patient = p; sel.patientId = p.id; blocPatient(); liste(); },
+        { nouveau: (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: undefined }, { apres: () => { patient = AG.patients[AG.patients.length - 1] || null; if (patient) sel.patientId = patient.id; blocPatient(); liste(); } }) });
       setTimeout(() => { const i = $('#vsCherche', el); if (i) i.focus(); }, 30);
     }
   };
   const mats = () => $$('[data-vmat]', el).filter((c) => c.checked).map((c) => c.dataset.vmat);
   const semaines = () => Number(($('#vsSemaines', el) || {}).value) || 1;
   const tries = () => sel.slots.flatMap((sl, k) => Array.from({ length: semaines() }, (_, w) => ({ ...sl, date: w ? D.addDays(sl.date, 7 * w) : sl.date, k }))).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
-  const matsDe = (sl) => [...new Set([...mats(), ...(sl.grp ? [sl.grp] : [])])];
+  // Créneau étiqueté : matériel affecté tout seul, sauf si on le décoche sur la ligne
+  const matsAuto = (sl) => agMatsCreneau(sl.prat, sl.date, sl.heure);
+  const matsDe = (sl) => [...new Set([...mats(), ...(sel.slots[sl.k].sansAuto ? [] : matsAuto(sl))])];
+  const mjDe = (sl) => (patient ? agMemeJour(patient.id, sl.date, '') : []);
+  let sonPour = '';
   const rdvDe = (sl) => ({ id: '', praticienId: sl.prat, date: sl.date, heure: sl.heure, duree: Number(sel.duree) || rg.duree, materiels: matsDe(sl) });
   const liste = () => {
     const l = tries();
     let nConf = 0;
-    $('#vsListe', el).innerHTML = `<div class="ag-mc-titre">${l.length} rendez-vous</div>` + l.map((sl) => {
+    const nMj = l.filter((sl) => mjDe(sl).length).length, cleSon = nMj ? patient.id + nMj : '';
+    if (cleSon && cleSon !== sonPour) agSon();
+    sonPour = cleSon;
+    $('#vsListe', el).innerHTML = `${nMj ? `<div class="ag-meme-jour neuf" role="alert">${ico('bell', 26)}<div><b>${esc(agNomPatient(patient))} a déjà un rendez-vous ${nMj > 1 ? 'sur ' + nMj + ' de ces jours' : 'l’un de ces jours'}</b><span>Jours marqués ⚠ ci-dessous.</span></div></div>` : ''}<div class="ag-mc-titre">${l.length} rendez-vous</div>` + l.map((sl) => {
       const pb = agProblemes(rdvDe(sl)), cle = sl.date + '|' + sl.heure + '|' + sl.prat;
       if (pb.length) nConf++;
       return `<div class="ag-mc-l ${pb.length ? (refuse.has(cle) ? 'conf' : 'acc') : 'ok'}"><div class="ag-mc-d"><i class="pl-dot" style="--c:${couleurTitulaire(sl.prat)}"></i><b>${esc(capitaliser(D.dayShort(sl.date)))}</b> à ${esc(sl.heure)} · ${esc(agNomPrat(sl.prat))}
-          ${pb.length ? `<div class="small ag-mc-pb">${esc(pb.join(' ; '))}</div><label class="check small"><input type="checkbox" data-vacc="${esc(cle)}" ${refuse.has(cle) ? '' : 'checked'}> <span>Prendre quand même</span></label>` : `<div class="small muted">${sl.grp ? esc((agMateriel(sl.grp) || {}).nom || '') + ' — place libre' : 'libre'}</div>`}</div>
+          ${pb.length ? `<div class="small ag-mc-pb">${esc(pb.join(' ; '))}</div><label class="check small"><input type="checkbox" data-vacc="${esc(cle)}" ${refuse.has(cle) ? '' : 'checked'}> <span>Prendre quand même</span></label>` : `<div class="small muted">libre</div>`}${matsAuto(sl).length ? `<label class="check small"><input type="checkbox" data-vauto="${sl.k}" ${sel.slots[sl.k].sansAuto ? '' : 'checked'}> <span>${esc(matsAuto(sl).map((id) => agMateriel(id).nom).join(', '))} (créneau réservé)</span></label>` : ''}${mjDe(sl).length ? `<div class="small ag-mj-l">⚠ déjà ce jour-là : ${esc(agTexteMemeJour(mjDe(sl)))}</div>` : ''}</div>
           <button type="button" class="icon-btn" data-vrm="${sl.k}" title="Retirer">×</button></div>`;
     }).join('');
     $$('[data-vacc]', el).forEach((c) => c.onchange = () => { if (c.checked) refuse.delete(c.dataset.vacc); else refuse.add(c.dataset.vacc); liste(); });
+    $$('[data-vauto]', el).forEach((c) => c.onchange = () => { sel.slots[Number(c.dataset.vauto)].sansAuto = !c.checked; liste(); });
     $$('[data-vrm]', el).forEach((b) => b.onclick = () => { sel.slots.splice(Number(b.dataset.vrm), 1); if (!sel.slots.length) { m.close(); render(); return; } liste(); });
     $('[data-ok]', el).textContent = nConf ? `Confirmer (${nConf} en conflit)` : 'Confirmer';
   };
