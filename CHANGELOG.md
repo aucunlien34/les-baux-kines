@@ -1,5 +1,17 @@
 # Nouveautés
 
+## 2.1.0
+
+- **Recherche de créneaux plus efficace** : un jour où le patient a déjà un rendez-vous n’écarte plus ce jour de toutes les autres semaines. Si l’horaire habituel est pris une semaine, l’application propose un autre horaire le même jour, ou un autre kiné parmi ceux choisis (« sauf le 12/02 à 10 h 15 »).
+- **Clic droit sur un rendez-vous** : venu / absent / excusé en un clic, fiche du patient, rappel de ce rendez-vous ou liste des prochains (SMS ou e-mail), appeler, SMS à compléter, copier le numéro, **déplacer ailleurs** (cherche un créneau libre), annuler, supprimer.
+- **Clic gauche sur un emplacement libre** : rendez-vous patient directement. Le menu Patient / Perso / Créneau passe au clic droit.
+- **Un seul bouton « + Rendez-vous »** : il ouvre la recherche de créneaux, avec un lien « Choisir moi-même sur le planning ». Le bouton « Trouver un créneau » disparaît.
+- **Plein écran** (en haut à droite de l’agenda) : toute la journée de tout le cabinet, sans défilement. Échap pour quitter.
+- **Rappels › Historique** : patients non prévenus (avec la raison), échecs, messages envoyés ; par période et par nom. Visible même si les rappels automatiques ne sont pas activés.
+- **Couleur par matériel** (réglages de l’agenda) : le rendez-vous prend la couleur du matériel, fond neutre sans matériel. La couleur du kiné reste en bande sur le côté.
+- **Icônes sur les boutons** (croix rouge pour fermer, disquette pour enregistrer, SMS, domicile…) : plus rien ne dépasse de la fiche patient. « Reprendre ce patient » devient « Autre rendez-vous ».
+- Planning : quarts d’heure et trois quarts d’heure en pointillés plus nets.
+
 ## 2.0.9
 
 - **Clic sur le planning** : un menu propose **Patient** (rendez-vous patient), **Perso** (réunion, pause…) ou **Créneau** (ajouter à un kiné un créneau de travail ou une séance en groupe, ce jour seulement ou chaque semaine). Un créneau ajouté pour un seul jour se retire par le même menu.

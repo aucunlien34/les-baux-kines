@@ -63,6 +63,7 @@
     depot: (fichiers) => callAvecFichiers('fs:depot', fichiers),
     autostart: (actif) => call('app:autostart', actif === undefined ? null : !!actif), // sans argument : état actuel
 
+    pleinEcran: (oui) => call('app:pleinEcran', !!oui),
     copyText: (t) => call('app:copy', t),
     syncRead: (dir) => call('sync:read', { dir }),
     syncWrite: (dir, content) => call('sync:write', { dir, content }),

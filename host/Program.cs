@@ -225,6 +225,26 @@ namespace LesBauxKines
             base.OnFormClosing(e);
         }
 
+        // Plein écran de l'agenda : fenêtre sans bordure sur tout l'écran, puis retour à l'état précédent
+        FormWindowState etatAvantPlein = FormWindowState.Normal;
+        void PleinEcran(bool oui)
+        {
+            if (oui == (FormBorderStyle == FormBorderStyle.None)) return;
+            if (oui)
+            {
+                etatAvantPlein = WindowState;
+                WindowState = FormWindowState.Normal; // sinon la barre des tâches reste visible
+                FormBorderStyle = FormBorderStyle.None;
+                WindowState = FormWindowState.Maximized;
+            }
+            else
+            {
+                WindowState = FormWindowState.Normal;
+                FormBorderStyle = FormBorderStyle.Sizable;
+                WindowState = etatAvantPlein == FormWindowState.Minimized ? FormWindowState.Normal : etatAvantPlein;
+            }
+        }
+
         void SizeForScreen()
         {
             float k = DeviceDpi / 96f;
@@ -585,6 +605,7 @@ namespace LesBauxKines
                 case "app:setTray": resterActif = !(args is bool) || (bool)args; return true;
                 case "app:quit": BeginInvoke((Action)Quitter); return true;
                 case "app:autostart": return args is bool ? SetAutostart((bool)args) : AutostartActif();
+                case "app:pleinEcran": PleinEcran(args is bool && (bool)args); return true;
                 case "app:copy": Clipboard.SetText(string.IsNullOrEmpty(args as string) ? " " : (string)args); return true;
                 case "lan:status": return lan.Status();
                 case "lan:startPairing": return lan.StartPairing();
