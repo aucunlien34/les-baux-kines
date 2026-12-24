@@ -6,6 +6,7 @@
 //  - POST /api/pair      : association { code, name } → { token }
 //  - GET  /api/etat      : contrats et soins à domicile (préparés par l'interface du PC)
 //  - POST /api/scan      : pages photographiées (JPEG) → PDF assemblé ici → rangé comme contrat signé
+//  - POST /api/agenda    : agenda des rendez-vous (consultation, prise et modification de rendez-vous)
 // Le téléphone ne conserve aucun PDF : il n'envoie que les photos, le PDF est créé sur le PC.
 using System;
 using System.Collections.Generic;
@@ -226,6 +227,15 @@ namespace LesBauxKines
                 if (chemin == "/api/etat")
                 {
                     string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name } }));
+                    await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
+                    return;
+                }
+                if (chemin == "/api/agenda" && methode == "POST")
+                {
+                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps)) ?? new Dictionary<string, object>();
+                    req["telephone"] = tel.Name;
+                    req["telephoneId"] = tel.Id;
+                    string r = await OnApi("agenda", json.Serialize(req));
                     await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
                     return;
                 }

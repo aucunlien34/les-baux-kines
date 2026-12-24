@@ -3,6 +3,8 @@
 //     Le téléphone ne garde rien : les photos restent en mémoire le temps de l'envoi.
 //  2) Soins à domicile : fiche du patient mise en forme, envoyée par WhatsApp.
 //  3) Planning des absences (lecture seule) : calculé par le PC, affiché ici mois par mois.
+//  4) Agenda des rendez-vous (consultation, prise et modification) et messagerie interne du cabinet.
+//     Hors du cabinet, le téléphone joint le PC par Tailscale (réseau privé chiffré).
 'use strict';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -122,6 +124,8 @@ $('#retour').onclick = () => {
   retour();
 };
 $('#rafraichir').onclick = async () => {
+  const h = S.pile[S.pile.length - 1];
+  if (h && [ecranAgenda, ecranMessagerie].includes(h[0])) { h[0](...h[1]); return; }
   if (!await charger()) return;
   const [ecran, args] = S.pile[S.pile.length - 1] || [accueil, []];
   ecran(...args);
@@ -169,7 +173,8 @@ function ecranInjoignable(e) {
       <p><b>${e.reseau ? 'Recherche du PC du cabinet…' : esc(e.message)}</b></p>
       <p class="muted small" id="relance"></p></div>
     ${e.reseau ? `<div class="notice warn"><ul class="etapes" style="margin:0">
-      <li>Le téléphone doit être connecté au <b>Wi-Fi du cabinet</b> (pas en 4G/5G).</li>
+      <li>Au cabinet : le téléphone doit être connecté au <b>Wi-Fi du cabinet</b>.</li>
+      <li>Ailleurs (4G/5G, domicile) : l’appli <b>Tailscale</b> doit être activée sur le téléphone.</li>
       <li><b>Les Baux Kinés</b> doit être ouvert sur un des PC du cabinet.</li></ul></div>` : ''}
     <button class="btn primary large" id="reessayer">Réessayer maintenant</button>`;
   $('#reessayer').onclick = demarrer;
@@ -219,6 +224,7 @@ function ecranAssociation(code, msg) {
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !S.etat || S.pages.length) return;
   const haut = S.pile[S.pile.length - 1];
+  if (haut && [ecranAgenda, ecranMessagerie, ecranConversation, ecranRappelsSms].includes(haut[0])) { haut[0](...haut[1]); return; }
   if (!haut || ![accueil, ecranContrats, ecranDomiciles, ecranPlanning].includes(haut[0])) return;
   if (await charger()) haut[0](...haut[1]);
 });
@@ -242,6 +248,12 @@ function accueil() {
   const aSigner = e.contrats.filter((c) => !c.signe).length;
   const aPourvoir = e.domiciles.filter((x) => x.aPourvoir > 0).length;
   $('#ecran').innerHTML = `
+    ${e.agenda ? `<button class="tuile" id="tAgenda"><span class="ico">🗓️</span><span><b>Agenda</b>
+      <span class="muted small">${e.agenda.aujourdhui} rendez-vous aujourd’hui au cabinet</span></span></button>
+    <button class="tuile" id="tMsg"><span class="ico">💬</span><span><b>Messagerie</b>
+      <span class="muted small" id="tMsgInfo">Secrétariat et kinés du cabinet</span></span></button>
+    ${e.agenda.rappelsSms !== undefined ? `<button class="tuile" id="tSms"><span class="ico">📨</span><span><b>Rappels SMS</b>
+      <span class="muted small">${e.agenda.rappelsSms ? `<b style="color:var(--danger)">${e.agenda.rappelsSms} SMS à envoyer</b>` : 'Rien à envoyer pour l’instant'}</span></span></button>` : ''}` : ''}
     <button class="tuile" id="tScan"><span class="ico">📄</span><span><b>Scanner un contrat signé</b>
       <span class="muted small">${aSigner ? aSigner + ' contrat' + (aSigner > 1 ? 's' : '') + ' en attente de signature' : 'Aucun contrat en attente'}</span></span></button>
     <button class="tuile" id="tBureau"><span class="ico">🖨️</span><span><b>Scanner vers le Bureau</b>
@@ -252,6 +264,7 @@ function accueil() {
       <span class="muted small">${e.domiciles.length ? e.domiciles.length + ' demande' + (e.domiciles.length > 1 ? 's' : '') + ' en cours' + (aPourvoir ? ' · ' + aPourvoir + ' à pourvoir' : '') : 'Aucune demande en cours'} — envoi par WhatsApp</span></span></button>
     <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et déposés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
+  if ($('#tAgenda')) { $('#tAgenda').onclick = () => { A_.date = null; A_.jour = null; aller(ecranAgenda); }; $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); }
   $('#tDom').onclick = () => aller(ecranDomiciles);
   $('#tPlan').onclick = () => { if (e.planning) aller(ecranPlanning); else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
   $('#tBureau').onclick = () => { viderPages(); S.nomScan = ''; aller(ecranBureau); };
@@ -835,5 +848,314 @@ function carteAbsence(p, d1) {
   </span></div>`;
 }
 function capitale(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+// ---------------- Agenda des rendez-vous (consultation et modification) ----------------
+// Le PC fait tout (contrôles, enregistrement, synchronisation) : le téléphone affiche et envoie.
+const A_ = { date: null, prat: '', jour: null };
+const AG_PRAT = 'lbk-ag-prat', AG_MOI = 'lbk-moi';
+try { A_.prat = localStorage.getItem(AG_PRAT) || ''; } catch {}
+const agApi = (corps) => api('/api/agenda', { method: 'POST', body: JSON.stringify(corps) });
+const isoAuj = () => { const d = new Date(); return isoDe(d.getFullYear(), d.getMonth(), d.getDate()); };
+const isoPlus = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n); return isoDe(x.getFullYear(), x.getMonth(), x.getDate()); };
+const STATUTS = { '': 'Prévu', venu: 'Venu', excuse: 'Absent excusé', absent: 'Absent non excusé', annule: 'Annulé' };
+
+async function ecranAgenda() {
+  if (!A_.date) A_.date = isoAuj();
+  entete('Agenda', 'Chargement…', true, true);
+  const ecran = $('#ecran');
+  if (!A_.jour) ecran.innerHTML = '<div class="centre muted">Chargement de l’agenda…</div>';
+  let j;
+  try { j = await agApi({ action: 'jour', date: A_.date, praticienId: A_.prat }); } catch (e) { ecran.innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  if (S.pile[S.pile.length - 1][0] !== ecranAgenda) return;
+  A_.jour = j; A_.prat = j.praticienId;
+  try { localStorage.setItem(AG_PRAT, A_.prat); } catch {}
+  const k = j.praticiens.find((t) => t.id === j.praticienId);
+  entete('Agenda', k ? k.nom : '', true, true);
+  // Rendez-vous et créneaux libres, dans l'ordre de la journée
+  const lignes = [...j.rdv.map((r) => ({ t: r.heure, r })), ...j.libres.map((l) => ({ t: l.debut, l }))].sort((a, b) => a.t.localeCompare(b.t) || (a.r ? -1 : 1));
+  ecran.innerHTML = `
+    <div class="choix ag-kines">${j.praticiens.map((t) => `<button data-k="${esc(t.id)}" class="${t.id === j.praticienId ? 'on' : ''}" style="--c:${esc(t.couleur)}"><i></i>${esc(t.court)}</button>`).join('')}</div>
+    <div class="pm-nav"><button class="btn" id="jPrec">‹</button><b>${esc(j.titre)}</b><button class="btn" id="jSuiv">›</button></div>
+    ${j.date !== j.today ? '<button class="btn" id="jAuj" style="width:100%;margin-bottom:8px">Revenir à aujourd’hui</button>' : ''}
+    ${j.ferie ? `<div class="notice warn">Jour férié : ${esc(j.ferie)}</div>` : !j.ouvert ? '<div class="notice warn">Cabinet fermé ce jour-là.</div>' : ''}
+    ${j.absence ? `<div class="notice ${j.absence.remplace ? '' : 'err'}">${esc(k ? k.court : '')} : ${esc(j.absence.texte)}</div>` : ''}
+    ${j.ouvert && !j.plages.length ? '<div class="notice warn">Ne travaille pas ce jour-là.</div>' : ''}
+    <button class="ag-note-m ${j.noteCabinet ? 'pleine' : ''}" data-note="">${j.noteCabinet ? '📝 <b>Cabinet :</b> ' + esc(j.noteCabinet) : '+ Note du jour (tout le cabinet)'}</button>
+    <button class="ag-note-m ${j.noteKine ? 'pleine' : ''}" data-note="${esc(j.praticienId)}">${j.noteKine ? `📝 <b>${esc(k ? k.court : '')} :</b> ${esc(j.noteKine)}` : `+ Note du jour (${esc(k ? k.court : '')})`}</button>
+    <div id="jListe" class="ag-liste-m">${lignes.length ? lignes.map(({ r, l }) => r ? carteRdv(r, k) : `<button class="ag-libre" data-libre="${esc(l.debut)}"><span>${esc(l.debut)} – ${esc(l.fin)}</span><span>Libre ＋</span></button>`).join('')
+      : `<div class="vide">${j.ouvert ? 'Aucun rendez-vous.' : 'Pas de consultation ce jour-là.'}</div>`}</div>
+    <div class="pied"><button class="btn primary large" id="jNouveau">＋ Nouveau rendez-vous</button></div>`;
+  $$('[data-k]').forEach((b) => b.onclick = () => { A_.prat = b.dataset.k; ecranAgenda(); });
+  const aller2 = (n) => { A_.date = isoPlus(A_.date, n); ecranAgenda(); };
+  $('#jPrec').onclick = () => aller2(-1);
+  $('#jSuiv').onclick = () => aller2(1);
+  if ($('#jAuj')) $('#jAuj').onclick = () => { A_.date = isoAuj(); ecranAgenda(); };
+  $$('[data-r]').forEach((b) => b.onclick = () => aller(ecranRdv, b.dataset.r));
+  $$('[data-libre]').forEach((b) => b.onclick = () => aller(ecranRdvForm, { date: A_.date, heure: b.dataset.libre, praticienId: A_.prat }));
+  $('#jNouveau').onclick = () => aller(ecranRdvForm, { date: A_.date, praticienId: A_.prat });
+  $$('[data-note]').forEach((b) => b.onclick = async () => {
+    const pour = b.dataset.note, actuel = pour ? j.noteKine : j.noteCabinet;
+    const t = prompt(pour ? `Note du jour pour ${k ? k.court : ''} :` : 'Note du jour pour tout le cabinet :', actuel || '');
+    if (t === null) return;
+    try { await agApi({ action: 'note', date: A_.date, praticienId: pour, texte: t }); ecranAgenda(); } catch (e) { toast(e.message, 3500); }
+  });
+  // Balayage gauche / droite : jour suivant / précédent
+  let x0 = null;
+  const zone = $('#jListe');
+  zone.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  zone.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 70) aller2(dx < 0 ? 1 : -1); });
+}
+
+function carteRdv(r, k) {
+  if (r.type === 'perso') return `<button class="item ag-perso" data-r="${esc(r.id)}"><span class="bande" style="--c:#9a9184"></span><span class="corps">
+    <span class="l1">${esc(r.heure)}–${esc(r.fin)} · ${esc(r.libelle || 'Personnel')}</span>${r.note ? `<span class="l2">${esc(r.note)}</span>` : ''}</span></button>`;
+  const p = r.patient || {};
+  return `<button class="item ag-rdv-m st-${r.statut || 'prevu'}" data-r="${esc(r.id)}" style="--c:${esc(k ? k.couleur : '')}"><span class="bande"></span><span class="corps">
+    <span class="l1"><span class="ag-h">${esc(r.heure)}</span> ${esc(p.nom || 'Patient supprimé')}${r.domicile ? ' 🏠' : ''}${r.statut === 'venu' ? ' ✓' : ''}</span>
+    <span class="l2">${esc(r.duree)} min${r.motif ? ' · ' + esc(r.motif) : ''}${r.statut && r.statut !== 'venu' ? ` · <b>${esc(STATUTS[r.statut])}</b>` : ''}</span>
+    ${r.materiels.length ? `<span class="l2">${r.materiels.map((m) => `<span class="tag">${esc(m)}</span>`).join(' ')}</span>` : ''}</span></button>`;
+}
+
+async function ecranRdv(id) {
+  entete('Rendez-vous', '', true, false);
+  let d;
+  try { d = await agApi({ action: 'rdv', id }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  const r = d.rdv, p = r.patient, k = d.praticiens.find((t) => t.id === r.praticienId);
+  const [y, m, j] = r.date.split('-').map(Number);
+  const quand = capitale(`${JOURS_FR[new Date(y, m - 1, j).getDay()]} ${j} ${MOIS_FR[m - 1]}`);
+  entete(r.type === 'perso' ? r.libelle || 'Personnel' : p ? p.nom : 'Rendez-vous', `${quand} · ${r.heure}`, true, false);
+  const tel = (t) => `<a class="btn" href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}">📞 ${esc(t)}</a>`;
+  $('#ecran').innerHTML = `
+    <div class="carte">
+      ${r.type === 'perso' ? `<p style="margin:0"><b>Rendez-vous personnel</b></p>` : p ? `<p style="margin:0 0 6px"><b style="font-size:19px">${esc(p.nom)}</b>${p.naissance ? `<br><span class="muted small">Né(e) le ${esc(p.naissance)} (${esc(p.age)})</span>` : ''}</p>
+        <div class="actions" style="flex-wrap:wrap">${[p.tel, p.tel2].filter(Boolean).map(tel).join('') || '<span class="muted small">Pas de téléphone</span>'}</div>
+        ${p.note ? `<div class="notice warn" style="margin:6px 0 0">${esc(p.note)}</div>` : ''}` : '<p class="muted">Patient supprimé.</p>'}
+    </div>
+    <div class="carte">
+      <div><b>${esc(quand)}</b>, ${esc(r.heure)} – ${esc(r.fin)} (${esc(r.duree)} min)</div>
+      <div class="muted small">${esc(k ? k.nom : '')}${r.creePar ? ' · pris par ' + esc(r.creePar) : ''}${r.serie ? ' · série' : ''}</div>
+      ${r.motif ? `<div style="margin-top:6px">${esc(r.motif)}</div>` : ''}
+      ${r.note ? `<div class="muted small" style="margin-top:4px">${esc(r.note)}</div>` : ''}
+      ${r.materiels.length ? `<div style="margin-top:6px">${r.materiels.map((x) => `<span class="tag">${esc(x)}</span>`).join(' ')}</div>` : ''}
+      ${r.statut ? `<div style="margin-top:6px"><span class="tag ${r.statut === 'venu' ? 'ok' : 'terre'}">${esc(STATUTS[r.statut])}</span></div>` : ''}
+    </div>
+    ${d.prochains.length ? `<h2>Prochains rendez-vous</h2><div class="carte small">${d.prochains.map(esc).join('<br>')}</div>` : ''}
+    ${r.type === 'perso' ? '' : `<h2>Présence</h2>
+    <div class="choix" id="stats">${['', 'venu', 'excuse', 'absent'].map((s) => `<button data-st="${s}" class="${(r.statut || '') === s ? 'on' : ''}">${esc(STATUTS[s])}</button>`).join('')}</div>`}
+    <div class="actions" style="margin-top:16px"><button class="btn" id="rModif">✎ Modifier / déplacer</button></div>
+    ${r.statut !== 'annule' ? '<button class="btn large" id="rAnnuler" style="color:var(--danger)">Annuler le rendez-vous</button>' : ''}`;
+  const statut = async (st) => {
+    try { await agApi({ action: 'statut', id, statut: st }); toast(st === 'annule' ? 'Rendez-vous annulé' : 'Enregistré', 1500); retour(); } catch (e) { toast(e.message, 3500); }
+  };
+  $$('#stats [data-st]').forEach((b) => b.onclick = () => statut(b.dataset.st));
+  $('#rModif').onclick = () => aller(ecranRdvForm, { ...r, patientId: p ? p.id : '', patientNom: p ? p.nom : '' });
+  if ($('#rAnnuler')) $('#rAnnuler').onclick = () => { if (confirm('Annuler ce rendez-vous ?')) statut('annule'); };
+}
+
+// Nouveau rendez-vous ou modification (pre : valeurs de départ)
+function ecranRdvForm(pre) {
+  const j = A_.jour;
+  if (!j) return retour();
+  const rg = j.reglages;
+  const r = { praticienId: A_.prat, date: A_.date, heure: '', duree: rg.duree, motif: '', note: '', patientId: '', patientNom: '', type: '', libelle: '', ...pre };
+  let patient = r.patientId ? { id: r.patientId, nom: r.patientNom } : null, nouveau = null, type = r.type === 'perso' ? 'perso' : 'patient';
+  entete(r.id ? 'Modifier le rendez-vous' : 'Nouveau rendez-vous', '', true, false);
+  const heures = [];
+  const [h0, h1] = [rg.debut, rg.fin].map((h) => { const [a, b] = h.split(':').map(Number); return a * 60 + b; });
+  for (let mm = Math.min(h0, 7 * 60); mm < Math.max(h1, 20 * 60); mm += rg.pas) heures.push(`${String(Math.floor(mm / 60)).padStart(2, '0')}:${String(mm % 60).padStart(2, '0')}`);
+  if (r.heure && !heures.includes(r.heure)) heures.push(r.heure), heures.sort();
+  const durees = [...new Set([...rg.durees, Number(r.duree)])].sort((a, b) => a - b);
+  $('#ecran').innerHTML = `
+    <div class="choix" id="fType"><button data-t="patient" class="${type === 'patient' ? 'on' : ''}">Patient</button><button data-t="perso" class="${type === 'perso' ? 'on' : ''}">Personnel</button></div>
+    <div id="fPatient"></div>
+    <div id="fPerso" ${type === 'perso' ? '' : 'hidden'}><p class="small muted" style="margin-bottom:0">Libellé</p><input class="champ" id="fLib" value="${esc(r.libelle)}" placeholder="Réunion, pause, formation…"></div>
+    <p class="small muted" style="margin-bottom:0">Kiné</p>
+    <select class="champ" id="fKine">${j.praticiens.map((t) => `<option value="${esc(t.id)}" ${t.id === r.praticienId ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
+    <div class="ag-form2">
+      <div><p class="small muted" style="margin:0">Date</p><input class="champ" type="date" id="fDate" value="${esc(r.date)}"></div>
+      <div><p class="small muted" style="margin:0">Heure</p><select class="champ" id="fHeure">${heures.map((h) => `<option ${h === r.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></div>
+      <div><p class="small muted" style="margin:0">Durée</p><select class="champ" id="fDuree">${durees.map((d) => `<option value="${d}" ${d === Number(r.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></div>
+    </div>
+    <div id="fMotifBloc" ${type === 'perso' ? 'hidden' : ''}><p class="small muted" style="margin-bottom:0">Motif</p><input class="champ" id="fMotif" value="${esc(r.motif)}"></div>
+    <p class="small muted" style="margin-bottom:0">Note</p><input class="champ" id="fNote" value="${esc(r.note)}">
+    <div class="pied"><button class="btn primary large" id="fOk">Enregistrer</button></div>`;
+  if (!r.heure) $('#fHeure').value = (j.libres[0] && j.libres[0].debut) || rg.debut;
+  const blocPatient = () => {
+    const box = $('#fPatient');
+    box.hidden = type === 'perso';
+    if (patient) {
+      box.innerHTML = `<div class="carte" style="display:flex;justify-content:space-between;align-items:center"><b>${esc(patient.nom)}</b>${r.id ? '' : '<button class="btn" id="fChg">Changer</button>'}</div>`;
+      if ($('#fChg')) $('#fChg').onclick = () => { patient = null; blocPatient(); };
+    } else if (nouveau) {
+      box.innerHTML = `<div class="carte"><b>Nouveau patient</b>
+        <input class="champ" id="nNom" placeholder="Nom" value="${esc(nouveau.nom)}"><input class="champ" id="nPrenom" placeholder="Prénom" value="${esc(nouveau.prenom)}">
+        <input class="champ" id="nTel" type="tel" placeholder="Téléphone"><p class="small muted" style="margin:0">Date de naissance</p><input class="champ" id="nNaiss" type="date">
+        <button class="btn" id="nAnn">Chercher un patient existant</button></div>`;
+      $('#nAnn').onclick = () => { nouveau = null; blocPatient(); };
+    } else {
+      box.innerHTML = `<input class="recherche" id="fCherche" placeholder="Rechercher le patient : nom ou téléphone" autocomplete="off"><div id="fRes"></div>`;
+      let t = null;
+      $('#fCherche').oninput = (e) => {
+        clearTimeout(t);
+        const q = e.target.value;
+        t = setTimeout(async () => {
+          if (q.trim().length < 2) { $('#fRes').innerHTML = ''; return; }
+          try {
+            const res = await agApi({ action: 'patients', q });
+            $('#fRes').innerHTML = res.patients.map((p) => `<button class="item" data-p="${esc(p.id)}" data-n="${esc(p.nom)}"><span class="corps" style="padding-left:14px"><span class="l1">${esc(p.nom)}</span>
+                <span class="l2">${[p.naissance, p.tel].filter(Boolean).map(esc).join(' · ')}${p.prochain ? ' · prochain : ' + esc(p.prochain) : ''}</span></span></button>`).join('')
+              + `<button class="btn" id="fNv" style="width:100%">＋ Nouveau patient « ${esc(q)} »</button>`;
+            $$('[data-p]').forEach((b) => b.onclick = () => { patient = { id: b.dataset.p, nom: b.dataset.n }; blocPatient(); });
+            $('#fNv').onclick = () => { const mots = q.trim().split(/\s+/); nouveau = { nom: (mots[0] || '').toUpperCase(), prenom: mots.slice(1).join(' ') }; blocPatient(); };
+          } catch (err) { $('#fRes').innerHTML = `<div class="notice err">${esc(err.message)}</div>`; }
+        }, 250);
+      };
+    }
+  };
+  blocPatient();
+  $$('#fType [data-t]').forEach((b) => b.onclick = () => {
+    type = b.dataset.t;
+    $$('#fType [data-t]').forEach((x) => x.classList.toggle('on', x === b));
+    $('#fPerso').hidden = type !== 'perso'; $('#fMotifBloc').hidden = type === 'perso';
+    blocPatient();
+  });
+  $('#fOk').onclick = async () => {
+    const corps = { action: 'enregistrer', rdv: { id: r.id || '', type: type === 'perso' ? 'perso' : '', libelle: $('#fLib').value, praticienId: $('#fKine').value, date: $('#fDate').value, heure: $('#fHeure').value,
+      duree: Number($('#fDuree').value), motif: $('#fMotif').value, note: $('#fNote').value, patientId: patient ? patient.id : '' } };
+    if (type !== 'perso' && !patient) {
+      if (!nouveau) return toast('Choisissez le patient.', 2500);
+      corps.patient = { nom: $('#nNom').value, prenom: $('#nPrenom').value, tel: $('#nTel').value, naissance: $('#nNaiss').value };
+      if (!corps.patient.nom.trim()) return toast('Indiquez le nom du patient.', 2500);
+    }
+    const b = $('#fOk'); b.disabled = true;
+    try {
+      let res = await agApi(corps);
+      if (res.aConfirmer) {
+        if (!confirm(res.aConfirmer + '\n\nEnregistrer quand même ?')) { b.disabled = false; return; }
+        res = await agApi({ ...corps, force: true });
+      }
+      A_.date = res.date || corps.rdv.date;
+      A_.prat = corps.rdv.praticienId;
+      toast(r.id ? 'Rendez-vous modifié' : 'Rendez-vous pris', 1800);
+      // Retour à l'agenda (après une modification : on saute le détail)
+      while (S.pile.length > 1 && S.pile[S.pile.length - 1][0] !== ecranAgenda) S.pile.pop();
+      if (S.pile[S.pile.length - 1][0] === ecranAgenda) { ecranAgenda(); window.scrollTo(0, 0); } else retour();
+      Eveil.maj();
+    } catch (e) { b.disabled = false; toast(e.message, 3500); }
+  };
+}
+
+// ---------------- Messagerie interne ----------------
+const M_ = { moi: '' };
+try { M_.moi = localStorage.getItem(AG_MOI) || ''; } catch {}
+
+async function ecranMessagerie() {
+  entete('Messagerie', '', true, true);
+  if (!M_.moi) return ecranQuiSuisJe();
+  let d;
+  try { d = await agApi({ action: 'msgListe', moi: M_.moi }); } catch (e) {
+    if (/Choisissez qui/.test(e.message)) return ecranQuiSuisJe();
+    $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return;
+  }
+  if (S.pile[S.pile.length - 1][0] !== ecranMessagerie) return;
+  const moi = d.participants.find((p) => p.id === M_.moi);
+  entete('Messagerie', moi ? 'Vous : ' + moi.nom : '', true, true);
+  $('#ecran').innerHTML = d.convs.map((c) => `<button class="item" data-c="${esc(c.id)}"><span class="bande" style="--c:${esc(c.couleur)}"></span><span class="corps">
+      <span class="l1">${esc(c.nom)}${c.nonLus ? ` <span class="msg-nb-m">${c.nonLus}</span>` : ''}</span>
+      <span class="l2">${c.dernier ? esc((c.dernier.mien ? 'Vous : ' : c.id === 'tous' ? c.dernier.nom.split(' ')[0] + ' : ' : '') + c.dernier.texte.slice(0, 70)) : 'Aucun message'}</span></span>
+      ${c.dernier ? `<span class="muted small" style="align-self:center;padding-right:4px">${esc(c.dernier.jour === 'Aujourd’hui' ? c.dernier.heure : c.dernier.jour.split(' ').slice(0, 2).join(' '))}</span>` : ''}</button>`).join('')
+    + '<button class="btn" id="mQui" style="width:100%;margin-top:14px">Changer d’identité</button>';
+  $$('[data-c]').forEach((b) => b.onclick = () => aller(ecranConversation, b.dataset.c));
+  $('#mQui').onclick = () => ecranQuiSuisJe();
+}
+
+async function ecranQuiSuisJe() {
+  entete('Messagerie', 'Qui êtes-vous ?', true, false);
+  let d;
+  try { d = await agApi({ action: 'msgParticipants' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  $('#ecran').innerHTML = `<p>Choisissez votre nom (une seule fois sur ce téléphone) :</p>
+    <div class="choix">${d.participants.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === M_.moi ? 'on' : ''}" style="--c:${esc(p.couleur)}"><i></i>${esc(p.nom)}</button>`).join('')}</div>`;
+  $$('[data-p]').forEach((b) => b.onclick = () => { M_.moi = b.dataset.p; try { localStorage.setItem(AG_MOI, M_.moi); } catch {} ecranMessagerie(); });
+}
+
+async function ecranConversation(conv) {
+  entete('Messagerie', '', true, false);
+  const dessiner = (d) => {
+    entete(d.conv.nom, d.conv.id === 'tous' ? 'Tout le cabinet' : 'Conversation privée', true, false);
+    let jour = '';
+    const liste = d.messages.map((m) => {
+      const sep = m.jour !== jour ? `<div class="msg-jour-m">${esc(m.jour)}</div>` : '';
+      jour = m.jour;
+      return `${sep}<div class="msg-m ${m.mien ? 'mien' : ''}" style="--c:${esc(m.couleur)}">${m.mien ? '' : `<span class="msg-de-m">${esc(m.nom)}</span>`}<div>${esc(m.texte)}</div><span class="msg-h-m">${esc(m.heure)}</span></div>`;
+    }).join('') || '<div class="vide">Aucun message pour l’instant.</div>';
+    const ancien = $('#mTxt') ? $('#mTxt').value : '';
+    $('#ecran').innerHTML = `<div class="msg-liste-m" id="mListe">${liste}</div>
+      <div class="pied msg-saisie-m"><textarea id="mTxt" rows="1" placeholder="Message…"></textarea><button class="btn primary" id="mEnv">Envoyer</button></div>`;
+    $('#mTxt').value = ancien;
+    window.scrollTo(0, document.body.scrollHeight);
+    $('#mEnv').onclick = async () => {
+      const t = $('#mTxt').value.trim();
+      if (!t) return;
+      $('#mEnv').disabled = true;
+      try { const r = await agApi({ action: 'msgEnvoyer', moi: M_.moi, conv, texte: t }); $('#mTxt').value = ''; dessiner({ conv: d.conv, messages: r.messages }); }
+      catch (e) { toast(e.message, 3000); $('#mEnv').disabled = false; }
+    };
+  };
+  const charger2 = async () => {
+    try { const d = await agApi({ action: 'msgConv', moi: M_.moi, conv }); if (S.pile[S.pile.length - 1][0] === ecranConversation) dessiner(d); }
+    catch (e) { if (!$('#mListe')) $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; }
+  };
+  await charger2();
+  // Nouveaux messages : relecture toutes les 15 secondes tant que la conversation est ouverte
+  clearInterval(S.msgTimer);
+  S.msgTimer = setInterval(() => {
+    if (S.pile[S.pile.length - 1][0] !== ecranConversation) { clearInterval(S.msgTimer); return; }
+    if (document.visibilityState === 'visible' && !($('#mTxt') && document.activeElement === $('#mTxt') && $('#mTxt').value)) charger2();
+  }, 15000);
+}
+
+// Nombre de messages non lus (tuile de l'accueil)
+async function majTuileMessages() {
+  const el = $('#tMsgInfo');
+  if (!el || !M_.moi) return;
+  try { const d = await agApi({ action: 'msgListe', moi: M_.moi }); if ($('#tMsgInfo')) $('#tMsgInfo').innerHTML = d.total ? `<b style="color:var(--danger)">${d.total} message${d.total > 1 ? 's' : ''} non lu${d.total > 1 ? 's' : ''}</b>` : 'Aucun message non lu'; } catch {}
+}
+
+// ---------------- Rappels SMS (téléphone du cabinet) ----------------
+// Les SMS sont préparés par le PC, par paquets (premiers rendez-vous d'abord), libérés à heure fixe.
+// Chaque appui ouvre l'appli SMS du téléphone avec le message prêt : il reste à appuyer sur « Envoyer ».
+async function ecranRappelsSms() {
+  entete('Rappels SMS', '', true, true);
+  let d;
+  try { d = await agApi({ action: 'rappelsSms' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms) return;
+  if (!d.actif) { $('#ecran').innerHTML = '<div class="notice">Les rappels par SMS ne sont pas activés (agenda du PC → Rappels → Réglages).</div>'; return; }
+  const prets = d.liste.filter((x) => x.libere && !x.fait);
+  entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Prochain paquet à ' + d.prochain : 'Tout est envoyé', true, true);
+  const paquets = [...new Set(d.liste.map((x) => x.paquet))];
+  $('#ecran').innerHTML = (d.liste.length ? paquets.map((k) => {
+    const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length;
+    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>Paquet ${k}</b> <span class="muted small">${lib ? (nbFait === l.length ? 'envoyé' : `${nbFait}/${l.length} envoyés`) : 'à partir de ' + esc(l[0].heurePaquet)}</span></div>
+      ${l.map((x) => `<div class="sms-l ${x.fait ? 'fait' : ''}"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.jour)} à ${esc(x.heure)} · ${esc(x.kine)}</span></div>
+        ${x.fait ? '<span class="sms-ok">✓</span>' : lib ? `<button class="btn sm" data-sms="${esc(x.id)}">Envoyer</button>` : ''}</div>`).join('')}</div>`;
+  }).join('') : '<div class="vide">Aucun rendez-vous à rappeler.</div>')
+    + (prets.length ? `<div class="pied"><button class="btn primary" id="smsSuivant" style="width:100%">Envoyer le suivant (${prets.length} restant${prets.length > 1 ? 's' : ''})</button></div>` : '')
+    + '<p class="muted small" style="margin-top:12px">Chaque appui ouvre vos SMS avec le message prêt : appuyez sur « Envoyer », puis revenez ici. Les premiers rendez-vous partent en premier.</p>';
+  const envoyer = async (x) => {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    try { await agApi({ action: 'rappelSmsFait', id: x.id }); } catch (e) { toast(e.message, 3000); return; }
+    location.href = `sms:${x.tel}${ios ? '&' : '?'}body=${encodeURIComponent(x.texte)}`;
+    setTimeout(() => { if (S.pile[S.pile.length - 1][0] === ecranRappelsSms) ecranRappelsSms(); }, 1500);
+  };
+  $$('[data-sms]').forEach((b) => b.onclick = () => envoyer(d.liste.find((x) => x.id === b.dataset.sms)));
+  if ($('#smsSuivant')) $('#smsSuivant').onclick = () => envoyer(prets[0]);
+  // Paquet suivant libéré à son heure : relecture chaque minute (vibration à l'arrivée d'un paquet)
+  clearInterval(S.smsTimer);
+  S.smsTimer = setInterval(async () => {
+    if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms) { clearInterval(S.smsTimer); return; }
+    if (document.visibilityState !== 'visible') return;
+    try { const n = await agApi({ action: 'rappelsSms' }); if (n.aEnvoyer > prets.length) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {} ecranRappelsSms(); } } catch {}
+  }, 60000);
+}
 
 demarrer();

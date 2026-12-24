@@ -1,5 +1,31 @@
 # Nouveautés
 
+## 2.0.0
+
+- **Nouveau module Agenda : prise de rendez-vous au téléphone** pour la secrétaire, sans site web. Les données restent sur les PC du cabinet.
+  - **Affichage** : vue cabinet (un agenda par kiné, côte à côte, sur une journée), vue jour ou vue semaine pour un kiné. Grille au quart d’heure : trait épais pour l’heure, trait fin à la demie, pointillés aux quarts. Les heures hors horaires du kiné sont grisées.
+  - **Place libre à droite de chaque rendez-vous** pour en ajouter un deuxième au même horaire ou décalé d’un quart d’heure. Les rendez-vous qui se chevauchent sont affichés côte à côte.
+  - **Survol d’un rendez-vous** : fiche du patient (nom, prénom, téléphone, prochains rendez-vous).
+  - **Réglages** : jours d’ouverture (du lundi au dimanche), heures d’ouverture, horaires de chaque kiné (« 8h-12h 14h-19h30 »), durée habituelle, pas de prise de rendez-vous.
+  - **Matériel** (onde de choc, pressothérapie, balnéo…) réservé avec le rendez-vous. Un appareil déjà pris sur le créneau est signalé.
+  - **Base patients** : recherche par nom, prénom, téléphone ou date de naissance, fiche avec les rendez-vous à venir, passés et annulés, et les absences non excusées.
+  - **Rendez-vous personnels** (réunion, pause, formation…) et **notes en en-tête de journée**, pour chaque kiné ou pour tout le cabinet.
+  - **Créneau libre…** : trouve les prochains créneaux libres d’un kiné (durée, moment de la journée, jours, matériel).
+  - Alertes : créneau déjà pris, kiné absent (avec son remplaçant éventuel), jour férié, hors horaires.
+- **Report d’un rendez-vous sur plusieurs dates ou semaines**, avec un petit calendrier comme pour les contrats :
+  - on clique sur les jours voulus, ou on remplit une série (nombre de séances, jours de la semaine) ; l’heure et la durée sont gardées pour chaque jour ;
+  - chaque date en conflit est signalée (créneau pris, matériel, absence, férié, hors horaires) ; on choisit au cas par cas : « Prendre quand même » pour l’une, pas pour l’autre ;
+  - fonctionne aussi sur un rendez-vous existant (« Reporter sur d’autres dates »).
+- **Impression des rendez-vous pour le patient** (fiche patient → « Imprimer les rendez-vous… ») : PDF avec, au choix, le praticien, le matériel et le motif de chaque rendez-vous.
+- **Rappels de rendez-vous** (agenda → « Rappels ») :
+  - **par e-mail, envoyés par le PC** chaque jour à l’heure choisie, via la messagerie du cabinet (SMTP). Le mot de passe est chiffré par Windows ;
+  - **par SMS, depuis le téléphone du cabinet** : écran « Rappels SMS » de l’appli mobile. Les SMS sont découpés en paquets, les premiers rendez-vous partent d’abord, et chaque paquet est libéré à une heure définie. Un appui par SMS ouvre l’appli de messages avec le texte prêt ;
+  - les messages sont modifiables. Un patient peut refuser les rappels, et un rappel n’est jamais envoyé deux fois.
+- **Messagerie interne** entre la secrétaire et les kinés : conversation « Tout le cabinet » et conversations privées, pastille de messages non lus, sur le PC comme sur le téléphone.
+- **Applis mobiles** : les kinés consultent et modifient l’agenda sur leur téléphone (rendez-vous, créneaux libres, notes, rendez-vous personnels), et utilisent la messagerie. Accès depuis l’extérieur du cabinet via **Tailscale** (Paramètres → Application mobile). Une option empêche la mise en veille du PC serveur.
+- **Données** : fichier `agenda.json` séparé, synchronisé entre les PC par différences. Une copie de sécurité est faite chaque jour (60 jours gardés). Les rendez-vous et messages de plus d’un an sont **archivés automatiquement** par année (`Archives`) et restent consultables depuis la fiche du patient. L’agenda reste rapide avec 60 000 rendez-vous.
+- **Import des données de l’ancien logiciel** (CSV : patients et rendez-vous), avec choix des colonnes et des kinés. Le format exact de Mon Rendez-vous Kiné sera ajouté dès réception d’un fichier de sauvegarde.
+
 ## 1.9.1
 
 - **Planning : option « Pas de remplacement »** dans la fiche d’une absence, pour une période qui ne sera pas remplacée.

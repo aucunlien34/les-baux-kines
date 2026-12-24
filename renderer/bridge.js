@@ -78,5 +78,18 @@
     mobileRemove: (id) => call('mobile:remove', { id }),
     mobileSetPhones: (liste) => call('mobile:setPhones', liste),
     deposerBureau: (o) => call('bureau:deposer', o),
+    // Agenda des rendez-vous (fichier séparé), import, Tailscale, maintien en éveil
+    agendaLoad: () => call('agenda:load'),
+    agendaSave: (txt) => call('agenda:save', txt),
+    agendaArchiver: (annee, listes) => call('agenda:archiver', { annee: String(annee), json: JSON.stringify(listes) }),
+    agendaArchive: async (annee) => { const s = await call('agenda:archive', { annee: String(annee) }); return s ? JSON.parse(s) : null; },
+    agendaArchives: () => call('agenda:archives'),
+    pickImport: () => call('dialog:pickImport'),
+    lireTexte: (chemin) => call('fs:lireTexte', { chemin }),
+    tailscale: () => call('tailscale:etat'),
+    eveil: (actif) => call('app:eveil', !!actif),
+    mailSend: (o) => call('mail:send', o),
+    secretSet: (nom, valeur) => call('secret:set', { nom, valeur }),
+    secretHas: (nom) => call('secret:has', { nom }),
   };
 })();

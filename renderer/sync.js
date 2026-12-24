@@ -11,7 +11,7 @@
 
 const SYNC = {
   COLL: ['personnes', 'contrats', 'absences', 'domiciles', 'contratsArchives', 'telephones'],
-  PARTAGES: ['retro', 'rayon', 'faitA', 'departement'], // valeurs par défaut communes au cabinet
+  PARTAGES: ['retro', 'rayon', 'faitA', 'departement', 'agenda', 'rappels'], // valeurs par défaut communes au cabinet (et réglages de l'agenda)
   hashes: new Map(),
   settingsHash: '',
   busy: false, again: false, timer: null, lastFocus: 0,
@@ -204,10 +204,15 @@ async function syncDossier(dir) {
 }
 
 // PC associé : on envoie nos données, il fusionne et renvoie le résultat, qu'on fusionne à notre tour
+// L'agenda (agenda.js) voyage avec : seulement ses changements depuis le dernier échange avec ce PC.
 async function syncPC(peer) {
   syncStamp();
-  const rep = await api.lanSync(peer.id, JSON.stringify(syncPart(S.data)));
-  return fusionner(JSON.parse(rep));
+  const part = syncPart(S.data);
+  const pq = agendaPaquet(peer.id);
+  if (pq) part.agenda = pq;
+  const rep = JSON.parse(await api.lanSync(peer.id, JSON.stringify(part)));
+  const agRecu = rep.agenda ? agendaRecevoir(peer.id, rep.agenda) : false;
+  return (await fusionner(rep)) || agRecu;
 }
 
 async function synchroniser({ manuel = false } = {}) {
@@ -287,7 +292,7 @@ function renderSyncBadge() {
 function syncSectionHTML(w) {
   return `
     <section class="card"><h3>Synchronisation entre les PC du cabinet</h3>
-      <p class="muted small" style="margin-top:-6px">L’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut sont échangés <b>directement entre les PC associés</b>, sur le réseau local et chiffrés (rien ne passe par Internet).
+      <p class="muted small" style="margin-top:-6px">L’agenda des rendez-vous et ses patients, l’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut sont échangés <b>directement entre les PC associés</b>, sur le réseau local et chiffrés (rien ne passe par Internet).
         La synchronisation se fait au démarrage, puis automatiquement après chaque modification.</p>
       <div id="lanBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px;flex-wrap:wrap">
@@ -457,8 +462,13 @@ function demarrerSync() {
     const { req, payload } = e.detail;
     try {
       syncStamp();
-      const recu = await fusionner(JSON.parse(payload));
-      await api.lanReply(req, JSON.stringify(syncPart(S.data)));
+      const msg = JSON.parse(payload);
+      const de = msg.agenda && msg.agenda.de;
+      const agRecu = de ? agendaRecevoir(de, msg.agenda) : false;
+      const recu = (await fusionner(msg)) || agRecu;
+      const rep = syncPart(S.data);
+      if (de) { const pq = agendaPaquet(de); if (pq) rep.agenda = pq; }
+      await api.lanReply(req, JSON.stringify(rep));
       S.sync = { ok: true, at: new Date(), error: '', recu, horsLigne: [], reussis: 1 };
       renderSyncBadge();
       if (S.view === 'parametres') renderSyncSection();

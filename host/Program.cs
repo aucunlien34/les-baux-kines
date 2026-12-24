@@ -80,6 +80,9 @@ namespace LesBauxKines
         readonly SemaphoreSlim pdfLock = new SemaphoreSlim(1, 1);
 
         string DataFile { get { return Path.Combine(dataDir, "les-baux-kines-data.json"); } }
+        // Agenda des rendez-vous (patients, rendez-vous) : fichier séparé, il peut devenir volumineux
+        string AgendaFile { get { return Path.Combine(dataDir, "agenda.json"); } }
+        readonly object agendaGate = new object();
 
         public MainForm()
         {
@@ -471,6 +474,28 @@ namespace LesBauxKines
             {
                 case "data:load": return LoadData();
                 case "data:save": SaveData((string)args); return true;
+                case "agenda:load": return LoadAgenda();
+                case "agenda:save": { string s = (string)args; await Task.Run(() => SaveAgenda(s)); return true; }
+                case "agenda:archiver": { string an = Str(args, "annee"), js = Str(args, "json"); return await Task.Run(() => ArchiverAgenda(an, js)); }
+                case "agenda:archive": return LireArchive(Str(args, "annee"));
+                case "agenda:archives": return ListeArchives();
+                case "fs:lireTexte": return LireTexte(Str(args, "chemin"));
+                case "dialog:pickImport":
+                {
+                    using (var dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = "Choisir le fichier à importer";
+                        dlg.Filter = "Fichiers de données (CSV, texte)|*.csv;*.txt;*.tsv|Tous les fichiers (*.*)|*.*";
+                        string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                        dlg.InitialDirectory = Directory.Exists(dl) ? dl : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                        return dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
+                    }
+                }
+                case "tailscale:etat": return await Task.Run(() => TailscaleEtat());
+                case "app:eveil": GarderEveille(args is bool && (bool)args); return true;
+                case "mail:send": { var am = args as Dictionary<string, object>; return await Task.Run(() => EnvoyerMail(am)); }
+                case "secret:set": EcrireSecret(Str(args, "nom"), Str(args, "valeur")); return true;
+                case "secret:has": return LireSecret(Str(args, "nom")) != null;
                 case "app:info":
                     return new Dictionary<string, object> {
                         { "version", AppVersion.Value },
@@ -654,6 +679,239 @@ namespace LesBauxKines
         void SaveData(string s)
         {
             Fichiers.Ecrire(DataFile, s, DataFile + ".bak");
+        }
+
+        string LoadAgenda()
+        {
+            foreach (string f in new[] { AgendaFile, AgendaFile + ".bak" })
+            {
+                try
+                {
+                    if (!File.Exists(f)) continue;
+                    string s = File.ReadAllText(f, Encoding.UTF8);
+                    json.DeserializeObject(s);
+                    return s;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        // Enregistrement de l'agenda, plus une copie par jour dans « Sauvegardes » (60 derniers jours gardés)
+        void SaveAgenda(string s)
+        {
+            lock (agendaGate)
+            {
+                Fichiers.Ecrire(AgendaFile, s, AgendaFile + ".bak");
+                try
+                {
+                    string dir = Path.Combine(dataDir, "Sauvegardes");
+                    string jour = Path.Combine(dir, "agenda " + DateTime.Now.ToString("yyyy-MM-dd") + ".json");
+                    if (!File.Exists(jour))
+                    {
+                        Directory.CreateDirectory(dir);
+                        File.Copy(AgendaFile, jour, true);
+                        foreach (var old in new DirectoryInfo(dir).GetFiles("agenda ????-??-??.json").OrderByDescending(f => f.Name).Skip(60))
+                        {
+                            try { old.Delete(); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        // Archives annuelles de l'agenda (rendez-vous et messages de plus d'un an) : « Archives\agenda-archive-AAAA.json »,
+        // hors du fichier de l'agenda pour qu'il reste léger. Fusion par identifiant (archiver deux fois est sans effet).
+        string DossierArchives { get { return Path.Combine(dataDir, "Archives"); } }
+        static bool AnneeValide(string an) { int a; return an != null && an.Length == 4 && int.TryParse(an, out a) && a > 1990 && a < 2200; }
+        int ArchiverAgenda(string annee, string jsonListes)
+        {
+            if (!AnneeValide(annee)) throw new Exception("Année invalide.");
+            var neuf = json.DeserializeObject(jsonListes) as Dictionary<string, object>;
+            if (neuf == null) throw new Exception("Archive invalide.");
+            lock (agendaGate)
+            {
+                Directory.CreateDirectory(DossierArchives);
+                string f = Path.Combine(DossierArchives, "agenda-archive-" + annee + ".json");
+                Dictionary<string, object> ancien = null;
+                try { if (File.Exists(f)) ancien = json.DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>; } catch { }
+                if (ancien == null) ancien = new Dictionary<string, object>();
+                int n = 0;
+                var res = new Dictionary<string, object> { { "format", "lbk-agenda-archive" }, { "annee", annee } };
+                foreach (string cle in new[] { "rdv", "messages" })
+                {
+                    var parId = new Dictionary<string, object>();
+                    var ordre = new List<string>();
+                    foreach (var src in new[] { ancien, neuf })
+                    {
+                        object v;
+                        if (!src.TryGetValue(cle, out v) || !(v is object[])) continue;
+                        foreach (object o in (object[])v)
+                        {
+                            var d = o as Dictionary<string, object>;
+                            if (d == null || !d.ContainsKey("id")) continue;
+                            string id = Convert.ToString(d["id"]);
+                            if (!parId.ContainsKey(id)) ordre.Add(id); else if (src == neuf) n--;
+                            if (src == neuf) n++;
+                            parId[id] = d;
+                        }
+                    }
+                    res[cle] = ordre.Select(id => parId[id]).ToArray();
+                }
+                Fichiers.Ecrire(f, json.Serialize(res), f + ".bak");
+                return n;
+            }
+        }
+        string LireArchive(string annee)
+        {
+            if (!AnneeValide(annee)) return null;
+            string f = Path.Combine(DossierArchives, "agenda-archive-" + annee + ".json");
+            try { return File.Exists(f) ? File.ReadAllText(f, Encoding.UTF8) : null; } catch { return null; }
+        }
+        string[] ListeArchives()
+        {
+            try
+            {
+                if (!Directory.Exists(DossierArchives)) return new string[0];
+                return Directory.GetFiles(DossierArchives, "agenda-archive-????.json").Select(x => Path.GetFileNameWithoutExtension(x).Substring(15)).OrderBy(x => x).ToArray();
+            }
+            catch { return new string[0]; }
+        }
+
+        // Fichier texte à importer (CSV…) : UTF-8 (avec ou sans BOM), UTF-16, sinon Windows-1252 (Excel français)
+        static Dictionary<string, object> LireTexte(string chemin)
+        {
+            if (string.IsNullOrEmpty(chemin) || !File.Exists(chemin)) throw new Exception("Fichier introuvable : " + chemin);
+            var b = File.ReadAllBytes(chemin);
+            if (b.Length > 300L * 1024 * 1024) throw new Exception("Fichier trop volumineux.");
+            string texte, enc;
+            if (b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) { texte = Encoding.UTF8.GetString(b, 3, b.Length - 3); enc = "UTF-8"; }
+            else if (b.Length >= 2 && b[0] == 0xFF && b[1] == 0xFE) { texte = Encoding.Unicode.GetString(b, 2, b.Length - 2); enc = "UTF-16"; }
+            else if (b.Length >= 2 && b[0] == 0xFE && b[1] == 0xFF) { texte = Encoding.BigEndianUnicode.GetString(b, 2, b.Length - 2); enc = "UTF-16"; }
+            else
+            {
+                try { texte = new UTF8Encoding(false, true).GetString(b); enc = "UTF-8"; }
+                catch (DecoderFallbackException) { texte = Encoding.GetEncoding(1252).GetString(b); enc = "Windows-1252"; }
+            }
+            return new Dictionary<string, object> { { "texte", texte }, { "encodage", enc }, { "nom", Path.GetFileName(chemin) }, { "taille", (long)b.Length } };
+        }
+
+        // Tailscale (réseau privé chiffré pour joindre ce PC depuis un téléphone hors du cabinet)
+        static Dictionary<string, object> TailscaleEtat()
+        {
+            var r = new Dictionary<string, object> { { "installe", false }, { "connecte", false }, { "ip", "" }, { "nom", "" }, { "etat", "" } };
+            string exe = null;
+            foreach (string d in new[] { Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramW6432"), Environment.GetEnvironmentVariable("ProgramFiles(x86)") })
+            {
+                if (string.IsNullOrEmpty(d)) continue;
+                string f = Path.Combine(d, "Tailscale", "tailscale.exe");
+                if (File.Exists(f)) { exe = f; break; }
+            }
+            // Adresse Tailscale : 100.64.0.0/10 sur une carte réseau active
+            foreach (string a in MobileServer.Adresses())
+            {
+                var p = a.Split('.');
+                int o2;
+                if (p.Length == 4 && p[0] == "100" && int.TryParse(p[1], out o2) && o2 >= 64 && o2 <= 127) { r["ip"] = a; r["connecte"] = true; break; }
+            }
+            if (exe == null) { r["installe"] = (string)r["ip"] != ""; return r; }
+            r["installe"] = true;
+            try
+            {
+                var psi = new ProcessStartInfo(exe, "status --json") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true, StandardOutputEncoding = Encoding.UTF8 };
+                using (var pr = Process.Start(psi))
+                {
+                    var lecture = pr.StandardOutput.ReadToEndAsync();
+                    if (!pr.WaitForExit(5000)) { try { pr.Kill(); } catch { } return r; }
+                    var st = new JavaScriptSerializer().DeserializeObject(lecture.Result) as Dictionary<string, object>;
+                    if (st == null) return r;
+                    object v;
+                    if (st.TryGetValue("BackendState", out v) && v != null) { r["etat"] = v.ToString(); r["connecte"] = v.ToString() == "Running"; }
+                    if (st.TryGetValue("Self", out v) && v is Dictionary<string, object>)
+                    {
+                        var self = (Dictionary<string, object>)v;
+                        object n, ips;
+                        if (self.TryGetValue("DNSName", out n) && n != null) r["nom"] = n.ToString().TrimEnd('.');
+                        if (self.TryGetValue("TailscaleIPs", out ips) && ips is object[])
+                            foreach (object ip in (object[])ips) if (ip != null && ip.ToString().Contains(".")) { r["ip"] = ip.ToString(); break; }
+                    }
+                }
+            }
+            catch { }
+            return r;
+        }
+
+        // Serveur des téléphones 24 h/24 : empêche la mise en veille automatique de ce PC (l'écran peut s'éteindre)
+        [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+        // Secrets (mot de passe SMTP) : chiffrés par Windows pour l'utilisateur courant, jamais renvoyés à l'interface
+        string SecretFile(string nom)
+        {
+            string n = new string((nom ?? "").Where(char.IsLetterOrDigit).ToArray());
+            if (n.Length == 0) throw new Exception("Nom de secret invalide.");
+            return Path.Combine(dataDir, "secret-" + n + ".bin");
+        }
+        void EcrireSecret(string nom, string valeur)
+        {
+            string fs = SecretFile(nom);
+            if (string.IsNullOrEmpty(valeur)) { if (File.Exists(fs)) File.Delete(fs); return; }
+            byte[] b = System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(valeur), Encoding.UTF8.GetBytes("LBK-secret"), System.Security.Cryptography.DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(fs, b);
+        }
+        string LireSecret(string nom)
+        {
+            try
+            {
+                string fs = SecretFile(nom);
+                if (!File.Exists(fs)) return null;
+                byte[] b = System.Security.Cryptography.ProtectedData.Unprotect(File.ReadAllBytes(fs), Encoding.UTF8.GetBytes("LBK-secret"), System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(b);
+            }
+            catch { return null; }
+        }
+
+        // Envoi d'un e-mail (rappels de rendez-vous) par le serveur SMTP du cabinet
+        Dictionary<string, object> EnvoyerMail(Dictionary<string, object> a)
+        {
+            try
+            {
+                if (a == null) throw new Exception("Paramètres manquants.");
+                string host = Str(a, "host"), from = Str(a, "from"), to = Str(a, "to");
+                if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to)) throw new Exception("Serveur, expéditeur ou destinataire manquant.");
+                int port = 587; object pv; if (a.TryGetValue("port", out pv) && pv != null) port = Convert.ToInt32(pv);
+                bool ssl = true; object sv; if (a.TryGetValue("ssl", out sv) && sv is bool) ssl = (bool)sv;
+                try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+                using (var smtp = new System.Net.Mail.SmtpClient(host, port))
+                using (var msg = new System.Net.Mail.MailMessage())
+                {
+                    smtp.EnableSsl = ssl;
+                    smtp.Timeout = 30000;
+                    smtp.DeliveryMethod = System.Net.Mail.SmtpDeliveryMethod.Network;
+                    string user = Str(a, "user");
+                    if (!string.IsNullOrEmpty(user)) { smtp.UseDefaultCredentials = false; smtp.Credentials = new NetworkCredential(user, LireSecret("smtp") ?? ""); }
+                    msg.From = new System.Net.Mail.MailAddress(from, Str(a, "fromNom") ?? "", Encoding.UTF8);
+                    msg.To.Add(to);
+                    msg.Subject = Str(a, "sujet") ?? "";
+                    msg.SubjectEncoding = Encoding.UTF8;
+                    msg.Body = Str(a, "corps") ?? "";
+                    msg.BodyEncoding = Encoding.UTF8;
+                    msg.IsBodyHtml = false;
+                    smtp.Send(msg);
+                }
+                return new Dictionary<string, object> { { "ok", true } };
+            }
+            catch (Exception e)
+            {
+                string m = e.Message;
+                if (e.InnerException != null && e.InnerException.Message != m) m += " (" + e.InnerException.Message + ")";
+                return new Dictionary<string, object> { { "ok", false }, { "error", m } };
+            }
+        }
+
+        static void GarderEveille(bool actif)
+        {
+            const uint ES_CONTINUOUS = 0x80000000, ES_SYSTEM_REQUIRED = 0x00000001;
+            try { SetThreadExecutionState(actif ? ES_CONTINUOUS | ES_SYSTEM_REQUIRED : ES_CONTINUOUS); } catch { }
         }
 
         const string SyncFileName = "les-baux-kines-partage.json";
@@ -1170,6 +1428,7 @@ namespace LesBauxKines
             string dir = Path.Combine(dataDir, "Sauvegardes");
             Directory.CreateDirectory(dir);
             File.Copy(DataFile, Path.Combine(dir, "avant mise à jour " + AppVersion.Value + " - " + DateTime.Now.ToString("yyyy-MM-dd HH'h'mm'm'ss") + ".json"), true);
+            try { if (File.Exists(AgendaFile)) File.Copy(AgendaFile, Path.Combine(dir, "agenda avant mise à jour " + AppVersion.Value + ".json"), true); } catch { }
             foreach (var old in new DirectoryInfo(dir).GetFiles("avant mise à jour *.json").OrderByDescending(f => f.LastWriteTimeUtc).Skip(10))
             {
                 try { old.Delete(); } catch { }

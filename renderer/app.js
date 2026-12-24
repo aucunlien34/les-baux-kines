@@ -21,6 +21,8 @@ const ICONS = {
   calendar: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
   transfert: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13"/><path d="m13 4 4 4-4 4"/><path d="M20 16H7"/><path d="m11 12-4 4 4 4"/></svg>',
   house: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',
+  agenda: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><circle cx="12" cy="15.5" r="3"/><path d="M12 14.2v1.4l.9.7"/></svg>',
+  message: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M7.5 9.5h9M7.5 13h6"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
 };
 
@@ -135,7 +137,11 @@ function bindDep(input) {
 // Modules (tuiles de l'accueil) — ajouter ici les futures fonctionnalités
 // ====================================================================
 const MODULES = [
-  { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, primary: true, view: 'contrat' },
+  { id: 'agenda', titre: 'Agenda des rendez-vous', desc: 'Prise de rendez-vous par téléphone : agenda du cabinet et de chaque kiné, patients, matériel.', icon: ICONS.agenda, primary: true, view: 'agenda',
+    badge: () => { if (!AG) return ''; const n = agRdvDuJour(D.today()).length; return n ? `${n} rendez-vous aujourd’hui` : ''; } },
+  { id: 'messages', titre: 'Messagerie', desc: 'Messages entre le secrétariat et les kinés, sur les PC et les téléphones.', icon: ICONS.message, view: 'messages',
+    badge: () => { if (!AG) return ''; const n = msgTotal(agMoi()); return n ? `${n} message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}` : ''; } },
+  { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, view: 'contrat' },
   { id: 'annuaire', titre: 'Annuaire', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
   { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
@@ -148,6 +154,8 @@ const MODULES = [
 
 const VIEWS = {
   home: { titre: 'Accueil', render: renderHome },
+  agenda: { titre: 'Agenda', render: renderAgenda },
+  messages: { titre: 'Messagerie', render: renderMessages },
   contrat: { titre: 'Nouveau contrat', render: renderContrat },
   annuaire: { titre: 'Annuaire', render: renderAnnuaire },
   historique: { titre: 'Historique', render: renderHistorique },
@@ -1902,6 +1910,7 @@ async function installUpdate(r) {
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
   // Barre du haut : icônes des tuiles (nom en info-bulle)
   const NAV_ICONES = {
+    agenda: [ICONS.agenda, 'Agenda des rendez-vous'], messages: [ICONS.message, 'Messagerie interne'],
     annuaire: [ICONS.people, 'Annuaire (titulaires et remplaçants)'], historique: [ICONS.history, 'Contrats (historique)'],
     planning: [ICONS.calendar, 'Planning des absences'], domicile: [ICONS.house, 'Soins à domicile'], parametres: [ICONS.gear, 'Paramètres'],
     transfert: [ICONS.transfert, 'Passe-plat : envoyer des fichiers à un autre PC'],
@@ -1921,8 +1930,11 @@ async function installUpdate(r) {
   let sigRetirees = 0;
   for (const p of S.data.personnes) if (p.role !== 'titulaire' && (p.signature || p.paraphe)) { delete p.signature; delete p.paraphe; sigRetirees++; }
   if (sigRetirees) await persist();
+  await agCharger();
   render();
   surveillerMenus();
+  majBadgeMessages();
+  if (typeof rpDemarrer === 'function') rpDemarrer();
   initTelephones();
   demarrerSync();
   setTimeout(annoncerAnniversaires, 800);
@@ -1935,6 +1947,8 @@ async function installUpdate(r) {
     if (!r && attempt < delays.length) setTimeout(() => autoCheck(attempt + 1), delays[attempt]);
   };
   Promise.resolve().then(() => api.setTray(S.data.settings.resterActif !== false)).catch(() => {});
+  // Serveur des téléphones 24 h/24 : pas de mise en veille de ce PC (réglage propre à chaque PC)
+  if (S.data.settings.eveil) api.eveil(true).catch(() => {});
   // Démarrage avec Windows (activé par défaut) : inscription remise à jour à chaque lancement (chemin de l'exe)
   Promise.resolve().then(() => api.autostart(S.data.settings.demarrageWindows !== false)).catch(() => {});
   if (S.data.settings.autoUpdate !== false) setTimeout(() => autoCheck(0), 2000);

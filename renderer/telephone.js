@@ -81,7 +81,8 @@ async function etatMobile() {
   try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
-  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile() };
+  const agenda = AG ? { aujourdhui: agRdvDuJour(D.today()).length, ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length } : {}) } : null;
+  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
 }
 
 // Planning des absences pour le téléphone (lecture seule) : de 3 mois en arrière à 18 mois en avant.
@@ -140,6 +141,7 @@ window.addEventListener('lbk:mobile:request', async (e) => {
     let r;
     if (route === 'etat') r = await etatMobile();
     else if (route === 'scan') r = await recevoirScan(d);
+    else if (route === 'agenda') r = await agendaMobile(d);
     else throw new Error('Requête inconnue.');
     await api.lanReply(req, JSON.stringify(r));
   } catch (err) {
@@ -183,10 +185,14 @@ function telephoneSectionHTML() {
   return `
     <section class="card"><h3>Application mobile (téléphone)</h3>
       <p class="muted small" style="margin-top:-6px">Depuis un téléphone (iPhone ou Android) : <b>scanner un contrat signé</b> (plusieurs pages, rangées en un seul PDF sur ce PC),
-        <b>envoyer une demande de soins à domicile par WhatsApp</b> et <b>consulter le planning des absences</b>. Le téléphone doit être sur le <b>Wi-Fi du cabinet</b>, et Les Baux Kinés ouvert sur un des PC.
+        <b>envoyer une demande de soins à domicile par WhatsApp</b>, <b>consulter le planning des absences</b> et <b>consulter ou modifier l’agenda des rendez-vous</b>. Le téléphone doit être sur le <b>Wi-Fi du cabinet</b> (ou, partout ailleurs, connecté par <b>Tailscale</b> : voir ci-dessous), et Les Baux Kinés ouvert sur un des PC.
         Aucun PDF n’est conservé sur le téléphone. L’application du téléphone se met à jour toute seule avec celle du PC.</p>
       <div id="telBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-tel-pair>Associer un téléphone…</button></div>
+      <h4 class="ag-rg-t" style="margin-top:20px">Accès depuis l’extérieur du cabinet (24 h/24, 7 j/7)</h4>
+      <p class="muted small" style="margin-top:-4px">Avec <b>Tailscale</b> (gratuit), les téléphones joignent ce PC de partout (domicile, 4G) par un réseau privé chiffré, <b>sans rien ouvrir sur Internet</b> : les données des patients restent au cabinet.</p>
+      <div id="tsBox"><span class="muted small">Recherche de Tailscale…</span></div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="telEveil" ${S.data.settings.eveil ? 'checked' : ''}> <span>Empêcher la mise en veille de ce PC, pour qu’il réponde aux téléphones jour et nuit <span class="muted small">(l’écran peut s’éteindre ; à cocher sur le PC qui reste allumé)</span></span></label>
     </section>`;
 }
 
@@ -215,13 +221,58 @@ async function renderTelephones() {
 function bindTelephoneSection(main) {
   const b = $('[data-tel-pair]', main);
   if (b) b.onclick = associerTelephone;
+  const ev = $('#telEveil', main);
+  if (ev) ev.onchange = async () => {
+    S.data.settings.eveil = ev.checked;
+    await persist();
+    api.eveil(ev.checked).catch(() => {});
+    toast(ev.checked ? 'Ce PC ne se mettra plus en veille tant que Les Baux Kinés est ouvert.' : 'Mise en veille de nouveau autorisée.', 'ok');
+  };
   renderTelephones();
+  renderTailscale();
+}
+
+// État de Tailscale sur ce PC et marche à suivre
+async function renderTailscale() {
+  const box = $('#tsBox');
+  if (!box) return;
+  let t = null;
+  try { t = await api.tailscale(); } catch {}
+  if (!$('#tsBox')) return;
+  S.tailscale = t;
+  const port = (S.lan && S.lan.port) || 47812;
+  if (t && t.connecte && t.ip) {
+    box.innerHTML = `<div class="notice ok-notice">✓ Tailscale est actif sur ce PC. Adresse pour les téléphones, de partout : <code class="tel-adresse">${esc(t.ip)}:${port}</code>${t.nom ? ` <span class="muted small">(ou ${esc(t.nom)}:${port})</span>` : ''}</div>
+      <ol class="small" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
+        <li>Sur chaque téléphone : installez l’appli <b>Tailscale</b> (App Store ou Google Play) et connectez-vous avec <b>le même compte</b> que sur ce PC ; laissez-la activée.</li>
+        <li>Puis « Associer un téléphone… » ci-dessus : le QR code et l’adresse proposés sont ceux de Tailscale, valables au cabinet comme à l’extérieur.</li>
+        <li>Ce PC doit rester allumé avec Les Baux Kinés ouvert (case ci-dessous, et « Démarrer avec Windows »).</li></ol>`;
+  } else if (t && t.installe) {
+    box.innerHTML = `<div class="notice warn">Tailscale est installé sur ce PC mais n’est pas connecté${t.etat ? ' (' + esc(t.etat) + ')' : ''} : ouvrez Tailscale (icône près de l’horloge) et connectez-vous. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></div>`;
+  } else {
+    box.innerHTML = `<ol class="small" style="margin:0;padding-left:20px;line-height:1.6">
+        <li>Installez <b>Tailscale</b> sur ce PC : <button class="link-btn" data-ts-dl>tailscale.com/download</button>, puis créez un compte (ou connectez-vous) — un seul compte pour le cabinet.</li>
+        <li>Installez l’appli Tailscale sur les téléphones des kinés, avec le même compte.</li>
+        <li>Revenez ici : l’adresse à utiliser s’affichera. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></li></ol>`;
+  }
+  const dl = $('[data-ts-dl]', box);
+  if (dl) dl.onclick = () => api.openUrl('https://tailscale.com/download/windows');
+  const re = $('[data-ts-re]', box);
+  if (re) re.onclick = renderTailscale;
 }
 
 async function associerTelephone() {
   let r;
   try { r = await api.mobileStartPairing(); } catch (e) { return toast('Association impossible : ' + e.message, 'err'); }
-  const urls = r.urls || [], hotes = r.hotes || [];
+  let urls = r.urls || [], hotes = r.hotes || [];
+  let ts = null;
+  try { ts = await api.tailscale(); } catch {}
+  const viaTs = !!(ts && ts.connecte && ts.ip);
+  if (viaTs) {
+    const h = ts.ip + ':' + r.port;
+    hotes = [h, ...hotes.filter((x) => x !== h)];
+    urls = ['http://' + h + '/#pair=' + r.code, ...urls.filter((u) => !u.includes('//' + h + '/'))];
+  }
   const qrSvg = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
   const adresse = hotes[0] || '';
   const ips = hotes.filter((h) => !r.nom || !h.startsWith(r.nom));
@@ -236,9 +287,9 @@ async function associerTelephone() {
         <div class="muted small">valable 10 minutes</div>
       </div>
       <ol class="tel-etapes">
-        <li>Sur le téléphone connecté au <b>Wi-Fi du cabinet</b>, ouvrez <b>Safari</b> (iPhone) ou <b>Chrome</b> (Android) et tapez l’adresse :<br>
+        <li>${viaTs ? 'Sur le téléphone, avec l’appli <b>Tailscale</b> activée (même compte que ce PC), ouvrez' : 'Sur le téléphone connecté au <b>Wi-Fi du cabinet</b>, ouvrez'} <b>Safari</b> (iPhone) ou <b>Chrome</b> (Android) et tapez l’adresse :<br>
           <code class="tel-adresse">${esc(adresse)}</code>
-          ${r.nom && ips.length ? `<div class="small muted">Si la page ne s’ouvre pas (Android notamment) : <code>${esc(ips[0])}</code></div>` : ''}</li>
+          ${viaTs ? '<div class="small muted">Adresse Tailscale : elle marche au cabinet comme à l’extérieur.</div>' : r.nom && ips.length ? `<div class="small muted">Si la page ne s’ouvre pas (Android notamment) : <code>${esc(ips[0])}</code></div>` : ''}</li>
         <li>Tapez le <b>code ci-dessus</b> et touchez « Associer ».</li>
         <li><b>iPhone</b> : touchez <b>Partager</b> <span class="muted">(carré avec une flèche)</span> puis <b>« Sur l’écran d’accueil »</b>.
           <b>Android</b> : menu <b>⋮</b> puis <b>« Ajouter à l’écran d’accueil »</b>.</li>
