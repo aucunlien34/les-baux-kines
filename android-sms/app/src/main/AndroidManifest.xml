@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Mise à jour de l'appli par le PC du cabinet -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="LBK Rappels SMS"
@@ -40,6 +44,7 @@
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".SentReceiver" android:exported="false" />
         <receiver android:name=".DeliveryReceiver" android:exported="false" />
+        <receiver android:name=".MajReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

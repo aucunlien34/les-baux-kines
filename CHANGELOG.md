@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 2.0.7
+
+- **L’appli SMS se met à jour depuis le PC** (appli SMS 1.3) : à chaque vérification, elle compare sa version à celle que fournit le PC. Quand le PC en a une plus récente (elle arrive avec chaque mise à jour de Les Baux Kinés), l’appli la télécharge et l’installe. La première fois, Android peut demander d’autoriser « LBK Rappels SMS » à installer des applis puis de confirmer « Mettre à jour » (notification ou bouton dans l’appli) ; ensuite, sur Android 12 et plus récent, les mises à jour s’installent seules, entre deux envois. Connexion au PC et autorisation d’envoyer des SMS conservées.
+- La fenêtre Rappels du PC indique la version de l’appli SMS du cabinet.
+- L’appli web du téléphone se met déjà à jour toute seule avec le PC (rien à faire).
+- **À faire une seule fois** : installer l’appli SMS 1.3 à la main (téléphone → Les Baux Kinés → Rappels SMS → Télécharger). Les versions suivantes passent par le PC.
+
 ## 2.0.6
 
 - **Clic sur le numéro d’un patient** (liste des patients, fiche, fenêtre de rendez-vous, patients non avertis) : menu **Appeler**, **SMS : rappel des prochains rendez-vous**, **SMS à compléter** (« Bonjour Mme NOM, » + signature du cabinet, il reste à écrire le message), **Copier le numéro**. Les SMS partent par le téléphone du cabinet. Numéro fixe : appel seulement. Même menu sur l’appli du téléphone (où l’on peut aussi envoyer le SMS depuis son propre téléphone).

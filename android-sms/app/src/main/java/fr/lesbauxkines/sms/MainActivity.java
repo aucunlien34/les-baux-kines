@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     private LinearLayout file;
     private EditText champPc, champCode;
     private CheckBox actif;
-    private Button btnSms, btnBatterie;
+    private Button btnSms, btnBatterie, btnMaj;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -52,13 +52,25 @@ public class MainActivity extends Activity {
         construire();
         lireLien(getIntent());
         if (Config.pret(this)) AlarmReceiver.planifier(this, 5000);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
+        if (getIntent() != null && getIntent().getBooleanExtra("maj", false)) Maj.depuisEcran(this);
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); lireLien(i); }
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); lireLien(i); if (i.getBooleanExtra("maj", false)) Maj.depuisEcran(this); }
 
     @Override
-    protected void onResume() { super.onResume(); rafraichir(); }
+    protected void onResume() {
+        super.onResume();
+        // Retour de l'écran « Installer des applis inconnues » : la mise à jour reprend si l'autorisation est donnée
+        if (!Config.etat(this, "majApresAutorisation").isEmpty() && getPackageManager().canRequestPackageInstalls()) {
+            Config.setEtat(this, "majApresAutorisation", "");
+            Maj.depuisEcran(this);
+        }
+        rafraichir();
+        if (Config.pret(this)) new Thread(() -> { Maj.verifier(getApplicationContext(), false); ui.post(this::rafraichir); }).start();
+    }
 
     /** lbksms://config?pc=hote1:port,hote2:port&k=jeton : connexion en un appui depuis l'appli web du PC. */
     private void lireLien(Intent i) {
@@ -91,6 +103,9 @@ public class MainActivity extends Activity {
         l.addView(texte("Les Baux Kinés — envoi automatique des rappels de rendez-vous depuis ce téléphone.", 14, GRIS, false));
 
         etat = carte(l);
+        btnMaj = bouton("Mettre à jour l'appli", true);
+        btnMaj.setOnClickListener(v -> { toast("Téléchargement de la mise à jour depuis le PC…"); Maj.depuisEcran(this); });
+        l.addView(btnMaj, marge());
         autorisations = texte("", 14, TEXTE, false);
         l.addView(autorisations, marge());
         btnSms = bouton("Autoriser l'envoi de SMS", false);
@@ -168,6 +183,9 @@ public class MainActivity extends Activity {
         journal.setText(Config.journalTexte(this));
         dessinerFile();
         actif.setChecked(Config.actif(this));
+        String nv = Maj.nomDisponible(this);
+        btnMaj.setVisibility(nv.isEmpty() ? View.GONE : View.VISIBLE);
+        btnMaj.setText("Mettre à jour l'appli (version " + nv + ", installée : " + Maj.nomLocal(this) + ")");
     }
 
     private void verifier(boolean manuel) {

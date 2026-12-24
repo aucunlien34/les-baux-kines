@@ -62,10 +62,10 @@ final class Envoi {
         }
         try {
             Rapport.rattraper(c);
-            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms"));
+            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)));
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");
-            if (!r.optBoolean("actif")) { Config.setEtat(c, "resume", "Rappels SMS désactivés sur le PC."); return "Rappels SMS désactivés sur le PC."; }
+            if (!r.optBoolean("actif")) { Config.setEtat(c, "resume", "Rappels SMS désactivés sur le PC."); Maj.verifier(c, true); return "Rappels SMS désactivés sur le PC."; }
             JSONArray l = r.optJSONArray("liste");
             if (l == null) l = new JSONArray();
             SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
@@ -107,6 +107,8 @@ final class Envoi {
                 try { Thread.sleep(700); } catch (InterruptedException ignore) { }
             }
             enregistrerFile(c, l, partis);
+            // Mise à jour proposée par le PC (installée seule si possible, jamais en plein envoi)
+            if (!reste) Maj.verifier(c, true);
             String prochain = r.optString("prochain");
             String resume = (envoyes > 0 ? envoyes + " SMS envoyé" + (envoyes > 1 ? "s" : "") + ". " : "")
                     + (reste ? "D'autres suivent dans une minute. " : prets == 0 ? "Rien à envoyer. " : "")
