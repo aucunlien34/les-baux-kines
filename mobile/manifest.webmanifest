@@ -4,7 +4,7 @@
   "description": "Scanner les contrats signés et envoyer les soins à domicile par WhatsApp",
   "display": "standalone",
   "background_color": "#f6f3ee",
-  "theme_color": "#2f6f73",
+  "theme_color": "#17555a",
   "lang": "fr",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

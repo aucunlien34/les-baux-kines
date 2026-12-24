@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 2.6.1
+
+**Application mobile : nouvel affichage**
+- **Contraste renforcé** sur tous les écrans : textes foncés, bordures nettes, couleurs plus soutenues.
+- **Agenda sur une ligne par rendez-vous** : heure, nom, matériel et présence. Le motif de consultation n’est plus affiché ; il reste modifiable dans « Modifier / déplacer ».
+- **Semaine en haut de l’écran** : toucher un jour pour l’ouvrir, les flèches changent de semaine. Le calendrier va directement à une date.
+- **Présence en un geste** : toucher le rond à droite du nom marque le patient « Venu ».
+- **Heure actuelle** signalée par un trait rouge. Les créneaux libres déjà passés ne s’affichent plus.
+- **« + »** : nouveau rendez-vous. **« ⋮ »** : notes et absence imprévue.
+- **Fiche rendez-vous** : appel, présence, déplacement et annulation sur un seul écran.
+- **Accueil** en tuiles sur deux colonnes.
+- Correction : un retour rapide pouvait laisser la fiche affichée à la place de l’agenda.
+
 ## 2.6.0
 
 **Annuler des rendez-vous**
