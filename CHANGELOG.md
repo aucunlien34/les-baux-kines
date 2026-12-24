@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 2.0.2
+
+- **Sauvegarde automatique journalière** : chaque jour, à la première ouverture ou au premier enregistrement, copie complète des données (annuaire, contrats, paramètres, agenda, archives) dans `Sauvegardes\Journalières\AAAA-MM-JJ`. Les **5 derniers jours** sont gardés. Paramètres → « Sauvegarde automatique journalière » : liste, « Sauvegarder maintenant », « Ouvrir le dossier » et **Restaurer** (l’état actuel est d’abord mis de côté).
+- **Série de rendez-vous cochés sur le planning** : « + Rendez-vous » passe en mode sélection. On clique les créneaux voulus (y compris d’autres jours ou semaines), puis **Valider** affiche le résumé : patient (ou nouveau patient), motif, matériel, « Répéter chaque semaine », et chaque créneau avec ses conflits.
+- **Conflits pris par défaut** : un rendez-vous en conflit est gardé, sauf si on décoche « Prendre quand même ».
+- **Activités en groupe** (piscine, gym, balnéo… : case « en groupe » sur un matériel) : plusieurs patients à la même heure avec le même kiné, sans conflit, tant qu’il reste des places. On peut définir des **séances répétées chaque semaine** (kiné, jours, horaires). Elles apparaissent dans l’agenda avec les places prises (« Piscine · 3/5 ») ; un clic ajoute un patient.
+- **Deux périodes dans la journée** pour les horaires du cabinet (ex. « 8h-13h 16h30-20h »).
+- **Fiche patient : actions sur plusieurs rendez-vous cochés** (ou « tout cocher ») : changer de kiné, changer l’heure, changer la durée, annuler, supprimer.
+- **Agenda à la taille de la fenêtre** : la grille occupe toute la hauteur disponible et suit le redimensionnement.
+- Le champ « Libellé » n’apparaît plus pour un rendez-vous patient.
+- **Rappels SMS automatiques : appli Android pour le téléphone du cabinet** (« LBK SMS »). Elle envoie seule les SMS de rappel, sans appui, et indique au PC pour chacun : envoyé, reçu (accusé de réception) ou échec (3 essais). Installation depuis l’appli mobile : écran « Rappels SMS » → Télécharger, puis « Connecter ».
+- **Patients non avertis signalés sur le PC** : ⚠ dans l’agenda, au survol et dans la fenêtre Rappels (SMS non reçu, SMS en échec sans e-mail…).
+- **Envoyer la liste des rendez-vous à venir au patient**, par SMS ou par e-mail, depuis la fiche patient sur le PC ou depuis les téléphones (par le téléphone lui-même ou par le cabinet).
 ## 2.0.1
 
 - **Mini-calendrier des rendez-vous** : un clic sur la lettre d’un jour (L, M, M, J, V, S, D) coche tous ces jours du mois (par exemple tous les jeudis de janvier), à la même heure. Un second clic les décoche. Les jours déjà passés sont ignorés.

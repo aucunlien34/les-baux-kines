@@ -472,8 +472,11 @@ namespace LesBauxKines
         {
             switch (cmd)
             {
-                case "data:load": return LoadData();
+                case "data:load": { ThreadPool.QueueUserWorkItem(_ => SauvegardeJour(false)); return LoadData(); }
                 case "data:save": SaveData((string)args); return true;
+                case "backup:list": return ListeSauvegardes();
+                case "backup:now": return await Task.Run(() => SauvegardeJour(true));
+                case "backup:restore": { string nom = (string)args; return await Task.Run(() => RestaurerSauvegarde(nom)); }
                 case "agenda:load": return LoadAgenda();
                 case "agenda:save": { string s = (string)args; await Task.Run(() => SaveAgenda(s)); return true; }
                 case "agenda:archiver": { string an = Str(args, "annee"), js = Str(args, "json"); return await Task.Run(() => ArchiverAgenda(an, js)); }
@@ -678,7 +681,86 @@ namespace LesBauxKines
 
         void SaveData(string s)
         {
+            SauvegardeJour(false);
             Fichiers.Ecrire(DataFile, s, DataFile + ".bak");
+        }
+
+        // ---------------- Sauvegarde journalière tournante ----------------
+        // Une fois par jour (au démarrage ou au premier enregistrement), copie complète des données
+        // (annuaire, contrats, paramètres, agenda, archives) dans « Sauvegardes\Journalières\AAAA-MM-JJ ».
+        // Les 5 dernières sont gardées.
+        const int NbSauvegardes = 5;
+        readonly object sauvegardeGate = new object();
+        string DossierJournalieres { get { return Path.Combine(dataDir, "Sauvegardes", "Journalières"); } }
+        static bool NomSauvegardeValide(string n) { DateTime d; return n != null && n.Length == 10 && DateTime.TryParseExact(n, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d); }
+
+        void CopierDonnees(string dest)
+        {
+            Directory.CreateDirectory(dest);
+            foreach (string f in new[] { DataFile, AgendaFile })
+                if (File.Exists(f)) File.Copy(f, Path.Combine(dest, Path.GetFileName(f)), true);
+            if (Directory.Exists(DossierArchives))
+            {
+                string da = Path.Combine(dest, "Archives");
+                foreach (string f in Directory.GetFiles(DossierArchives, "*.json")) { Directory.CreateDirectory(da); File.Copy(f, Path.Combine(da, Path.GetFileName(f)), true); }
+            }
+        }
+
+        bool SauvegardeJour(bool forcer)
+        {
+            lock (sauvegardeGate)
+            {
+                try
+                {
+                    if (!File.Exists(DataFile) && !File.Exists(AgendaFile)) return false;
+                    string jour = Path.Combine(DossierJournalieres, DateTime.Now.ToString("yyyy-MM-dd"));
+                    if (Directory.Exists(jour) && !forcer) return false;
+                    string tmp = jour + ".tmp";
+                    if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                    CopierDonnees(tmp);
+                    if (Directory.Exists(jour)) Directory.Delete(jour, true);
+                    Directory.Move(tmp, jour);
+                    foreach (var old in new DirectoryInfo(DossierJournalieres).GetDirectories().Where(x => NomSauvegardeValide(x.Name)).OrderByDescending(x => x.Name).Skip(NbSauvegardes))
+                    {
+                        try { old.Delete(true); } catch { }
+                    }
+                    return true;
+                }
+                catch { return false; }
+            }
+        }
+
+        object ListeSauvegardes()
+        {
+            var l = new List<object>();
+            if (Directory.Exists(DossierJournalieres))
+                foreach (var d in new DirectoryInfo(DossierJournalieres).GetDirectories().Where(x => NomSauvegardeValide(x.Name)).OrderByDescending(x => x.Name))
+                {
+                    long taille = 0;
+                    foreach (var f in d.GetFiles("*", SearchOption.AllDirectories)) taille += f.Length;
+                    l.Add(new Dictionary<string, object> { { "nom", d.Name }, { "le", d.LastWriteTime.ToString("yyyy-MM-ddTHH:mm:ss") }, { "taille", taille } });
+                }
+            return new Dictionary<string, object> { { "dossier", DossierJournalieres }, { "garder", NbSauvegardes }, { "liste", l } };
+        }
+
+        // Remet en place une sauvegarde journalière (l'état actuel est d'abord copié dans « avant restauration … »)
+        bool RestaurerSauvegarde(string nom)
+        {
+            if (!NomSauvegardeValide(nom)) throw new Exception("Sauvegarde inconnue.");
+            string src = Path.Combine(DossierJournalieres, nom);
+            if (!Directory.Exists(src)) throw new Exception("Sauvegarde introuvable.");
+            lock (sauvegardeGate) lock (agendaGate)
+            {
+                CopierDonnees(Path.Combine(dataDir, "Sauvegardes", "avant restauration " + DateTime.Now.ToString("yyyy-MM-dd HH'h'mm'm'ss")));
+                foreach (string f in new[] { DataFile, AgendaFile })
+                {
+                    string s = Path.Combine(src, Path.GetFileName(f));
+                    if (File.Exists(s)) { json.DeserializeObject(File.ReadAllText(s, Encoding.UTF8)); File.Copy(s, f, true); }
+                }
+                string sa = Path.Combine(src, "Archives");
+                if (Directory.Exists(sa)) { Directory.CreateDirectory(DossierArchives); foreach (string f in Directory.GetFiles(sa, "*.json")) File.Copy(f, Path.Combine(DossierArchives, Path.GetFileName(f)), true); }
+            }
+            return true;
         }
 
         string LoadAgenda()
@@ -697,27 +779,13 @@ namespace LesBauxKines
             return null;
         }
 
-        // Enregistrement de l'agenda, plus une copie par jour dans « Sauvegardes » (60 derniers jours gardés)
+        // Enregistrement de l'agenda (la sauvegarde journalière est faite avant le premier enregistrement du jour)
         void SaveAgenda(string s)
         {
+            SauvegardeJour(false);
             lock (agendaGate)
             {
                 Fichiers.Ecrire(AgendaFile, s, AgendaFile + ".bak");
-                try
-                {
-                    string dir = Path.Combine(dataDir, "Sauvegardes");
-                    string jour = Path.Combine(dir, "agenda " + DateTime.Now.ToString("yyyy-MM-dd") + ".json");
-                    if (!File.Exists(jour))
-                    {
-                        Directory.CreateDirectory(dir);
-                        File.Copy(AgendaFile, jour, true);
-                        foreach (var old in new DirectoryInfo(dir).GetFiles("agenda ????-??-??.json").OrderByDescending(f => f.Name).Skip(60))
-                        {
-                            try { old.Delete(); } catch { }
-                        }
-                    }
-                }
-                catch { }
             }
         }
 

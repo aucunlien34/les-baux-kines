@@ -1,0 +1,91 @@
+package fr.lesbauxkines.sms;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.telephony.SmsManager;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+
+/**
+ * Une tournée : demande au PC les SMS libérés (paquets à heure fixe, premiers rendez-vous d'abord),
+ * marque chaque rendez-vous « envoyé » sur le PC AVANT d'envoyer (jamais de double envoi),
+ * puis envoie le SMS. Un échec d'envoi est signalé au PC, qui le remet dans la liste.
+ */
+final class Envoi {
+    private Envoi() {}
+
+    /** Au plus N SMS par tournée (Android demande une confirmation au-delà de 30 SMS en 30 minutes). */
+    static final int MAX_PAR_TOURNEE = 15;
+    static volatile boolean reste = false;
+
+    static synchronized String tourner(Context c, boolean manuel) {
+        reste = false;
+        if (!Config.pret(c)) return "Pas encore connecté au PC.";
+        if (!Config.actif(c) && !manuel) return "Envoi automatique en pause.";
+        if (c.checkSelfPermission(android.Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            Config.setEtat(c, "erreur", "Autorisation d'envoyer des SMS non accordée.");
+            return "Autorisation d'envoyer des SMS non accordée.";
+        }
+        try {
+            Rapport.rattraper(c);
+            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms"));
+            Config.setEtat(c, "contact", Config.maintenant());
+            Config.setEtat(c, "erreur", "");
+            if (!r.optBoolean("actif")) { Config.setEtat(c, "resume", "Rappels SMS désactivés sur le PC."); return "Rappels SMS désactivés sur le PC."; }
+            JSONArray l = r.optJSONArray("liste");
+            if (l == null) l = new JSONArray();
+            SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
+            int envoyes = 0, prets = 0;
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject x = l.getJSONObject(i);
+                if (!x.optBoolean("libere") || !x.optString("fait").isEmpty()) continue;
+                prets++;
+                if (envoyes >= MAX_PAR_TOURNEE) { reste = true; continue; }
+                String id = x.getString("id"), tel = x.getString("tel"), texte = x.getString("texte"), patient = x.optString("patient");
+                // 1. Réservation sur le PC : si quelqu'un l'a déjà envoyé (appli web), on passe
+                JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id));
+                if (m.optInt("n", 0) == 0) continue;
+                // 2. Envoi (découpé si le texte dépasse un SMS)
+                try {
+                    ArrayList<String> parts = sm.divideMessage(texte);
+                    ArrayList<PendingIntent> envois = new ArrayList<>(), accuses = new ArrayList<>();
+                    int nb = parts.size();
+                    for (int p = 0; p < nb; p++) {
+                        Intent it = new Intent(c, SentReceiver.class).setAction("fr.lesbauxkines.sms.ENVOYE." + id + "." + p)
+                                .putExtra("id", id).putExtra("patient", patient).putExtra("tel", tel).putExtra("part", p).putExtra("nb", nb);
+                        envois.add(PendingIntent.getBroadcast(c, ("e" + id + p).hashCode(), it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
+                        // Accusé de réception demandé sur la dernière partie seulement
+                        if (p == nb - 1) {
+                            Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + id)
+                                    .putExtra("id", id).putExtra("patient", patient);
+                            accuses.add(PendingIntent.getBroadcast(c, ("r" + id).hashCode(), ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
+                        } else accuses.add(null);
+                    }
+                    sm.sendMultipartTextMessage(tel, null, parts, envois, accuses);
+                    Config.journal(c, "→ " + patient + " (" + x.optString("jour") + " " + x.optString("heure") + ") " + tel);
+                    envoyes++;
+                } catch (Exception e) {
+                    Config.journal(c, "ÉCHEC " + patient + " : " + e.getMessage());
+                    try { Api.agenda(c, new JSONObject().put("action", "rappelSmsEchec").put("id", id).put("erreur", String.valueOf(e.getMessage()))); } catch (Exception ignore) { }
+                }
+                try { Thread.sleep(700); } catch (InterruptedException ignore) { }
+            }
+            String prochain = r.optString("prochain");
+            String resume = (envoyes > 0 ? envoyes + " SMS envoyé" + (envoyes > 1 ? "s" : "") + ". " : "")
+                    + (reste ? "D'autres suivent dans une minute. " : prets == 0 ? "Rien à envoyer. " : "")
+                    + (!prochain.isEmpty() ? "Prochain paquet à " + prochain + "." : "");
+            Config.setEtat(c, "resume", resume.trim());
+            return resume.trim();
+        } catch (Exception e) {
+            Config.setEtat(c, "erreur", e.getMessage());
+            if (manuel) Config.journal(c, "Erreur : " + e.getMessage());
+            return "Erreur : " + e.getMessage();
+        }
+    }
+}

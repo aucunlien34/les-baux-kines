@@ -943,6 +943,7 @@ async function ecranRdv(id) {
     ${r.type === 'perso' ? '' : `<h2>Présence</h2>
     <div class="choix" id="stats">${['', 'venu', 'excuse', 'absent'].map((s) => `<button data-st="${s}" class="${(r.statut || '') === s ? 'on' : ''}">${esc(STATUTS[s])}</button>`).join('')}</div>`}
     <div class="actions" style="margin-top:16px"><button class="btn" id="rModif">✎ Modifier / déplacer</button></div>
+    ${p ? '<button class="btn large" id="rListe">✉️ Envoyer ses rendez-vous au patient</button>' : ''}
     ${r.statut !== 'annule' ? '<button class="btn large" id="rAnnuler" style="color:var(--danger)">Annuler le rendez-vous</button>' : ''}`;
   const statut = async (st) => {
     try { await agApi({ action: 'statut', id, statut: st }); toast(st === 'annule' ? 'Rendez-vous annulé' : 'Enregistré', 1500); retour(); } catch (e) { toast(e.message, 3500); }
@@ -950,6 +951,36 @@ async function ecranRdv(id) {
   $$('#stats [data-st]').forEach((b) => b.onclick = () => statut(b.dataset.st));
   $('#rModif').onclick = () => aller(ecranRdvForm, { ...r, patientId: p ? p.id : '', patientNom: p ? p.nom : '' });
   if ($('#rAnnuler')) $('#rAnnuler').onclick = () => { if (confirm('Annuler ce rendez-vous ?')) statut('annule'); };
+  if ($('#rListe')) $('#rListe').onclick = () => aller(ecranEnvoiListe, p.id, p.nom);
+}
+
+// Envoi au patient de la liste de ses rendez-vous à venir (SMS ou e-mail, depuis ce téléphone ou par le cabinet)
+async function ecranEnvoiListe(patientId, nom) {
+  entete('Envoyer ses rendez-vous', nom, true, false);
+  let o = { prat: true, mat: true }, d;
+  const charger3 = async () => {
+    try { d = await agApi({ action: 'listeTexte', patientId, ...o }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+    if (!d.nb) { $('#ecran').innerHTML = '<div class="vide">Aucun rendez-vous à venir.</div>'; return; }
+    $('#ecran').innerHTML = `<p class="muted small">${d.nb} rendez-vous à venir.</p>
+      <div class="choix" id="evOpt"><button data-o="prat" class="${o.prat ? 'on' : ''}">Praticien</button><button data-o="mat" class="${o.mat ? 'on' : ''}">Matériel</button></div>
+      <textarea id="evTxt" rows="8" style="width:100%;margin-top:10px">${esc(d.sms)}</textarea>
+      <h2>SMS</h2>
+      ${d.tel ? `<a class="btn large" id="evSmsMoi" href="#">Depuis mon téléphone</a><button class="btn large" id="evSmsCab">Par le téléphone du cabinet</button>` : '<p class="muted small">Pas de numéro de portable.</p>'}
+      <h2>E-mail</h2>
+      ${d.email ? `<a class="btn large" id="evMailMoi" href="#">Depuis ma messagerie</a>${d.cabinetMail ? '<button class="btn large" id="evMailCab">Envoyé par le cabinet</button>' : ''}` : '<p class="muted small">Pas d’adresse e-mail.</p>'}`;
+    $$('#evOpt [data-o]').forEach((b) => b.onclick = () => { o[b.dataset.o] = !o[b.dataset.o]; charger3(); });
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    if ($('#evSmsMoi')) $('#evSmsMoi').onclick = (e) => { e.preventDefault(); location.href = `sms:${d.tel}${ios ? '&' : '?'}body=${encodeURIComponent($('#evTxt').value)}`; };
+    if ($('#evMailMoi')) $('#evMailMoi').onclick = (e) => { e.preventDefault(); location.href = `mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(d.sujet)}&body=${encodeURIComponent(d.mail)}`; };
+    const parCabinet = async (canal, texte, btn) => {
+      btn.disabled = true;
+      try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal, texte }); toast(r.message, 3500); retour(); }
+      catch (e) { toast(e.message, 4000); btn.disabled = false; }
+    };
+    if ($('#evSmsCab')) $('#evSmsCab').onclick = () => parCabinet('cabinetSms', $('#evTxt').value, $('#evSmsCab'));
+    if ($('#evMailCab')) $('#evMailCab').onclick = () => parCabinet('cabinetMail', d.mail, $('#evMailCab'));
+  };
+  await charger3();
 }
 
 // Nouveau rendez-vous ou modification (pre : valeurs de départ)
@@ -1133,9 +1164,16 @@ async function ecranRappelsSms() {
   const prets = d.liste.filter((x) => x.libere && !x.fait);
   entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Prochain paquet à ' + d.prochain : 'Tout est envoyé', true, true);
   const paquets = [...new Set(d.liste.map((x) => x.paquet))];
-  $('#ecran').innerHTML = (d.liste.length ? paquets.map((k) => {
+  // Téléphone Android : appli « LBK Rappels SMS » pour l'envoi automatique (téléchargée depuis le PC, connectée en un appui)
+  const nomLocal = /\.local(:|$)/i.test(location.host);
+  const hotes = [...new Set([...(nomLocal ? [] : [location.host]), ...String(d.adresses || '').split(',').filter(Boolean), location.host])].join(',');
+  const blocAuto = /Android/i.test(navigator.userAgent) ? `<div class="sms-auto"><b>Envoi automatique</b>
+      <p class="muted small">Avec l’appli Android « LBK Rappels SMS », ce téléphone envoie les rappels tout seul, à l’heure de chaque paquet.</p>
+      <a class="btn" href="/lbk-sms.apk" download="LBK-Rappels-SMS.apk">1. Télécharger et installer l’appli</a>
+      <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></div>` : '';
+  $('#ecran').innerHTML = blocAuto + (d.liste.length ? paquets.map((k) => {
     const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length;
-    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>Paquet ${k}</b> <span class="muted small">${lib ? (nbFait === l.length ? 'envoyé' : `${nbFait}/${l.length} envoyés`) : 'à partir de ' + esc(l[0].heurePaquet)}</span></div>
+    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>${k ? 'Paquet ' + k : 'Envois demandés'}</b> <span class="muted small">${lib ? (nbFait === l.length ? 'envoyé' : `${nbFait}/${l.length} envoyés`) : 'à partir de ' + esc(l[0].heurePaquet)}</span></div>
       ${l.map((x) => `<div class="sms-l ${x.fait ? 'fait' : ''}"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.jour)} à ${esc(x.heure)} · ${esc(x.kine)}</span></div>
         ${x.fait ? '<span class="sms-ok">✓</span>' : lib ? `<button class="btn sm" data-sms="${esc(x.id)}">Envoyer</button>` : ''}</div>`).join('')}</div>`;
   }).join('') : '<div class="vide">Aucun rendez-vous à rappeler.</div>')

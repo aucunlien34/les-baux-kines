@@ -1707,6 +1707,10 @@ function renderParametres(main) {
       <section class="card"><h3>Sauvegarde de l’annuaire et de l’historique</h3>
         <p class="muted small" style="margin-top:-6px">Données conservées uniquement sur cet ordinateur :<br><code>${esc(S.info.dataFile)}</code></p>
         <div class="row"><button class="btn" data-export>Exporter une sauvegarde…</button><button class="btn" data-import>Restaurer une sauvegarde…</button></div>
+        <h4 style="margin:16px 0 4px">Sauvegarde automatique journalière</h4>
+        <p class="muted small" style="margin:0 0 8px">Chaque jour, à la première ouverture ou au premier enregistrement, une copie complète (annuaire, contrats, paramètres, agenda, archives) est faite sur cet ordinateur. Les <b>5 derniers jours</b> sont gardés, la plus ancienne est remplacée.</p>
+        <div id="sauvJour" class="muted small">Lecture…</div>
+        <div class="row" style="margin-top:8px"><button class="btn" data-sauv-now>Sauvegarder maintenant</button><button class="btn" data-sauv-dossier>Ouvrir le dossier</button></div>
       </section>
       <p class="muted small" style="margin-top:18px">Les Baux Kinés — version ${esc(S.info.version)}. Contrat établi d’après le contrat-type de remplacement (remplaçant libéral) du Conseil national de l’ordre des masseurs-kinésithérapeutes, version du 28/03/2023. Vérifiez que ce modèle est toujours celui en vigueur auprès de l’Ordre.</p>
       <div class="save-bar">
@@ -1799,6 +1803,21 @@ function renderParametres(main) {
     try { await api.createShortcut(); toast('Raccourcis « Les Baux Kinés » créés sur le Bureau et dans le menu Démarrer.', 'ok'); }
     catch (e) { toast('Impossible de créer les raccourcis : ' + e.message, 'err'); }
   };
+  const dessinerSauv = async () => {
+    const box = $('#sauvJour', main); if (!box) return;
+    let r; try { r = await api.backupList(); } catch (e) { box.textContent = 'Sauvegardes illisibles : ' + e.message; return; }
+    S.sauvDossier = r.dossier;
+    if (!r.liste.length) { box.textContent = 'Aucune sauvegarde pour l’instant.'; return; }
+    box.innerHTML = `<table class="list"><tbody>${r.liste.map((x, i) => `<tr><td>${i === 0 ? '<b>' : ''}${esc(capitaliser(D.long(x.nom)))}${i === 0 ? '</b>' : ''}</td><td class="muted small">faite à ${esc(x.le.slice(11, 16))} · ${Math.max(1, Math.round(x.taille / 1024))} Ko</td><td style="text-align:right"><button class="btn sm" data-sauv-rest="${esc(x.nom)}">Restaurer</button></td></tr>`).join('')}</tbody></table>`;
+    $$('[data-sauv-rest]', box).forEach((b) => b.onclick = async () => {
+      if (!await ask({ title: 'Restaurer cette sauvegarde ?', message: `Les données de ce PC (annuaire, contrats, paramètres, agenda) reviennent à leur état du <b>${esc(b.dataset.sauvRest.split('-').reverse().join('/'))}</b>.<br><br>L’état actuel est d’abord mis de côté dans « Sauvegardes ». L’application se recharge ensuite.`, ok: 'Restaurer', danger: true })) return;
+      try { await api.backupRestore(b.dataset.sauvRest); toast('Sauvegarde restaurée : rechargement…', 'ok'); setTimeout(() => location.reload(), 600); }
+      catch (e) { toast('Restauration impossible : ' + e.message, 'err'); }
+    });
+  };
+  dessinerSauv();
+  $('[data-sauv-now]', main).onclick = async () => { await api.backupNow(); toast('Sauvegarde du jour faite.', 'ok'); dessinerSauv(); };
+  $('[data-sauv-dossier]', main).onclick = async () => { if (!S.sauvDossier) await dessinerSauv(); if (S.sauvDossier) api.showItem(S.sauvDossier); };
   $('[data-export]', main).onclick = async () => { const p = await api.exportData(S.data); if (p) toast('Sauvegarde exportée.', 'ok', [['Dossier', () => api.showItem(p)]]); };
   $('[data-import]', main).onclick = async () => {
     let d;

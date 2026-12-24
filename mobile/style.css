@@ -192,3 +192,6 @@ input.champ[type=date] { min-height: 48px; }
 .sms-ok { color: #3b7d4f; font-weight: 700; font-size: 18px; padding: 0 6px; }
 .btn.sm { padding: 6px 14px; min-height: 0; font-size: 14px; flex: none; }
 .sms-paquet:last-of-type { margin-bottom: 90px; }
+.sms-auto { background: #fff; border: 1px solid var(--line, #e6dfd3); border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+.sms-auto p { margin: 0; }
+.sms-auto .btn { width: 100%; text-decoration: none; }

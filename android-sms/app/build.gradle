@@ -1,0 +1,44 @@
+apply plugin: 'com.android.application'
+
+// Signature : clé gardée HORS du dépôt (public), dans ~/les-baux-kines-keys/sms-signing.properties
+// (storeFile, storePassword, keyAlias, keyPassword). Sans cette clé, impossible de mettre à jour l'appli
+// installée sans la désinstaller : à sauvegarder.
+def signProps = new Properties()
+def signFile = new File(System.getProperty('user.home'), 'les-baux-kines-keys/sms-signing.properties')
+if (signFile.exists()) signFile.withInputStream { signProps.load(it) }
+
+android {
+    namespace 'fr.lesbauxkines.sms'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'fr.lesbauxkines.sms'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            if (signFile.exists()) {
+                storeFile new File(signProps.getProperty('storeFile'))
+                storePassword signProps.getProperty('storePassword')
+                keyAlias signProps.getProperty('keyAlias')
+                keyPassword signProps.getProperty('keyPassword')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

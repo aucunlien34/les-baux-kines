@@ -235,6 +235,7 @@ namespace LesBauxKines
                     var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps)) ?? new Dictionary<string, object>();
                     req["telephone"] = tel.Name;
                     req["telephoneId"] = tel.Id;
+                    req["pcAdresses"] = string.Join(",", Adresses().Select(a => a + ":" + port));
                     string r = await OnApi("agenda", json.Serialize(req));
                     await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
                     return;
@@ -274,6 +275,7 @@ namespace LesBauxKines
         static readonly Dictionary<string, string> Types = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { ".html", "text/html; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" }, { ".css", "text/css; charset=utf-8" },
             { ".png", "image/png" }, { ".svg", "image/svg+xml" }, { ".webmanifest", "application/manifest+json" }, { ".json", "application/json" },
+            { ".apk", "application/vnd.android.package-archive" },
         };
 
         async Task Fichier(Stream s, string chemin)
