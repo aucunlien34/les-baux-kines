@@ -210,3 +210,15 @@ input.champ[type=date] { min-height: 48px; }
 .feuille-tete { text-align: center; margin-bottom: 4px; }
 .feuille .btn { width: 100%; justify-content: center; margin: 0; }
 .feuille .btn:disabled { opacity: .45; }
+
+/* 2.4.0 : absence imprévue */
+.ab-dh { display: flex; gap: 8px; }
+.ab-dh .champ { flex: 1; min-width: 0; }
+.ab-r { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; }
+.ab-r label { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; }
+.ab-r input { width: 20px; height: 20px; accent-color: var(--accent); }
+.ab-p .champ { margin: 0; }
+.ab-e { margin-top: 4px; font-weight: 600; color: var(--ok); }
+.ab-e.non, .ab-e.echec { color: var(--danger); }
+.ab-e.cours { color: var(--ink-2); }
+#jAbsence { width: 100%; margin-top: 6px; }

@@ -366,8 +366,11 @@ function rpHistorique(jours) {
     if ((e.le || '').slice(0, 10) < debut) continue;
     const p = agPatient(e.patientId), fait = e.type === 'mail' ? e.rappelMail : e.rappelSms, echec = e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3), canal = e.type === 'mail' ? 'E-mail' : 'SMS';
     out.push({ tri: (e.le || '').slice(0, 16), envoi: e, p, nom: p ? agNomPatient(p) : e.patientNom || '', genre: echec ? 'echec' : fait ? 'envoye' : 'cours', etat: canal + (echec ? ' en échec' : e.rappelSmsEtat === 'recu' ? ' reçu' : fait ? ' envoyé' : ' en attente d’envoi'),
-      detail: [e.rdvQuand ? `rappel du ${D.fr(e.rdvQuand.slice(0, 10)).slice(0, 5)} à ${e.rdvQuand.slice(10)}` : e.rdvs ? `liste de ${e.rdvs.length} rendez-vous` : 'message envoyé à la main', e.par ? 'par ' + e.par : '', echec ? e.erreur || e.rappelSmsErreur || '' : ''].filter(Boolean).join(', ') });
+      detail: [e.annulation ? (e.maintien ? `${e.nb} rendez-vous finalement maintenu${e.nb > 1 ? 's' : ''}` : `annulation de ${e.nb} rendez-vous`) : e.rdvQuand ? `rappel du ${D.fr(e.rdvQuand.slice(0, 10)).slice(0, 5)} à ${e.rdvQuand.slice(10)}` : e.rdvs ? `liste de ${e.rdvs.length} rendez-vous` : 'message envoyé à la main', e.par ? 'par ' + e.par : '', echec ? e.erreur || e.rappelSmsErreur || '' : ''].filter(Boolean).join(', ') });
   }
+  // Soins annulés (absence imprévue) : patients qui restent à appeler, ou prévenus par téléphone
+  for (const o of aiOperations()) if (o.le.slice(0, 10) >= debut) for (const g of o.patients) if (g.etat.genre === 'non' || g.etat.main)
+    out.push({ tri: o.le.slice(0, 16), p: g.p, nom: agNomPatient(g.p), genre: g.etat.genre, etat: g.etat.texte, detail: `annulation de ${g.rdvs.length} rendez-vous (${agNomPrat(o.prat)})` });
   return out.sort((a, b) => b.tri.localeCompare(a.tri));
 }
 const RPH = { genre: 'non', jours: 7, q: '' };

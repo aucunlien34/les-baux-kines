@@ -1,5 +1,15 @@
 # Nouveautés
 
+## 2.4.0
+
+- **Absence imprévue (maladie…)** : bouton « Absence » de l’agenda, ou clic droit sur le planning. Choisissez le kiné et la période (jours entiers ou à partir d’une heure) : tous les rendez-vous concernés s’affichent, à décocher si besoin, et sont annulés en une fois.
+  - **Patients prévenus** : un seul message par patient, avec tous ses rendez-vous annulés et le prochain maintenu. Par SMS (téléphone du cabinet), sinon par e-mail, sinon « à appeler ». Le message se modifie avant l’envoi ; le motif n’est jamais indiqué.
+  - **Suivi** : qui a été prévenu, quel envoi a échoué, qui reste à appeler (numéro cliquable, case « Prévenu »). Le nombre de patients à appeler reste affiché sur le bouton « Absence ».
+  - **Absence notée** au planning : la période n’est plus proposée pour de nouveaux rendez-vous. Les patients chroniques reprennent normalement ensuite.
+  - **Rétablir** : si le kiné est finalement là, les rendez-vous reprennent leur place, les messages pas encore partis sont retirés, et les patients déjà prévenus peuvent recevoir « finalement maintenu ».
+  - **Aussi sur l’application mobile** : Agenda › « Absence imprévue : annuler les soins ».
+- **Nouveau rendez-vous** : « Choisir moi-même sur le planning » devient un bouton « Série de rdv ».
+
 ## 2.3.0
 
 - **Patients chroniques** (nouvel onglet « Chroniques » de l’agenda) : pour chaque kiné, une semaine type qui ne contient que ses patients chroniques. Tout rendez-vous ajouté ou déplacé sur ce planning se reporte chaque semaine dans l’agenda, à partir de la date choisie, jusqu’à ce que vous l’arrêtiez.

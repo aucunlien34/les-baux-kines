@@ -883,6 +883,7 @@ async function ecranAgenda() {
     ${(j.notesCabinet || []).map((n) => `<button class="ag-note-m pleine" data-note="" data-nid="${esc(n.id)}">📝 <b>Cabinet :</b> ${esc(n.texte)}</button>`).join('')}
     ${(j.notesKine || []).map((n) => `<button class="ag-note-m pleine" data-note="${esc(j.praticienId)}" data-nid="${esc(n.id)}">📝 <b>${esc(k ? k.court : '')} :</b> ${esc(n.texte)}</button>`).join('')}
     <div class="ag-notes-ajout"><button class="ag-note-m" data-note="">+ Note (tout le cabinet)</button><button class="ag-note-m" data-note="${esc(j.praticienId)}">+ Note (${esc(k ? k.court : '')})</button></div>
+    <button class="ag-note-m" id="jAbsence">Absence imprévue : annuler les soins</button>
     <div id="jListe" class="ag-liste-m">${lignes.length ? lignes.map(({ r, l }) => r ? carteRdv(r, k) : `<button class="ag-libre" data-libre="${esc(l.debut)}"><span>${esc(l.debut)} – ${esc(l.fin)}</span><span>${l.places ? `${l.places} place${l.places > 1 ? 's' : ''} ＋` : 'Libre ＋'}</span></button>`).join('')
       : `<div class="vide">${j.ouvert ? 'Aucun rendez-vous.' : 'Pas de consultation ce jour-là.'}</div>`}</div>
     <div class="pied"><button class="btn primary large" id="jNouveau">＋ Nouveau rendez-vous</button></div>`;
@@ -894,6 +895,7 @@ async function ecranAgenda() {
   $$('[data-r]').forEach((b) => b.onclick = () => aller(ecranRdv, b.dataset.r));
   $$('[data-libre]').forEach((b) => b.onclick = () => aller(ecranRdvForm, { date: A_.date, heure: b.dataset.libre, praticienId: A_.prat }));
   $('#jNouveau').onclick = () => aller(ecranRdvForm, { date: A_.date, praticienId: A_.prat });
+  $('#jAbsence').onclick = () => { AB_.f = null; aller(ecranAbsence); };
   $$('[data-note]').forEach((b) => b.onclick = async () => {
     const pour = b.dataset.note, nid = b.dataset.nid || '';
     const actuel = nid ? ([...(j.notesKine || []), ...(j.notesCabinet || [])].find((n) => n.id === nid) || {}).texte : '';
@@ -906,6 +908,98 @@ async function ecranAgenda() {
   const zone = $('#jListe');
   zone.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
   zone.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 70) aller2(dx < 0 ? 1 : -1); });
+}
+
+// Absence imprévue (maladie…) : période, patients touchés, puis suivi de ceux qui sont prévenus
+const AB_ = { f: null };
+async function ecranAbsence() {
+  entete('Absence imprévue', 'Annuler les soins et prévenir les patients', true, false);
+  let d;
+  try { d = await agApi({ action: 'absListe' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(/inconnue/.test(e.message) ? 'Mettez à jour l’application du PC (2.4.0 au moins).' : e.message)}</div>`; return; }
+  if (S.pile[S.pile.length - 1][0] !== ecranAbsence) return;
+  const dep = A_.date && A_.date > d.today ? A_.date : d.today;
+  const f = AB_.f || (AB_.f = { prat: A_.prat || '', du: dep, hd: '', au: dep, hf: '', motif: d.motifs[0], bloquer: true, exclus: [], canaux: {}, modele: d.modele });
+  const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  $('#ecran').innerHTML = `
+    ${d.ops.length ? `<h2>Annulations récentes</h2>${d.ops.map((x) => `<button class="item" data-op="${esc(x.op)}"><span class="bande" style="--c:${esc(x.couleur)}"></span><span class="corps"><span class="l1">${esc(x.titre)}</span>
+      <span class="l2">${x.nb} rendez-vous · ${x.appels ? `<b style="color:var(--danger)">${x.appels} à appeler</b>` : x.attente ? x.attente + ' en attente d’envoi' : 'tous prévenus'}</span></span></button>`).join('')}<h2>Nouvelle absence</h2>` : ''}
+    <label class="small muted" for="abPrat">Kiné absent</label><select class="champ" id="abPrat" data-f="prat">${opt(d.praticiens.map((t) => [t.id, t.nom]), f.prat)}</select>
+    <label class="small muted" for="abDu">Du</label><div class="ab-dh"><input class="champ" type="date" id="abDu" data-f="du" min="${d.today}" value="${esc(f.du)}"><select class="champ" data-f="hd" aria-label="À partir de">${opt([['', 'début de journée'], ...d.heures.slice(0, -1).map((h) => [h, 'à partir de ' + h])], f.hd)}</select></div>
+    <label class="small muted" for="abAu">Au</label><div class="ab-dh"><input class="champ" type="date" id="abAu" data-f="au" min="${d.today}" value="${esc(f.au)}"><select class="champ" data-f="hf" aria-label="Jusqu’à">${opt([['', 'fin de journée'], ...d.heures.slice(1).map((h) => [h, 'jusqu’à ' + h])], f.hf)}</select></div>
+    <label class="small muted" for="abMotif">Motif (jamais indiqué aux patients)</label><select class="champ" id="abMotif" data-f="motif">${opt(d.motifs.map((x) => [x, x]), f.motif)}</select>
+    <div class="pied"><button class="btn primary large" id="abSuite">Voir les patients</button></div>`;
+  $$('[data-op]').forEach((b) => b.onclick = () => aller(ecranAbsenceSuivi, b.dataset.op));
+  $$('[data-f]').forEach((i) => i.onchange = () => {
+    f[i.dataset.f] = i.value; f.exclus = []; f.canaux = {};
+    if (i.dataset.f === 'du' && f.au < f.du) { f.au = f.du; $('#abAu').value = f.au; }
+  });
+  $('#abSuite').onclick = () => aller(ecranAbsencePatients);
+}
+async function ecranAbsencePatients() {
+  entete('Patients à prévenir', '', true, false);
+  const f = AB_.f, periode = { prat: f.prat, du: f.du, hd: f.hd, au: f.au, hf: f.hf, motif: f.motif, bloquer: f.bloquer };
+  let d;
+  const charger = async () => {
+    try { d = await agApi({ action: 'absPrevoir', periode, exclus: f.exclus, canaux: f.canaux, modele: f.modele }); } catch (e) { toast(e.message, 4000); if (!d) $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return false; }
+    return S.pile[S.pile.length - 1][0] === ecranAbsencePatients;
+  };
+  const actifs = () => d.patients.map((p) => ({ ...p, rdvs: p.rdvs.filter((r) => !f.exclus.includes(r.id)) })).filter((p) => p.rdvs.length);
+  const compte = () => {
+    const l = actifs(), n = l.reduce((s, p) => s + p.rdvs.length, 0), k = (c) => l.filter((p) => p.canal === c).length;
+    $('#abCompte').innerHTML = `<b>${n} rendez-vous, ${l.length} patient${l.length > 1 ? 's' : ''}</b> : ${k('sms')} par SMS, ${k('mail')} par e-mail, ${k('appel')} à appeler`;
+    $('#abAvert').innerHTML = d.avertissements.map((x) => `<div class="notice warn">${esc(x)}</div>`).join('');
+    $('#abMsg').hidden = !d.exemple;
+    if (d.exemple) $('#abEx').innerHTML = `<div class="muted small">Aperçu pour ${esc(d.exemple.nom)}</div>${esc(d.exemple.texte)}`;
+    const b = $('#abOk'); b.textContent = n ? `Annuler ${n} rendez-vous` : 'Noter l’absence'; b.disabled = !n && !f.bloquer;
+    return { n, k };
+  };
+  const maj = async () => { compte(); if (await charger()) compte(); };
+  if (!await charger()) return;
+  entete('Patients à prévenir', d.titre, true, false);
+  $('#ecran').innerHTML = `<p id="abCompte"></p><div id="abAvert"></div>
+    ${d.patients.map((p) => `<div class="carte ab-p"><b>${esc(p.nom)}</b><div class="ab-r">${p.rdvs.map((r) => `<label><input type="checkbox" data-r="${esc(r.id)}" ${f.exclus.includes(r.id) ? '' : 'checked'}> ${esc(r.txt)}</label>`).join('')}</div>
+      <select class="champ" data-c="${esc(p.id)}" aria-label="Prévenir par">${p.canaux.map(([k, t]) => `<option value="${k}" ${k === p.canal ? 'selected' : ''}>${k === 'appel' ? t : 'Prévenir par ' + esc(t)}</option>`).join('')}</select></div>`).join('') || '<div class="vide">Aucun rendez-vous à venir sur cette période.</div>'}
+    <label class="check"><input type="checkbox" id="abBloq" ${f.bloquer ? 'checked' : ''}><span>Noter l’absence au planning (période fermée aux nouveaux rendez-vous)</span></label>
+    <div id="abMsg"><h2>Message</h2><textarea id="abMod" rows="5" style="width:100%">${esc(f.modele)}</textarea><div class="carte small" id="abEx" style="margin-top:8px"></div></div>
+    <div class="pied"><button class="btn primary large" id="abOk"></button></div>`;
+  compte();
+  $$('[data-r]').forEach((c) => c.onchange = () => { f.exclus = c.checked ? f.exclus.filter((x) => x !== c.dataset.r) : [...f.exclus, c.dataset.r]; maj(); });
+  $$('[data-c]').forEach((s) => s.onchange = () => { f.canaux[s.dataset.c] = s.value; d.patients.find((p) => p.id === s.dataset.c).canal = s.value; maj(); });
+  $('#abBloq').onchange = (e) => { f.bloquer = periode.bloquer = e.target.checked; compte(); };
+  $('#abMod').onchange = (e) => { f.modele = e.target.value; maj(); };
+  $('#abOk').onclick = async () => {
+    const { n, k } = compte();
+    f.modele = $('#abMod').value;
+    if (k('sms') + k('mail') && !f.modele.trim()) return toast('Écrivez le message à envoyer.', 3500);
+    if (n && !confirm(`Annuler ${n} rendez-vous (${d.titre}) ?\n\n${k('sms')} patient(s) prévenu(s) par SMS, ${k('mail')} par e-mail, ${k('appel')} à appeler.\nLes messages partent aussitôt.`)) return;
+    const b = $('#abOk'), l = actifs(); b.disabled = true;
+    try {
+      const r = await agApi({ action: 'absValider', periode, ids: l.flatMap((p) => p.rdvs.map((x) => x.id)), canaux: Object.fromEntries(l.map((p) => [p.id, p.canal])), modele: f.modele });
+      AB_.f = null; S.pile.pop(); S.pile.pop();
+      if (r.rdv) aller(ecranAbsenceSuivi, r.op); else { toast('Absence notée.'); aller(ecranAgenda); S.pile.splice(-2, 1); }
+    } catch (e) { toast(e.message, 4500); b.disabled = false; }
+  };
+}
+async function ecranAbsenceSuivi(op) {
+  entete('Patients prévenus', '', true, true);
+  let d;
+  try { d = await agApi({ action: 'absSuivi', op }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  if (S.pile[S.pile.length - 1][0] !== ecranAbsenceSuivi) return;
+  if (d.fini) { $('#ecran').innerHTML = '<div class="vide">Les rendez-vous ont été rétablis.</div>'; return; }
+  entete('Patients prévenus', d.titre, true, true);
+  const ordre = { non: 0, echec: 0, cours: 1, envoye: 2 };
+  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Touchez « Prévenu » après l’appel.` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent dans les 5 minutes par le téléphone du cabinet.' : 'Tous les patients ont été prévenus.'}</div>
+    ${d.patients.sort((a, b) => ordre[a.genre] - ordre[b.genre]).map((p) => `<div class="carte"><b>${esc(p.nom)}</b><div class="small muted">${esc(p.rdvs.join(', '))}</div>
+      <div class="small ab-e ${p.genre}">${esc(p.etat)}${p.detail ? ` <span class="muted">${esc(p.detail)}</span>` : ''}</div>
+      ${p.appel || p.main ? `<div class="actions" style="margin:8px 0 0;flex-wrap:wrap">${p.appel ? p.tels.map((t) => `<a class="btn" href="tel:${esc(t.replace(/[^\d+]/g, ''))}">📞 ${esc(t)}</a>`).join('') || '<span class="muted small">Pas de téléphone</span>' : ''}<button class="btn" data-ok="${esc(p.id)}" data-oui="${p.main ? '' : '1'}">${p.main ? 'Pas encore prévenu' : 'Prévenu ✓'}</button></div>` : ''}</div>`).join('')}
+    <button class="btn large" id="abRet">Rétablir les rendez-vous</button>`;
+  $$('[data-ok]').forEach((b) => b.onclick = async () => { b.disabled = true; try { await agApi({ action: 'absPrevenu', op, patientId: b.dataset.ok, oui: !!b.dataset.oui }); const y = scrollY; await ecranAbsenceSuivi(op); scrollTo(0, y); } catch (e) { toast(e.message, 4000); b.disabled = false; } });
+  $('#abRet').onclick = async () => {
+    if (!confirm('Rétablir les rendez-vous à venir ?\n\nL’absence est retirée, et les messages pas encore partis ne partiront pas.')) return;
+    const n = d.patients.filter((p) => p.genre === 'envoye' && !p.main).length;
+    const prevenir = n > 0 && confirm(`${n} patient(s) ont déjà reçu l’annulation.\n\nOK : leur écrire que c’est maintenu.\nAnnuler : rétablir sans leur écrire.`);
+    try { const r = await agApi({ action: 'absRetablir', op, prevenir }); if (r.bilan.length > 1) alert(r.bilan.join('\n\n')); else toast(r.bilan[0], 3500); retour(); } catch (e) { toast(e.message, 4500); }
+  };
 }
 
 function carteRdv(r, k) {

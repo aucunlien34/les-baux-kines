@@ -219,7 +219,7 @@ function ouvrirCreneauLibre(pre = {}) {
     wide: true,
     body: `
       ${dep ? `<div class="notice info" style="margin-top:0"><b>${esc(agLibelleRdv(dep))}</b> : actuellement ${esc(D.long(dep.date))} à ${esc(dep.heure)} avec ${esc(agNomPrat(dep.praticienId))}. Choisissez le nouveau créneau.</div>`
-        : `<div class="cr-intro"><span>Indiquez ce que souhaite le patient : les créneaux libres s’affichent en bas.</span><button type="button" class="link-btn" data-manuel>Choisir moi-même sur le planning</button></div>
+        : `<div class="cr-intro"><span>Indiquez ce que souhaite le patient : les créneaux libres s’affichent en bas.</span><button type="button" class="btn" data-manuel title="Cocher plusieurs créneaux directement sur le planning">${ico('calplus', 16)}Série de rdv</button></div>
       <div class="field"><span>Patient <span class="hint">(facultatif : évite les jours où un rendez-vous est déjà pris)</span></span><div id="clPatient"></div></div>`}
       <div class="field" style="margin-top:12px"><span>Kinés <span class="hint">(un ou plusieurs)</span></span>
         <div class="chips" id="clPrats"><button type="button" class="chip" data-clp="">Tous</button>${pr.map((t) => `<button type="button" class="chip" data-clp="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('')}</div></div>

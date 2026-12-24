@@ -498,6 +498,7 @@ function renderAgenda(main) {
         </div>
         <button class="btn primary" data-nouveau title="Chercher un créneau libre et prendre rendez-vous">${ICONS.plus.replace(/22/g, '16')} Rendez-vous</button>
         <button class="btn" data-rappels title="Rappels de rendez-vous par SMS et e-mail">Rappels</button>
+        <button class="btn" data-absence title="Absence imprévue (maladie…) : annuler une période de soins et prévenir les patients">Absence${(() => { const n = aiAAppeler(); return n ? ` <span class="nav-nb" title="Patients à appeler">${n}</span>` : ''; })()}</button>
         <button class="icon-btn" data-reglages title="Réglages de l’agenda et import des données">⚙</button>
         ${agBtnSombre()}
         ${AGV.onglet === 'agenda' ? `<button class="icon-btn ag-ico" data-plein title="Plein écran : toute la journée du cabinet" aria-label="Plein écran">${ico('agrandir', 18)}</button>` : ''}
@@ -509,6 +510,7 @@ function renderAgenda(main) {
   if ($('[data-plein]', main)) $('[data-plein]', main).onclick = () => agPleinEcran(true);
   $('[data-reglages]', main).onclick = () => ouvrirReglagesAgenda();
   $('[data-rappels]', main).onclick = () => ouvrirRappels();
+  $('[data-absence]', main).onclick = () => ouvrirAbsenceImprevue();
   bindRecherchePatient($('#agCherche', main), $('#agResultats', main), (p) => ouvrirPatient(p));
   if (AGV.onglet === 'patients') renderListePatients($('#agContenu', main));
   else if (AGV.onglet === 'chroniques') renderChroniques($('#agContenu', main));
@@ -914,10 +916,12 @@ function menuPlanning(e, r, grp) {
     <button type="button" role="menuitem" data-mp="patient"><b>Patient</b><span>${mat ? 'ajouter un patient à la séance ' + esc(mat.nom) : 'ajouter un rendez-vous patient'}</span></button>
     <button type="button" role="menuitem" data-mp="perso"><b>Perso</b><span>réunion, pause, indisponibilité…</span></button>
     <button type="button" role="menuitem" data-mp="creneau"><b>Créneau</b><span>ajouter : travail, plusieurs patients à la fois, matériel…</span></button>
+    ${r.date >= D.today() ? '<button type="button" role="menuitem" data-mp="absence"><b>Absence imprévue</b><span>annuler les soins et prévenir les patients</span></button>' : ''}
     ${ici.length ? '<hr>' : ''}${ici.map((c, i) => `<button type="button" role="menuitem" data-mp="modifier:${i}"><b>${c.genre === 'travail' ? 'Modifier les heures de travail' : 'Modifier le créneau'}</b><span>${esc(agNomCreneau(c))}</span></button>${c.genre === 'travail' ? '' : `<button type="button" role="menuitem" data-mp="retirer:${i}"><b>Retirer le créneau</b><span>${esc(agNomCreneau(c))}</span></button>`}`).join('')}`, (k) => {
     if (k === 'patient') prendreRdvPatient(r, grp);
     else if (k === 'perso') { ouvrirRdv({ ...r, type: 'perso' }); setTimeout(() => { const i = $('#rdvLibelle'); if (i) i.focus(); }, 60); }
     else if (k === 'creneau') ouvrirAjoutCreneau(r);
+    else if (k === 'absence') ouvrirAbsenceImprevue(r);
     else { const c = ici[Number(k.split(':')[1])]; if (k.startsWith('modifier')) ouvrirAjoutCreneau(r, c); else retirerCreneau(c); }
   });
 }
@@ -1986,6 +1990,7 @@ async function agendaMobile(d) {
       return { ok: true };
     }
     default:
+      if (/^abs/.test(d.action || '')) return absencesMobile(d);
       if (typeof messagerieMobile === 'function' && /^msg/.test(d.action || '')) return messagerieMobile(d);
       if (typeof rappelsMobile === 'function' && /^(rappel|liste)/.test(d.action || '')) return rappelsMobile(d);
       throw new Error('Requête d’agenda inconnue.');

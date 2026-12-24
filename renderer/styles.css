@@ -839,3 +839,21 @@ body.sombre .ag-sel.double b { background: #c25e00; }
 .ag-dom b svg { vertical-align: -2px; }
 body.sombre .ch-quand { color: #f0cf94; }
 .ch-grille { user-select: none; }
+
+/* Absence imprévue : annuler une période de soins */
+.ai-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.ai-dh { display: flex; gap: 8px; }
+.ai-dh > * { flex: 1; min-width: 0; }
+.ai-tete { margin: 10px 0 6px; }
+.ai-liste { max-height: 270px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.ai-liste.suivi { max-height: 52vh; }
+.ai-l { display: flex; align-items: center; gap: 12px; padding: 7px 12px; }
+.ai-l + .ai-l { border-top: 1px solid var(--line); }
+.ai-p { flex: 1; min-width: 0; }
+.ai-l > select { width: 190px; flex: none; }
+.ai-r { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; margin-top: 2px; }
+.ai-r label { cursor: pointer; white-space: nowrap; }
+.ai-e { text-align: right; }
+.ai-l > .check { margin: 0; }
+.ai-apercu { margin-top: 8px; padding: 8px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; line-height: 1.45; }
+[data-absence] .nav-nb { position: static; display: inline-block; margin-left: 4px; padding: 0 5px; }
