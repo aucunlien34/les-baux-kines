@@ -589,3 +589,22 @@ body.vue-agenda main { padding: 12px 16px 8px; }
 .ag-grp.plein { border-left-color: #b45309; }
 .ag-grp.plein span { color: #b45309; }
 .ag-seances { margin: 2px 0 10px 18px; padding: 6px 10px; border-left: 2px solid var(--line); }
+/* Accueil : tuiles par thème, déplaçables */
+.theme + .theme { margin-top: 4px; }
+.theme-titre { margin: 22px 0 10px; }
+.theme.vide .tiles { min-height: 70px; border: 2px dashed var(--line); border-radius: var(--radius); }
+#tuiles.en-deplacement .theme .tiles { min-height: 150px; outline: 2px dashed rgba(47, 111, 115, .25); outline-offset: 6px; border-radius: var(--radius); }
+#tuiles.en-deplacement { user-select: none; }
+.tile-place { opacity: .35; border-style: dashed !important; }
+.tile-fantome { position: fixed; z-index: 1000; pointer-events: none; transform: rotate(2deg) scale(1.03); box-shadow: 0 14px 30px rgba(0,0,0,.18); opacity: .95; margin: 0; }
+.tuiles-aide { margin: 10px 0 0; }
+/* Plusieurs notes par journée */
+.ag-notes-jour { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.ag-notes-jour .ag-note-jour { width: auto; flex: 1 1 auto; margin: 0; }
+.ag-notes-jour .ag-note-jour.ajout { flex: 0 0 auto; }
+.ag-th-note.pleine + .ag-th-note:not(.pleine) { margin-top: 2px; }
+/* Glisser-déposer d'un rendez-vous */
+.ag-ev { touch-action: none; }
+.ag-ev-place { opacity: .35; }
+.ag-ev-fantome { pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,.2); outline: 2px solid var(--accent); cursor: grabbing; }
+.ag-ev-fantome.conflit { outline-color: #c2410c; }

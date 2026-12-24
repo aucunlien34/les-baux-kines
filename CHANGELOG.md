@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 2.0.3
+
+- **Accueil : tuiles regroupées par thème** (Rendez-vous, Remplacements, Cabinet). **Clic maintenu** sur une tuile pour la déplacer, dans son thème ou vers un autre. La disposition est gardée sur ce PC (« Rétablir la disposition d’origine » pour revenir en arrière).
+- **Agenda : rendez-vous déplacés par glisser-déposer**, vers une autre heure ou un autre kiné (et un autre jour en vue semaine). Si le créneau pose problème, une confirmation est demandée. Le message affiché propose « Annuler ».
+- **Plusieurs notes par journée**, pour chaque kiné et pour tout le cabinet (« + autre note »), sur le PC comme sur le téléphone. Un clic sur une note la modifie ou l’efface.
+- Un rendez-vous déplacé (autre jour ou autre heure) reçoit un **nouveau rappel** pour son nouvel horaire.
 ## 2.0.2
 
 - **Sauvegarde automatique journalière** : chaque jour, à la première ouverture ou au premier enregistrement, copie complète des données (annuaire, contrats, paramètres, agenda, archives) dans `Sauvegardes\Journalières\AAAA-MM-JJ`. Les **5 derniers jours** sont gardés. Paramètres → « Sauvegarde automatique journalière » : liste, « Sauvegarder maintenant », « Ouvrir le dossier » et **Restaurer** (l’état actuel est d’abord mis de côté).

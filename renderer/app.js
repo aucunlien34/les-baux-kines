@@ -152,6 +152,92 @@ const MODULES = [
   { id: 'transfert', titre: 'Passe-plat', desc: 'Envoyer des fichiers à un autre PC du cabinet : ils arrivent sur son Bureau. Glissez-les dans la fenêtre.', icon: ICONS.transfert, view: 'transfert' },
 ];
 
+// Thèmes des tuiles de l'accueil (l'ordre et le thème de chaque tuile peuvent être changés par clic maintenu, mémorisés sur ce PC)
+const THEMES = [
+  { id: 'rdv', titre: 'Rendez-vous', mods: ['agenda', 'messages'] },
+  { id: 'rempla', titre: 'Remplacements', mods: ['contrat', 'historique', 'planning', 'annuaire'] },
+  { id: 'cabinet', titre: 'Cabinet', mods: ['domicile', 'transfert', 'parametres'] },
+];
+function dispositionTuiles() {
+  let perso = null;
+  try { perso = JSON.parse(localStorage.getItem('lbk-tuiles') || 'null'); } catch { perso = null; }
+  const places = {};
+  THEMES.forEach((t) => { places[t.id] = (perso && Array.isArray(perso[t.id]) ? perso[t.id] : t.mods).filter((id) => MODULES.some((m) => m.id === id)); });
+  // Tuile absente de la disposition (module ajouté par une mise à jour) : dans son thème d'origine
+  const vus = new Set(Object.values(places).flat());
+  MODULES.forEach((m) => { if (vus.has(m.id)) return; const t = THEMES.find((x) => x.mods.includes(m.id)) || THEMES[THEMES.length - 1]; places[t.id].push(m.id); vus.add(m.id); });
+  // Une tuile ne peut être qu'à un endroit
+  const deja = new Set();
+  THEMES.forEach((t) => { places[t.id] = places[t.id].filter((id) => !deja.has(id) && deja.add(id)); });
+  return places;
+}
+function tuileHTML(m) {
+  return `<button class="tile ${m.primary ? 'primary' : ''} ${m.soon ? 'soon' : ''}" data-mod="${m.id}" ${m.soon ? 'tabindex="-1"' : ''}>
+            <span class="ti">${m.icon}</span>
+            <span class="tt">${esc(m.titre)}</span>
+            <span class="td">${esc(m.desc)}</span>
+            ${m.soon ? '<span class="badge">Bientôt</span>' : ''}
+            ${m.badge && m.badge() ? `<span class="badge alert">${esc(m.badge())}</span>` : ''}
+          </button>`;
+}
+// Déplacement des tuiles : clic maintenu (0,4 s) puis glisser, dans le thème ou vers un autre
+function lierDeplacementTuiles(main) {
+  const zone = $('#tuiles', main);
+  let attente = null, drag = null, empecherClic = false;
+  const fin = () => { clearTimeout(attente); attente = null; };
+  zone.addEventListener('pointerdown', (e) => {
+    const t = e.target.closest('.tile'); if (!t || e.button !== 0) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    const bouge = (ev) => { if (!drag && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { fin(); window.removeEventListener('pointermove', bouge); } };
+    window.addEventListener('pointermove', bouge);
+    window.addEventListener('pointerup', () => { fin(); window.removeEventListener('pointermove', bouge); }, { once: true });
+    attente = setTimeout(() => {
+      window.removeEventListener('pointermove', bouge);
+      const r = t.getBoundingClientRect();
+      const fantome = t.cloneNode(true);
+      fantome.classList.add('tile-fantome');
+      Object.assign(fantome.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+      document.body.appendChild(fantome);
+      t.classList.add('tile-place');
+      zone.classList.add('en-deplacement');
+      drag = { t, fantome, dx: x0 - r.left, dy: y0 - r.top };
+      try { t.setPointerCapture(e.pointerId); } catch {}
+    }, 400);
+  });
+  zone.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    drag.fantome.style.left = (e.clientX - drag.dx) + 'px'; drag.fantome.style.top = (e.clientY - drag.dy) + 'px';
+    drag.fantome.hidden = true;
+    const sous = document.elementFromPoint(e.clientX, e.clientY);
+    drag.fantome.hidden = false;
+    if (!sous) return;
+    const cible = sous.closest('.tile'), groupe = sous.closest('[data-theme]');
+    if (cible && cible !== drag.t && zone.contains(cible)) {
+      const rc = cible.getBoundingClientRect();
+      cible.parentNode.insertBefore(drag.t, e.clientX < rc.left + rc.width / 2 ? cible : cible.nextSibling);
+    } else if (groupe && !cible) {
+      const g = $('.tiles', groupe);
+      const apres = [...g.querySelectorAll('.tile')].filter((x) => x !== drag.t).find((x) => { const rc = x.getBoundingClientRect(); return e.clientY < rc.top || (e.clientY < rc.bottom && e.clientX < rc.left + rc.width / 2); });
+      g.insertBefore(drag.t, apres || null);
+    }
+  });
+  const lacher = () => {
+    if (!drag) return;
+    drag.fantome.remove(); drag.t.classList.remove('tile-place'); zone.classList.remove('en-deplacement');
+    const disp = {};
+    $$('[data-theme]', zone).forEach((g) => { disp[g.dataset.theme] = $$('.tile', g).map((x) => x.dataset.mod); });
+    localStorage.setItem('lbk-tuiles', JSON.stringify(disp));
+    drag = null; empecherClic = true; setTimeout(() => { empecherClic = false; }, 50);
+    $$('[data-theme]', zone).forEach((g) => g.classList.toggle('vide', !$('.tile', g)));
+  };
+  zone.addEventListener('pointerup', lacher);
+  zone.addEventListener('pointercancel', lacher);
+  zone.addEventListener('click', (e) => { if (empecherClic) { e.stopPropagation(); e.preventDefault(); } }, true);
+  zone.addEventListener('contextmenu', (e) => { if (drag) e.preventDefault(); });
+  const rz = $('[data-tuiles-reset]', main);
+  if (rz) rz.onclick = () => { localStorage.removeItem('lbk-tuiles'); render(); };
+}
+
 const VIEWS = {
   home: { titre: 'Accueil', render: renderHome },
   agenda: { titre: 'Agenda', render: renderAgenda },
@@ -307,15 +393,11 @@ function renderHome(main) {
         </div>
       </div>
       ${bandeauConflitsHTML()}
-      <div class="tiles">
-        ${MODULES.map((m) => `
-          <button class="tile ${m.primary ? 'primary' : ''} ${m.soon ? 'soon' : ''}" data-mod="${m.id}" ${m.soon ? 'tabindex="-1"' : ''}>
-            <span class="ti">${m.icon}</span>
-            <span class="tt">${esc(m.titre)}</span>
-            <span class="td">${esc(m.desc)}</span>
-            ${m.soon ? '<span class="badge">Bientôt</span>' : ''}
-            ${m.badge && m.badge() ? `<span class="badge alert">${esc(m.badge())}</span>` : ''}
-          </button>`).join('')}
+      <div id="tuiles">
+        ${(() => { const disp = dispositionTuiles(); return THEMES.map((t) => `<section class="theme ${disp[t.id].length ? '' : 'vide'}" data-theme="${t.id}">
+          <div class="section-title theme-titre">${esc(t.titre)}</div>
+          <div class="tiles">${disp[t.id].map((id) => tuileHTML(MODULES.find((m) => m.id === id))).join('')}</div></section>`).join(''); })()}
+        <p class="muted small tuiles-aide">Maintenez le clic sur une tuile pour la déplacer.${localStorage.getItem('lbk-tuiles') ? ' <button class="link-btn small" data-tuiles-reset>Rétablir la disposition d’origine</button>' : ''}</p>
       </div>
       ${aVenir.length ? `
         <div class="section-title">Remplacements en cours et à venir</div>
@@ -334,6 +416,7 @@ function renderHome(main) {
     if (m.soon) return toast('Ce module sera ajouté dans une prochaine version.');
     go(m.view, m.view === 'contrat' ? { reset: !S.draft || S.draft.done } : {});
   }));
+  lierDeplacementTuiles(main);
   $$('[data-open]', main).forEach((b) => b.addEventListener('click', () => openContratFile(S.data.contrats.find((c) => c.id === b.dataset.open))));
 }
 

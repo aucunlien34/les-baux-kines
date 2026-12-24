@@ -880,8 +880,9 @@ async function ecranAgenda() {
     ${j.ferie ? `<div class="notice warn">Jour férié : ${esc(j.ferie)}</div>` : !j.ouvert ? '<div class="notice warn">Cabinet fermé ce jour-là.</div>' : ''}
     ${j.absence ? `<div class="notice ${j.absence.remplace ? '' : 'err'}">${esc(k ? k.court : '')} : ${esc(j.absence.texte)}</div>` : ''}
     ${j.ouvert && !j.plages.length ? '<div class="notice warn">Ne travaille pas ce jour-là.</div>' : ''}
-    <button class="ag-note-m ${j.noteCabinet ? 'pleine' : ''}" data-note="">${j.noteCabinet ? '📝 <b>Cabinet :</b> ' + esc(j.noteCabinet) : '+ Note du jour (tout le cabinet)'}</button>
-    <button class="ag-note-m ${j.noteKine ? 'pleine' : ''}" data-note="${esc(j.praticienId)}">${j.noteKine ? `📝 <b>${esc(k ? k.court : '')} :</b> ${esc(j.noteKine)}` : `+ Note du jour (${esc(k ? k.court : '')})`}</button>
+    ${(j.notesCabinet || []).map((n) => `<button class="ag-note-m pleine" data-note="" data-nid="${esc(n.id)}">📝 <b>Cabinet :</b> ${esc(n.texte)}</button>`).join('')}
+    ${(j.notesKine || []).map((n) => `<button class="ag-note-m pleine" data-note="${esc(j.praticienId)}" data-nid="${esc(n.id)}">📝 <b>${esc(k ? k.court : '')} :</b> ${esc(n.texte)}</button>`).join('')}
+    <div class="ag-notes-ajout"><button class="ag-note-m" data-note="">+ Note (tout le cabinet)</button><button class="ag-note-m" data-note="${esc(j.praticienId)}">+ Note (${esc(k ? k.court : '')})</button></div>
     <div id="jListe" class="ag-liste-m">${lignes.length ? lignes.map(({ r, l }) => r ? carteRdv(r, k) : `<button class="ag-libre" data-libre="${esc(l.debut)}"><span>${esc(l.debut)} – ${esc(l.fin)}</span><span>Libre ＋</span></button>`).join('')
       : `<div class="vide">${j.ouvert ? 'Aucun rendez-vous.' : 'Pas de consultation ce jour-là.'}</div>`}</div>
     <div class="pied"><button class="btn primary large" id="jNouveau">＋ Nouveau rendez-vous</button></div>`;
@@ -894,10 +895,11 @@ async function ecranAgenda() {
   $$('[data-libre]').forEach((b) => b.onclick = () => aller(ecranRdvForm, { date: A_.date, heure: b.dataset.libre, praticienId: A_.prat }));
   $('#jNouveau').onclick = () => aller(ecranRdvForm, { date: A_.date, praticienId: A_.prat });
   $$('[data-note]').forEach((b) => b.onclick = async () => {
-    const pour = b.dataset.note, actuel = pour ? j.noteKine : j.noteCabinet;
-    const t = prompt(pour ? `Note du jour pour ${k ? k.court : ''} :` : 'Note du jour pour tout le cabinet :', actuel || '');
-    if (t === null) return;
-    try { await agApi({ action: 'note', date: A_.date, praticienId: pour, texte: t }); ecranAgenda(); } catch (e) { toast(e.message, 3500); }
+    const pour = b.dataset.note, nid = b.dataset.nid || '';
+    const actuel = nid ? ([...(j.notesKine || []), ...(j.notesCabinet || [])].find((n) => n.id === nid) || {}).texte : '';
+    const t = prompt((pour ? `Note du jour pour ${k ? k.court : ''}` : 'Note du jour pour tout le cabinet') + (nid ? ' (vide = effacer) :' : ' :'), actuel || '');
+    if (t === null || (!nid && !t.trim())) return;
+    try { await agApi({ action: 'note', date: A_.date, praticienId: pour, texte: t, ...(nid ? { id: nid } : { nouvelle: true }) }); ecranAgenda(); } catch (e) { toast(e.message, 3500); }
   });
   // Balayage gauche / droite : jour suivant / précédent
   let x0 = null;
