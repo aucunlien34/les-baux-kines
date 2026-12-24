@@ -145,7 +145,7 @@ function rpDemarrer() {
 }
 
 // ---------------- Fenêtre « Rappels » (PC) ----------------
-async function ouvrirRappels() {
+async function ouvrirRappels(ongletInitial) {
   const rg = rpReglages(), c = rpCompte();
   const aMdp = await api.secretHas('smtp').catch(() => false);
   const m = modal({
@@ -268,7 +268,7 @@ async function ouvrirRappels() {
   };
   $('[data-c]', el).onclick = () => m.close();
   $('[data-ok]', el).onclick = async () => { await enregistrer(); toast('Réglages des rappels enregistrés.', 'ok'); onglet('liste'); };
-  onglet('liste');
+  onglet(ongletInitial === 'reglages' ? 'reglages' : 'liste');
 }
 
 // ---------------- Téléphone du cabinet : SMS ----------------

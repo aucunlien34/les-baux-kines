@@ -298,23 +298,27 @@ function renderSyncBadge() {
 // --------------------------------------------------------------------
 function syncSectionHTML(w) {
   return `
-    <section class="card"><h3>Synchronisation entre les PC du cabinet</h3>
-      <p class="muted small" style="margin-top:-6px">L’agenda des rendez-vous et ses patients, l’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut sont échangés <b>directement entre les PC associés</b>, sur le réseau local et chiffrés (rien ne passe par Internet).
-        La synchronisation se fait au démarrage, puis automatiquement après chaque modification.</p>
+    <section class="card"><h3>PC associés</h3>
+      <p class="muted small pm-intro">Les PC du cabinet partagent l’agenda, l’annuaire, les contrats et le planning, automatiquement après chaque modification.</p>
       <div id="lanBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px;flex-wrap:wrap">
         <button class="btn primary" data-pair>Associer un PC…</button>
         <button class="btn" data-syncnow>Synchroniser maintenant</button>
-        <button class="btn" data-parefeu title="Autorise Les Baux Kinés dans le pare-feu Windows de ce PC (accord administrateur demandé)">Réparer le pare-feu…</button>
         <span id="syncState">${syncStatusHTML()}</span></div>
-      <details style="margin-top:16px" ${w.syncDir ? 'open' : ''}><summary class="muted small" style="cursor:pointer">Autre méthode : dossier partagé (NAS, partage Windows)</summary>
+      <details class="pm-plus"><summary>Qu’est-ce qui est échangé ?</summary>
+        <p>L’agenda des rendez-vous et ses patients, l’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut. L’échange est chiffré et direct entre les PC, sur le réseau local : rien ne passe par Internet.</p>
+        <p>Les PDF ne sont pas échangés. Pour les ouvrir depuis tous les PC, placez le dossier de rangement des contrats dans un dossier commun.</p></details>
+    </section>
+    <section class="card"><h3>En cas de problème</h3>
+      <div class="pm-ligne"><div><b>Les PC ne se voient pas</b><div class="muted small">Autorise Les Baux Kinés dans le pare-feu Windows de ce PC (accord administrateur demandé).</div></div>
+        <div class="pm-act"><button class="btn" data-parefeu>Réparer le pare-feu…</button></div></div>
+      <details class="pm-plus" ${w.syncDir ? 'open' : ''}><summary>Autre méthode : dossier partagé (NAS, partage Windows)</summary>
         <div class="field" style="margin-top:10px"><span>Dossier partagé</span>
           <div class="row"><input type="text" readonly value="${esc(w.syncDir)}" placeholder="Aucun" style="flex:1">
             <button class="btn" data-sync>Choisir…</button>
             ${w.syncDir ? '<button class="btn" data-nosync>Ne plus utiliser</button>' : ''}</div>
           <span class="hint">Facultatif, en plus ou à la place des PC associés. Choisissez le même dossier sur chaque PC.</span></div>
       </details>
-      <p class="hint" style="margin-top:10px">Pour ouvrir les PDF des contrats depuis les deux PC, placez le <b>dossier principal des contrats</b> dans un dossier commun (sinon chaque PC garde ses propres PDF).</p>
     </section>`;
 }
 

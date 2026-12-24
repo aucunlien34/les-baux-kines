@@ -183,16 +183,17 @@ window.addEventListener('lbk:mobile:paired', async (e) => {
 
 function telephoneSectionHTML() {
   return `
-    <section class="card"><h3>Application mobile (téléphone)</h3>
-      <p class="muted small" style="margin-top:-6px">Depuis un téléphone (iPhone ou Android) : <b>scanner un contrat signé</b> (plusieurs pages, rangées en un seul PDF sur ce PC),
-        <b>envoyer une demande de soins à domicile par WhatsApp</b>, <b>consulter le planning des absences</b> et <b>consulter ou modifier l’agenda des rendez-vous</b>. Le téléphone doit être sur le <b>Wi-Fi du cabinet</b> (ou, partout ailleurs, connecté par <b>Tailscale</b> : voir ci-dessous), et Les Baux Kinés ouvert sur un des PC.
-        Aucun PDF n’est conservé sur le téléphone. L’application du téléphone se met à jour toute seule avec celle du PC.</p>
+    <section class="card"><h3>Téléphones associés <span class="tag">Tout le cabinet</span></h3>
+      <p class="muted small pm-intro">Agenda, patients, planning, soins à domicile et scan des contrats, sur iPhone et Android. Un des PC doit rester allumé avec Les Baux Kinés ouvert.</p>
       <div id="telBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-tel-pair>Associer un téléphone…</button></div>
-      <h4 class="ag-rg-t" style="margin-top:20px">Accès depuis l’extérieur du cabinet (24 h/24, 7 j/7)</h4>
-      <p class="muted small" style="margin-top:-4px">Avec <b>Tailscale</b> (gratuit), les téléphones joignent ce PC de partout (domicile, 4G) par un réseau privé chiffré, <b>sans rien ouvrir sur Internet</b> : les données des patients restent au cabinet.</p>
+      <details class="pm-plus"><summary>Comment ça marche ?</summary>
+        <p>Le téléphone doit être sur le <b>Wi-Fi du cabinet</b> ou, partout ailleurs, connecté par <b>Tailscale</b> (ci-dessous). Aucun PDF n’est conservé sur le téléphone, et son application se met à jour toute seule avec celle du PC.</p></details>
+    </section>
+    <section class="card"><h3>Accès hors du cabinet <span class="tag grey">Ce PC</span></h3>
+      <p class="muted small pm-intro">Avec <b>Tailscale</b> (gratuit), les téléphones joignent ce PC de partout par un réseau privé chiffré, sans rien ouvrir sur Internet.</p>
       <div id="tsBox"><span class="muted small">Recherche de Tailscale…</span></div>
-      <label class="check" style="margin-top:10px"><input type="checkbox" id="telEveil" ${S.data.settings.eveil ? 'checked' : ''}> <span>Empêcher la mise en veille de ce PC, pour qu’il réponde aux téléphones jour et nuit <span class="muted small">(l’écran peut s’éteindre ; à cocher sur le PC qui reste allumé)</span></span></label>
+      <p class="hint" style="margin:10px 0 0">Pour qu’il réponde jour et nuit, cochez « Démarrer avec Windows » et « Empêcher la mise en veille » dans <button class="link-btn" data-pm-pc style="padding:0">Paramètres › Ce PC</button>.</p>
     </section>`;
 }
 
@@ -221,6 +222,8 @@ async function renderTelephones() {
 function bindTelephoneSection(main) {
   const b = $('[data-tel-pair]', main);
   if (b) b.onclick = associerTelephone;
+  const pc = $('[data-pm-pc]', main);
+  if (pc) pc.onclick = () => { const x = $('[data-pm="pc"]', main); if (x) x.click(); };
   const ev = $('#telEveil', main);
   if (ev) ev.onchange = async () => {
     S.data.settings.eveil = ev.checked;
@@ -246,7 +249,7 @@ async function renderTailscale() {
       <ol class="small" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
         <li>Sur chaque téléphone : installez l’appli <b>Tailscale</b> (App Store ou Google Play) et connectez-vous avec <b>le même compte</b> que sur ce PC ; laissez-la activée.</li>
         <li>Puis « Associer un téléphone… » ci-dessus : le QR code et l’adresse proposés sont ceux de Tailscale, valables au cabinet comme à l’extérieur.</li>
-        <li>Ce PC doit rester allumé avec Les Baux Kinés ouvert (case ci-dessous, et « Démarrer avec Windows »).</li></ol>`;
+        <li>Ce PC doit rester allumé avec Les Baux Kinés ouvert (réglages dans « Ce PC »).</li></ol>`;
   } else if (t && t.installe) {
     box.innerHTML = `<div class="notice warn">Tailscale est installé sur ce PC mais n’est pas connecté${t.etat ? ' (' + esc(t.etat) + ')' : ''} : ouvrez Tailscale (icône près de l’horloge) et connectez-vous. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></div>`;
   } else {

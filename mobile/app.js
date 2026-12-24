@@ -195,7 +195,7 @@ function ecranAssociation(code, msg) {
   const defaut = ios ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Téléphone Android' : 'Téléphone';
   $('#ecran').innerHTML = `
     ${msg ? `<div class="notice warn">${esc(msg)}</div>` : ''}
-    <p>Sur un PC du cabinet : <b>Paramètres › Application mobile › Associer un téléphone</b>. Tapez ici le <b>code à 5 chiffres</b> affiché :</p>
+    <p>Sur un PC du cabinet : <b>Paramètres › Téléphones › Associer un téléphone</b>. Tapez ici le <b>code à 5 chiffres</b> affiché :</p>
     <input class="champ code" id="code" value="${esc(code)}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="one-time-code" placeholder="•••••">
     <p class="small muted" style="margin-bottom:0">Nom de ce téléphone (affiché sur le PC) :</p>
     <input class="champ" id="nomTel" value="${esc(defaut)}" maxlength="60" autocomplete="off">

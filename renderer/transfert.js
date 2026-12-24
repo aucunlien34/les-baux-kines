@@ -204,7 +204,7 @@ function ppDessinerPcs() {
   if (!el) return;
   if (!PP.pcs.length) {
     el.innerHTML = `<div class="notice info" style="margin:0">Aucun autre PC associé. Associez les PC du cabinet dans <a href="#" data-pp-param>Paramètres › Synchronisation</a> (code à 5 chiffres) : le Passe-plat utilise la même association.</div>`;
-    $('[data-pp-param]', el).onclick = (e) => { e.preventDefault(); go('parametres'); };
+    $('[data-pp-param]', el).onclick = (e) => { e.preventDefault(); go('parametres', { cat: 'synchro' }); };
     return;
   }
   el.innerHTML = `<div class="pp-pcs">${PP.pcs.map((p) => `<button class="pp-pc ${p.id === PP.pc ? 'on' : ''}" data-pp-pc="${esc(p.id)}">

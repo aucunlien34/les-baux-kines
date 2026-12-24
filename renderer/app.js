@@ -25,6 +25,9 @@ const ICONS = {
   house: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',
   agenda: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><circle cx="12" cy="15.5" r="3"/><path d="M12 14.2v1.4l.9.7"/></svg>',
   message: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 3.5V17H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><path d="M7.5 9.5h9M7.5 13h6"/></svg>',
+  phone: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
+  ecran: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
+  refresh: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5"/><path d="M3 4.5v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4l2.7-2.5"/><path d="M21 19.5v-5h-5"/></svg>',
   plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
 };
 
@@ -150,7 +153,7 @@ const MODULES = [
   { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, view: 'contrat' },
   { id: 'annuaire', titre: 'Annuaire des kinés', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
-  { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
+  { id: 'parametres', titre: 'Paramètres', desc: 'Agenda et rappels, contrats, téléphones, synchronisation, sauvegardes.', icon: ICONS.gear, view: 'parametres' },
   { id: 'planning', titre: 'Planning des absences', desc: 'Absences des titulaires, agenda et liste par mois imprimables en PDF.', icon: ICONS.calendar, view: 'planning',
     badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && aRemplacer(p)).length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
   { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de soins à domicile des patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
@@ -262,6 +265,7 @@ async function go(view, opts = {}) {
   if (S.leaveGuard && !(await S.leaveGuard())) return;
   S.leaveGuard = null;
   if (opts.tab) S.annuaireTab = opts.tab;
+  if (opts.cat) S.paramCat = opts.cat;
   if (view === 'contrat' && (opts.reset || !S.draft || opts.from)) S.draft = newDraft(opts);
   S.view = view;
   render();
@@ -1739,6 +1743,16 @@ function pointerContrat(c, cands) {
 // ====================================================================
 // PARAMÈTRES
 // ====================================================================
+// Catégories (menu de gauche). Ouvrir directement l'une d'elles : go('parametres', { cat: 'synchro' })
+const PARAM_CATS = [
+  { id: 'agenda', titre: 'Agenda et rappels', desc: 'Horaires, matériel, SMS', icon: 'agenda' },
+  { id: 'contrats', titre: 'Contrats', desc: 'Valeurs par défaut, dossiers', icon: 'doc' },
+  { id: 'telephones', titre: 'Téléphones', desc: 'Appli mobile, accès à distance', icon: 'phone' },
+  { id: 'synchro', titre: 'Synchronisation', desc: 'Les PC du cabinet', icon: 'transfert' },
+  { id: 'pc', titre: 'Ce PC', desc: 'Démarrage, veille, raccourcis', icon: 'ecran' },
+  { id: 'sauvegardes', titre: 'Sauvegardes', desc: 'Automatiques, export', icon: 'history' },
+  { id: 'maj', titre: 'Mises à jour', desc: 'Version installée', icon: 'refresh' },
+];
 function renderParametres(main) {
   const st = S.data.settings;
   // Les réglages sont modifiés sur une copie, puis enregistrés avec le bouton « Enregistrer »
@@ -1746,77 +1760,115 @@ function renderParametres(main) {
   const KEYS = ['rootDir', 'ouvrirApres', 'copieDir', 'copieSub', 'departement', 'retro', 'rayon', 'faitA', 'autoUpdate', 'syncDir'];
   const dirty = () => KEYS.some((k) => String(w[k] ?? '') !== String(st[k] ?? ''));
   const exemple = { nom: 'DUPONT', prenom: 'Marie' };
-  main.innerHTML = `
-    <div class="page" style="max-width:820px">
-      <div class="page-head"><h1>Paramètres</h1></div>
-      <section class="card"><h3>Rangement des contrats</h3>
-        <div class="notice info" style="margin:0 0 12px">Les contrats générés et les contrats signés sont <b>posés sur le Bureau</b>, sans créer de dossier. Rangez-les ensuite où vous voulez : l’Historique les retrouve (« Retrouvé ? » / « Localiser… »).</div>
-        <div class="field"><span>Dossier de rangement (facultatif)</span>
-          <div class="row"><input type="text" readonly value="${esc(w.rootDir)}" placeholder="Non défini" style="flex:1">
-            <button class="btn" data-root>Choisir…</button>${w.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
-          <span class="hint">Sert seulement à retrouver les contrats rangés à la main : sous-dossier « NOM Prénom » de chaque titulaire, sauf si un dossier particulier est choisi dans sa fiche.<br>
-          Nom des fichiers : <b>rempla Surnom (remplaçant) pour Surnom (titulaire) Mois AA.pdf</b>, par exemple « rempla Nanou pour Mimi Mai 27 » — mois et année du début du remplacement, prénom si pas de surnom.</span></div>
-        <label class="check" style="margin-top:12px"><input type="checkbox" id="ouvrir" ${w.ouvrirApres !== false ? 'checked' : ''}><span>Ouvrir le PDF automatiquement après sa génération</span></label>
+  const cat = PARAM_CATS.some((c) => c.id === S.paramCat) ? S.paramCat : PARAM_CATS[0].id;
+  const COMMUN = '<span class="tag">Tout le cabinet</span>', CEPC = '<span class="tag grey">Ce PC</span>';
+  // Une ligne : intitulé et explication à gauche, action à droite
+  const ligne = (titre, texte, action) => `<div class="pm-ligne"><div><b>${titre}</b>${texte ? `<div class="muted small">${texte}</div>` : ''}</div><div class="pm-act">${action}</div></div>`;
+  const coche = (id, on, titre, texte) => `<label class="pm-ligne pm-coche"><div><b>${titre}</b>${texte ? `<div class="muted small">${texte}</div>` : ''}</div><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></label>`;
+  const contenus = {
+    agenda: `
+      <section class="card"><h3>Agenda ${COMMUN}</h3>
+        ${ligne('Horaires, kinés et matériel', 'Ouverture du cabinet, horaires de chaque kiné, durée des rendez-vous, appareils et séances en groupe.', '<button class="btn" data-pm-agenda>Régler…</button>')}
+        ${ligne('Reprise de l’ancien logiciel', 'Patients et rendez-vous de Mon Rendez-vous Kiné ou d’un autre logiciel.', '<button class="btn" data-pm-import>Importer…</button>')}
       </section>
-      <section class="card"><h3>Dossier doublon <span class="muted small" style="font-weight:400">(facultatif)</span></h3>
-        <p class="muted small" style="margin-top:-6px">Une copie de chaque contrat généré y est enregistrée, en plus du dossier du titulaire. Par exemple un dossier commun à tous les remplaçants.</p>
-        <div class="field"><span>Dossier de copie</span>
-          <div class="row"><input type="text" readonly value="${esc(w.copieDir)}" placeholder="Aucun — pas de copie" style="flex:1">
-            <button class="btn" data-copie>Choisir…</button>
-            ${w.copieDir ? '<button class="btn" data-opencopie>Ouvrir</button><button class="btn" data-nocopie>Ne plus copier</button>' : ''}</div></div>
-        ${w.copieDir ? `<div class="field" style="margin-top:12px"><span>Rangement dans ce dossier</span>
-          <div class="seg">
-            <select name="copieSub" style="width:auto"><option value="aucun" ${w.copieSub === 'aucun' ? 'selected' : ''}>Tous les contrats ensemble</option>
-            <option value="remplacant" ${w.copieSub === 'remplacant' ? 'selected' : ''}>Un sous-dossier par remplaçant</option>
-            <option value="titulaire" ${w.copieSub === 'titulaire' ? 'selected' : ''}>Un sous-dossier par titulaire</option></select>
-          </div>
-          <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\rempla … pour … Mois AA.pdf</b></span></div>` : ''}
-      </section>
-      <section class="card"><h3>Valeurs proposées par défaut</h3>
-        <p class="muted small" style="margin-top:-6px">Utilisées pour un titulaire sans contrat précédent. Ensuite, l’application reprend les conditions du dernier contrat du titulaire.</p>
-        <div class="grid3">
+      <section class="card"><h3>Rappels aux patients ${COMMUN}</h3>
+        ${ligne('SMS et e-mails de rappel', 'Activation, heure d’envoi, texte des messages, coordonnées du cabinet, compte e-mail.', '<button class="btn" data-pm-rappels>Régler…</button>')}
+      </section>`,
+    contrats: `
+      <section class="card"><h3>Valeurs proposées dans un nouveau contrat ${COMMUN}</h3>
+        <p class="muted small pm-intro">Pour un titulaire sans contrat précédent. Ensuite, les conditions de son dernier contrat sont reprises.</p>
+        <div class="grid2">
           <label class="field"><span>Rétrocession</span><div class="suffix"><input type="number" id="sRetro" value="${esc(w.retro)}" min="0" max="100" step="0.5"><em>%</em></div></label>
           <label class="field"><span>Rayon de non-installation</span><div class="suffix"><input type="number" id="sRayon" value="${esc(w.rayon)}" min="0" step="0.5"><em>km</em></div></label>
           <label class="field"><span>Lieu de signature</span><input type="text" id="sFaitA" value="${esc(w.faitA)}" placeholder="Ville du cabinet"></label>
-          <label class="field" style="grid-column:1 / -1"><span>Département <span class="hint">(nouvelles fiches et conciliation ; numéro ou nom)</span></span>
+          <label class="field"><span>Département <span class="hint">(numéro ou nom)</span></span>
             ${depInput('id="sDep"', w.departement)}</label>
         </div>
       </section>
-      ${syncSectionHTML(w)}
-      ${telephoneSectionHTML()}
-      <section class="card"><h3>Mises à jour</h3>
-        <div class="row"><span>Version installée : <b>${esc(S.info.version)}</b></span>
-          <button class="btn" data-ucheck>Rechercher une mise à jour</button></div>
-        <label class="check" style="margin-top:12px"><input type="checkbox" id="autoUpdate" ${w.autoUpdate !== false ? 'checked' : ''}><span>Vérifier automatiquement au démarrage <span class="muted small">(nécessite Internet ; aucune donnée n’est envoyée)</span></span></label>
-      </section>
-      <section class="card"><h3>Arrière-plan</h3>
-        <label class="check"><input type="checkbox" id="resterActif" ${st.resterActif !== false ? 'checked' : ''}><span>La croix garde l’application <b>active en arrière-plan</b>, dans la zone de notification près de l’horloge</span></label>
-        <label class="check" style="margin-top:8px"><input type="checkbox" id="demarrageWindows" ${st.demarrageWindows !== false ? 'checked' : ''}><span><b>Démarrer avec Windows</b>, directement dans la zone de notification (sans ouvrir la fenêtre)</span></label>
-        <p class="hint" style="margin:6px 0 0">Elle reste active pour la synchronisation et l’application mobile. Cliquez sur son icône pour la rouvrir. Pour la fermer vraiment : clic droit sur l’icône › <b>Quitter</b>. Ces réglages sont propres à ce PC.</p>
+      <section class="card"><h3>Fichiers PDF ${CEPC}</h3>
+        <p class="muted small pm-intro">Les contrats générés et signés sont posés sur le <b>Bureau</b>. Rangez-les où vous voulez : l’Historique les retrouve.</p>
+        ${coche('ouvrir', w.ouvrirApres !== false, 'Ouvrir le PDF après sa génération')}
+        <div class="field pm-bloc"><span>Dossier de rangement (facultatif)</span>
+          <div class="row"><input type="text" readonly value="${esc(w.rootDir)}" placeholder="Non défini" style="flex:1">
+            <button class="btn" data-root>Choisir…</button>${w.rootDir ? '<button class="btn" data-openroot>Ouvrir</button>' : ''}</div>
+          <span class="hint">Sert seulement à retrouver les contrats que vous y rangez.</span></div>
+        <div class="field pm-bloc"><span>Dossier de copie (facultatif)</span>
+          <div class="row"><input type="text" readonly value="${esc(w.copieDir)}" placeholder="Aucun : pas de copie" style="flex:1">
+            <button class="btn" data-copie>Choisir…</button>
+            ${w.copieDir ? '<button class="btn" data-opencopie>Ouvrir</button><button class="btn" data-nocopie>Ne plus copier</button>' : ''}</div>
+          <span class="hint">Reçoit une copie de chaque contrat généré.</span></div>
+        ${w.copieDir ? `<label class="field pm-bloc"><span>Rangement des copies</span>
+          <select name="copieSub" style="width:auto;align-self:flex-start"><option value="aucun" ${w.copieSub === 'aucun' ? 'selected' : ''}>Tous les contrats ensemble</option>
+            <option value="remplacant" ${w.copieSub === 'remplacant' ? 'selected' : ''}>Un sous-dossier par remplaçant</option>
+            <option value="titulaire" ${w.copieSub === 'titulaire' ? 'selected' : ''}>Un sous-dossier par titulaire</option></select>
+          <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\rempla … pour … Mois AA.pdf</b></span></label>` : ''}
+        <details class="pm-plus"><summary>Comment les fichiers sont nommés et retrouvés</summary>
+          <p>Nom des fichiers : <b>rempla Surnom (remplaçant) pour Surnom (titulaire) Mois AA.pdf</b>, par exemple « rempla Nanou pour Mimi Mai 27 » : mois et année du début du remplacement, prénom si pas de surnom.</p>
+          <p>Dans le dossier de rangement, chaque titulaire a un sous-dossier « NOM Prénom », sauf si un autre dossier est choisi dans sa fiche.</p></details>
+      </section>`,
+    telephones: telephoneSectionHTML(),
+    synchro: syncSectionHTML(w),
+    pc: `
+      <section class="card"><h3>Démarrage et arrière-plan</h3>
+        ${coche('demarrageWindows', st.demarrageWindows !== false, 'Démarrer avec Windows', 'Sans ouvrir la fenêtre : l’application attend près de l’horloge.')}
+        ${coche('resterActif', st.resterActif !== false, 'Rester active quand on ferme la fenêtre', 'Nécessaire à la synchronisation et aux téléphones. Pour la fermer vraiment : clic droit sur l’icône près de l’horloge › Quitter.')}
+        ${coche('telEveil', st.eveil, 'Empêcher la mise en veille', 'À cocher sur le PC qui reste allumé, pour répondre aux téléphones jour et nuit. L’écran peut s’éteindre.')}
       </section>
       <section class="card"><h3>Raccourcis</h3>
-        <div class="row"><button class="btn" data-shortcut>Créer les raccourcis (Bureau et menu Démarrer)</button>
-          <span class="muted small">À refaire si le dossier de l’application est déplacé.</span></div>
-      </section>
-      <section class="card"><h3>Sauvegarde de l’annuaire et de l’historique</h3>
-        <p class="muted small" style="margin-top:-6px">Données conservées uniquement sur cet ordinateur :<br><code>${esc(S.info.dataFile)}</code></p>
-        <div class="row"><button class="btn" data-export>Exporter une sauvegarde…</button><button class="btn" data-import>Restaurer une sauvegarde…</button></div>
-        <h4 style="margin:16px 0 4px">Sauvegarde automatique journalière</h4>
-        <p class="muted small" style="margin:0 0 8px">Chaque jour, à la première ouverture ou au premier enregistrement, une copie complète (annuaire, contrats, paramètres, agenda, archives) est faite sur cet ordinateur. Les <b>5 derniers jours</b> sont gardés, la plus ancienne est remplacée.</p>
+        ${ligne('Bureau et menu Démarrer', 'À refaire si le dossier de l’application est déplacé.', '<button class="btn" data-shortcut>Créer les raccourcis</button>')}
+      </section>`,
+    sauvegardes: `
+      <section class="card"><h3>Sauvegarde automatique ${CEPC}</h3>
+        <p class="muted small pm-intro">Une copie complète par jour (annuaire, contrats, paramètres, agenda, archives). Les <b>5 derniers jours</b> sont gardés.</p>
         <div id="sauvJour" class="muted small">Lecture…</div>
-        <div class="row" style="margin-top:8px"><button class="btn" data-sauv-now>Sauvegarder maintenant</button><button class="btn" data-sauv-dossier>Ouvrir le dossier</button></div>
+        <div class="row" style="margin-top:12px"><button class="btn" data-sauv-now>Sauvegarder maintenant</button><button class="btn" data-sauv-dossier>Ouvrir le dossier</button></div>
       </section>
-      <p class="muted small" style="margin-top:18px">Les Baux Kinés — version ${esc(S.info.version)}. Contrat établi d’après le contrat-type de remplacement (remplaçant libéral) du Conseil national de l’ordre des masseurs-kinésithérapeutes, version du 28/03/2023. Vérifiez que ce modèle est toujours celui en vigueur auprès de l’Ordre.</p>
-      <div class="save-bar">
-        <span class="state" id="saveState"></span>
-        <button class="btn" data-cancel>Annuler les modifications</button>
-        <button class="btn primary" data-save>Enregistrer</button>
+      <section class="card"><h3>Sauvegarde dans un fichier</h3>
+        <p class="muted small pm-intro">Annuaire, contrats, planning et paramètres, <b>sans l’agenda ni les patients</b> (ils sont dans la sauvegarde automatique).</p>
+        ${ligne('Exporter', 'Pour en garder une copie sur une clé USB, par exemple.', '<button class="btn" data-export>Exporter…</button>')}
+        ${ligne('Restaurer', 'Remplace les données actuelles par celles du fichier.', '<button class="btn" data-import>Restaurer…</button>')}
+        <details class="pm-plus"><summary>Où sont mes données ?</summary><p>Uniquement sur cet ordinateur :<br><code>${esc(S.info.dataFile)}</code></p></details>
+      </section>`,
+    maj: `
+      <section class="card"><h3>Mises à jour ${CEPC}</h3>
+        ${ligne('Version installée : ' + esc(S.info.version), '', '<button class="btn" data-ucheck>Rechercher une mise à jour</button>')}
+        ${coche('autoUpdate', w.autoUpdate !== false, 'Vérifier au démarrage', 'Nécessite Internet. Aucune donnée n’est envoyée.')}
+      </section>
+      <section class="card"><h3>Modèle de contrat</h3>
+        <p class="muted small" style="margin:0">Contrat établi d’après le contrat-type de remplacement (remplaçant libéral) du Conseil national de l’ordre des masseurs-kinésithérapeutes, version du 28/03/2023. Vérifiez que ce modèle est toujours celui en vigueur auprès de l’Ordre.</p>
+      </section>`,
+  };
+  main.innerHTML = `
+    <div class="page pm-page">
+      <div class="page-head"><h1>Paramètres</h1></div>
+      <div class="pm-grille">
+        <nav class="pm-nav" aria-label="Catégories">${PARAM_CATS.map((c) => `<button type="button" data-pm="${c.id}"><span class="pm-ico">${ICONS[c.icon]}</span><span><b>${c.titre}</b><span class="pm-desc">${c.desc}</span></span></button>`).join('')}</nav>
+        <div class="pm-corps">
+          ${PARAM_CATS.map((c) => `<div data-pm-cat="${c.id}"><h2 class="pm-titre">${c.titre}</h2>${contenus[c.id]}</div>`).join('')}
+          <div class="save-bar" id="pmBarre">
+            <span class="state" id="saveState"></span>
+            <button class="btn" data-cancel>Annuler les modifications</button>
+            <button class="btn primary" data-save>Enregistrer</button>
+          </div>
+        </div>
       </div>
     </div>`;
+  // Une seule catégorie affichée à la fois ; les modifications en attente sont gardées en passant de l'une à l'autre
+  const montrer = (id) => {
+    S.paramCat = id;
+    $$('[data-pm-cat]', main).forEach((x) => { x.hidden = x.dataset.pmCat !== id; });
+    $$('[data-pm]', main).forEach((b) => { const on = b.dataset.pm === id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  };
+  $$('[data-pm]', main).forEach((b) => b.onclick = () => { montrer(b.dataset.pm); main.scrollTop = 0; });
+  montrer(cat);
+  $('[data-pm-agenda]', main).onclick = () => ouvrirReglagesAgenda();
+  $('[data-pm-import]', main).onclick = () => ouvrirImportAgenda();
+  $('[data-pm-rappels]', main).onclick = () => ouvrirRappels('reglages');
 
   const refresh = () => {
     const d = dirty();
     const el = $('#saveState', main);
+    $('#pmBarre', main).hidden = !d; // seulement s'il y a quelque chose à enregistrer
     el.className = 'state' + (d ? ' dirty' : '');
     el.textContent = d ? 'Modifications non enregistrées' : 'Paramètres enregistrés';
     $('[data-save]', main).disabled = !d;

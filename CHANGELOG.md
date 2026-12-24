@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 2.0.8
+
+- **Paramètres réorganisés par catégories** : un menu à gauche (Agenda et rappels, Contrats, Téléphones, Synchronisation, Ce PC, Sauvegardes, Mises à jour) et une seule catégorie affichée à la fois.
+- Les réglages de l’agenda, des rappels SMS / e-mail et la reprise de l’ancien logiciel s’ouvrent aussi depuis les Paramètres.
+- Des étiquettes indiquent si un réglage vaut pour **tout le cabinet** ou seulement pour **ce PC**. Textes raccourcis, détails à déplier.
+- « Empêcher la mise en veille » est rangé avec « Démarrer avec Windows », dans « Ce PC ». La barre « Enregistrer » n’apparaît que s’il y a une modification à enregistrer.
+
 ## 2.0.7
 
 - **L’appli SMS se met à jour depuis le PC** (appli SMS 1.3) : à chaque vérification, elle compare sa version à celle que fournit le PC. Quand le PC en a une plus récente (elle arrive avec chaque mise à jour de Les Baux Kinés), l’appli la télécharge et l’installe. La première fois, Android peut demander d’autoriser « LBK Rappels SMS » à installer des applis puis de confirmer « Mettre à jour » (notification ou bouton dans l’appli) ; ensuite, sur Android 12 et plus récent, les mises à jour s’installent seules, entre deux envois. Connexion au PC et autorisation d’envoyer des SMS conservées.

@@ -635,3 +635,36 @@ body.vue-agenda main { padding: 12px 16px 8px; }
 .rp-pop { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 280px; max-height: 300px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 28px rgba(0, 0, 0, .16); padding: 8px 10px; white-space: nowrap; }
 .rp-pop .fait { color: var(--muted); }
 .rp-paquet:hover .rp-pop, .rp-paquet:focus .rp-pop { display: block; }
+
+/* ---------- Paramètres : catégories à gauche, réglages à droite ---------- */
+.pm-page { max-width: 1080px; }
+.pm-grille { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+.pm-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 4px; }
+.pm-nav button { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border: 0; border-radius: 10px; background: none; cursor: pointer; }
+.pm-nav button:hover { background: var(--surface); }
+.pm-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pm-nav button.on { background: var(--accent-soft); color: var(--accent-2); }
+.pm-nav b { display: block; font-weight: 600; }
+.pm-ico { flex: none; display: grid; color: var(--ink-2); }
+.pm-nav .on .pm-ico { color: var(--accent); }
+.pm-desc { display: block; font-size: 12px; color: var(--ink-2); }
+.pm-titre { font-size: 19px; margin: 6px 0 14px; }
+.pm-intro { margin: -6px 0 12px; }
+.pm-ligne { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 12px 0; border-top: 1px solid var(--line); }
+h3 + .pm-ligne { border-top: 0; padding-top: 0; }
+.pm-ligne:last-child { padding-bottom: 0; }
+.pm-ligne b { font-weight: 600; }
+.pm-act { flex: none; }
+.pm-coche { cursor: pointer; }
+.pm-coche input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+.pm-bloc { padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--line); }
+.pm-plus { margin-top: 14px; font-size: 12.5px; color: var(--ink-2); }
+.pm-plus summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.pm-plus p { margin: 8px 0 0; line-height: 1.5; }
+.pm-page .save-bar[hidden] { display: none; }
+@media (max-width: 860px) {
+  .pm-grille { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pm-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .pm-nav button { padding: 7px 11px; gap: 8px; background: var(--surface); border: 1px solid var(--line); }
+  .pm-desc { display: none; }
+}
