@@ -608,3 +608,30 @@ body.vue-agenda main { padding: 12px 16px 8px; }
 .ag-ev-place { opacity: .35; }
 .ag-ev-fantome { pointer-events: none; box-shadow: 0 10px 24px rgba(0,0,0,.2); outline: 2px solid var(--accent); cursor: grabbing; }
 .ag-ev-fantome.conflit { outline-color: #c2410c; }
+
+/* 2.0.6 : numéros de patient cliquables (menu Appeler / SMS), soins à domicile sur la fiche patient */
+.ag-tel { color: var(--accent); text-decoration: none; border-bottom: 1px dashed currentColor; white-space: nowrap; cursor: pointer; }
+.ag-tel:hover { border-bottom-style: solid; }
+.ag-fiche-tels { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0 0 12px; font-size: 1.05em; }
+.menu-tel { position: fixed; z-index: 1000; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); padding: 6px; min-width: 290px; display: flex; flex-direction: column; }
+.menu-tel-tete { font-size: 12px; color: var(--muted); padding: 4px 10px 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.menu-tel button { text-align: left; background: none; border: 0; border-radius: 7px; padding: 8px 10px; font: inherit; cursor: pointer; display: flex; flex-direction: column; }
+.menu-tel button span { font-size: 11.5px; color: var(--muted); }
+.menu-tel button:hover:not(:disabled) { background: var(--accent-soft, #e3efee); }
+.menu-tel button:disabled { opacity: .45; cursor: default; }
+.ag-doms { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.ag-dom { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; }
+.ag-dom:hover { border-color: var(--accent); }
+
+/* 2.0.6 : file d'attente des SMS par paquets (fenêtre Rappels) */
+.rp-file { margin: 10px 0 14px; }
+.rp-file h4 { margin: 0 0 8px; }
+.rp-paquets { display: flex; flex-wrap: wrap; gap: 8px; }
+.rp-paquet { position: relative; display: flex; flex-direction: column; gap: 1px; min-width: 128px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; font-size: 12.5px; cursor: default; }
+.rp-paquet.cours { border: 2px solid var(--accent); }
+.rp-paquet.fini { opacity: .6; }
+.rp-paquet .rp-et { font-weight: 600; color: var(--accent); }
+.rp-paquet.attente .rp-et { color: var(--muted); }
+.rp-pop { display: none; position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 280px; max-height: 300px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 10px 28px rgba(0, 0, 0, .16); padding: 8px 10px; white-space: nowrap; }
+.rp-pop .fait { color: var(--muted); }
+.rp-paquet:hover .rp-pop, .rp-paquet:focus .rp-pop { display: block; }

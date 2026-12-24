@@ -87,6 +87,7 @@ async function agCharger() {
   try { s = await api.agendaLoad(); } catch {}
   try { AG = agNormaliser(s ? JSON.parse(s) : null); } catch { AG = agNormaliser(null); }
   agIndex();
+  setTimeout(() => { domLierTous().catch(() => {}); }, 0);
   agPurgerSupprimes();
   // Envois de plus de 30 jours : retirés (simple trace)
   { const lim = new Date(Date.now() - 30 * 86400000).toISOString(); AG.envois = AG.envois.filter((e) => (e.le || '') >= lim); }
@@ -293,6 +294,8 @@ function agAge(iso) {
   return a >= 0 && a < 130 ? `${a} an${a > 1 ? 's' : ''}` : '';
 }
 const agTel = (t) => (typeof telFormat === 'function' ? telFormat(t) : t || '');
+// Numéro cliquable : menu Appeler / SMS (rappels.js, rpMenuTel)
+const agTelLien = (p, t) => (p && t ? `<a href="#" class="ag-tel" data-tel-p="${esc(p.id)}" data-tel="${esc(t)}" title="Appeler ou envoyer un SMS">📞 ${esc(agTel(t))}</a>` : '');
 
 // Rendez-vous qui chevauchent r (même kiné, même jour)
 function agConflits(r) {
@@ -772,7 +775,7 @@ function ouvrirRdv(r0, { apres } = {}) {
     if (patient) {
       const pro = agRdvPatient(patient.id).filter((x) => agActif(x) && x.date >= D.today() && x.id !== r.id).slice(0, 3);
       box.innerHTML = `<div class="ag-patient-carte"><div><b>${esc(agNomPatient(patient))}</b> ${patient.naissance ? `<span class="muted small">né${patient.civilite === 'Mme' ? 'e' : ''} le ${esc(D.fr(patient.naissance))} (${esc(agAge(patient.naissance))})</span>` : ''}
-          <div class="small">${[patient.tel, patient.tel2].filter(Boolean).map((t) => `📞 ${esc(agTel(t))}`).join(' &nbsp; ') || '<span class="muted">pas de téléphone</span>'}</div>
+          <div class="small">${[patient.tel, patient.tel2].filter(Boolean).map((t) => agTelLien(patient, t)).join(' &nbsp; ') || '<span class="muted">pas de téléphone</span>'}</div>
           ${patient.note ? `<div class="small ag-note">${esc(patient.note)}</div>` : ''}
           ${pro.length ? `<div class="small muted">Prochains : ${pro.map((x) => esc(`${D.dayShort(x.date)} ${x.heure}`)).join(', ')}</div>` : ''}</div>
         <div class="row"><button class="btn sm" data-fiche>Fiche</button>${existe ? '' : '<button class="btn sm" data-chg>Changer</button>'}</div></div>`;
@@ -1171,7 +1174,7 @@ function renderListePatients(box) {
       <span class="muted small">${AG.patients.length} patient${AG.patients.length > 1 ? 's' : ''} enregistré${AG.patients.length > 1 ? 's' : ''}. ${q.trim() ? `${liste.length} trouvé${liste.length > 1 ? 's' : ''} pour « ${esc(q)} ».` : 'Derniers patients créés (utilisez la recherche en haut pour les autres).'}</span>
     </div>
     ${liste.length ? `<div class="table-wrap"><table class="list"><thead><tr><th>Patient</th><th>Naissance</th><th>Téléphone</th><th>Kiné habituel</th><th>Prochain rendez-vous</th></tr></thead><tbody>
-      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic" data-pat="${esc(p.id)}"><td><b>${esc(agNomPatient(p))}</b></td><td>${esc(p.naissance ? D.fr(p.naissance) : '')}</td><td>${esc(agTel(p.tel))}</td>
+      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic" data-pat="${esc(p.id)}"><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}</td><td>${esc(p.naissance ? D.fr(p.naissance) : '')}</td><td>${agTelLien(p, p.tel)}</td>
         <td>${p.kineId ? esc(agNomPrat(p.kineId)) : ''}</td><td>${pro ? esc(`${D.dayShort(pro.date)} ${pro.heure} · ${nomCourt(P.get(pro.praticienId))}`) : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
     </tbody></table></div>` : `<div class="empty-state">${AG.patients.length ? 'Aucun patient trouvé.' : 'Aucun patient pour l’instant. Ils sont créés au fil des rendez-vous, ou repris de votre ancien logiciel avec « Importer des données… ».'}</div>`}`;
   $('[data-np]', box).onclick = () => ouvrirPatient(null);
@@ -1186,12 +1189,14 @@ function ouvrirPatient(p0, { apres } = {}) {
   const auj = D.today();
   const avenir = rdv.filter((r) => agActif(r) && r.date >= auj), passes = rdv.filter((r) => agActif(r) && r.date < auj).reverse(), annules = rdv.filter((r) => !agActif(r)).reverse();
   const absNonExc = passes.filter((r) => r.statut === 'absent').length;
+  const doms = existe ? domDuPatient(p.id) : [];
   const ligne = (r, coche) => `<tr class="clic" data-r="${esc(r.id)}">${coche ? `<td class="ag-ck"><input type="checkbox" data-ck="${esc(r.id)}"></td>` : ''}<td>${esc(capitaliser(D.dayShort(r.date)))}${r.date.slice(0, 4) !== auj.slice(0, 4) ? '/' + r.date.slice(0, 4) : ''}</td><td>${esc(r.heure)}</td><td><i class="pl-dot" style="--c:${couleurTitulaire(r.praticienId)}"></i>${esc(nomCourt(P.get(r.praticienId)))}</td><td>${esc(r.motif || '')}</td><td>${r.statut ? esc(AG_STATUTS[r.statut]) : ''}</td></tr>`;
   const table = (l, max, coche) => (l.length ? `<table class="list ag-hist">${coche ? '<thead><tr><th class="ag-ck"><input type="checkbox" data-ck-tout title="Tout cocher"></th><th colspan="5"></th></tr></thead>' : ''}<tbody>${l.slice(0, max).map((r) => ligne(r, coche)).join('')}</tbody></table>${l.length > max ? `<div class="muted small">… et ${l.length - max} autres</div>` : ''}` : '<div class="muted small">Aucun.</div>');
   const m = modal({
     title: existe ? agNomPatient(p) : 'Nouveau patient',
     wide: true,
     body: `
+      ${existe && (p.tel || p.tel2) ? `<div class="ag-fiche-tels">${[p.tel, p.tel2].filter(Boolean).map((t) => agTelLien(p, t)).join('')}<span class="muted small">cliquez sur un numéro pour appeler ou envoyer un SMS</span></div>` : ''}
       <div class="grid3">
         <label class="field"><span>Civilité</span><select id="ptCiv"><option value=""></option>${['Mme', 'M.'].map((c) => `<option ${p.civilite === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
         <label class="field"><span>Nom</span><input type="text" id="ptNom" value="${esc(p.nom)}"></label>
@@ -1206,6 +1211,7 @@ function ouvrirPatient(p0, { apres } = {}) {
       </div>
       <label class="check" style="margin-top:6px"><input type="checkbox" id="ptSansRappel" ${p.sansRappel ? 'checked' : ''}> <span>Ne pas envoyer de rappels (SMS, e-mail) à ce patient</span></label>
       ${existe ? `<div class="ag-fiche-rdv">
+        ${doms.length ? `<h4>Soins à domicile (${doms.length})</h4><div class="ag-doms">${doms.map((x) => `<button class="ag-dom" data-dom="${esc(x.id)}"><b>🏠 ${esc(x.motif || 'Soins à domicile')}</b><span class="muted small">${x.dateDebut ? 'début ' + esc(D.fr(x.dateDebut)) + ' · ' : ''}${domFreq(x)} j/sem. · ${x.termine ? 'terminés le ' + esc(D.fr(x.termine)) : domPris(x) < domFreq(x) ? '<b style="color:var(--danger)">à pourvoir</b>' : 'en cours'}</span></button>`).join('')}</div>` : ''}
         <h4>À venir (${avenir.length})</h4>
         <div class="ag-actions-ck" id="ptActions" hidden><span id="ptNbCk"></span><button class="btn sm" data-ga="kine">Changer de kiné</button><button class="btn sm" data-ga="heure">Changer l’heure</button><button class="btn sm" data-ga="duree">Changer la durée</button><button class="btn sm" data-ga="annuler">Annuler</button><button class="btn sm danger" data-ga="supprimer">Supprimer</button></div>
         ${table(avenir, 60, true)}
@@ -1213,10 +1219,12 @@ function ouvrirPatient(p0, { apres } = {}) {
         ${annules.length ? `<h4>Annulés (${annules.length})</h4>${table(annules, 10)}` : ''}
         <div id="ptArch"><button class="link-btn small" data-arch>Voir les rendez-vous archivés (plus d’un an)</button></div>
         ${p.importe ? `<p class="muted small">Fiche importée (${esc(p.importe)}).</p>` : ''}</div>` : ''}`,
-    footer: `${existe ? '<button class="btn danger" data-suppr>Supprimer</button><button class="btn" data-rdv>Nouveau rendez-vous</button><button class="btn" data-imprimer>Imprimer les rendez-vous…</button><button class="btn" data-envoyer>Envoyer ses rendez-vous…</button>' : ''}<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok>Enregistrer</button>`,
+    footer: `${existe ? '<button class="btn danger" data-suppr>Supprimer</button><button class="btn" data-rdv>Nouveau rendez-vous</button><button class="btn" data-imprimer>Imprimer les rendez-vous…</button><button class="btn" data-envoyer>Envoyer ses rendez-vous…</button><button class="btn" data-ndom>Soins à domicile…</button>' : ''}<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok>Enregistrer</button>`,
   });
   const el = m.el;
   bindCaps($('#ptNom', el), 'nom'); bindCaps($('#ptPrenom', el), 'prenom');
+  $$('[data-dom]', el).forEach((b) => b.onclick = () => { const x = S.data.domiciles.find((d) => d.id === b.dataset.dom); if (x) openDomicileEditor(x); });
+  if ($('[data-ndom]', el)) $('[data-ndom]', el).onclick = () => openDomicileEditor(null, { patient: agNomPatient(p), telephone: p.tel || p.tel2 || '', adresse: p.adresse || '', patientId: p.id });
   const bArch = $('[data-arch]', el);
   if (bArch) bArch.onclick = async () => {
     const box = $('#ptArch', el);
@@ -1475,7 +1483,7 @@ function agRdvMobile(r) {
 }
 function agPatientMobile(p) {
   const pro = agProchain(p.id);
-  return { id: p.id, nom: agNomPatient(p), tel: p.tel || '', naissance: p.naissance ? D.fr(p.naissance) : '', prochain: pro ? `${D.dayShort(pro.date)} ${pro.heure}` : '' };
+  return { id: p.id, nom: agNomPatient(p), tel: p.tel || '', naissance: p.naissance ? D.fr(p.naissance) : '', prochain: pro ? `${D.dayShort(pro.date)} ${pro.heure}` : '', domicile: domDuPatient(p.id).some((x) => !x.termine) };
 }
 
 async function agendaMobile(d) {
@@ -1503,8 +1511,21 @@ async function agendaMobile(d) {
         noteKine: nk.map((n) => n.texte).join(' · '), noteCabinet: nc.map((n) => n.texte).join(' · '), notesKine: nk.map((n) => ({ id: n.id, texte: n.texte, par: n.par || '' })), notesCabinet: nc.map((n) => ({ id: n.id, texte: n.texte, par: n.par || '' })), plages: pratId ? agPlages(pratId, date).map(([a, b]) => agHm(a) + '–' + agHm(b)) : [],
         reglages: { debut: rg.debut, fin: rg.fin, pas: rg.pas, duree: rg.duree, durees: AG_DUREES }, rdv: rdv.map(agRdvMobile), libres, today: D.today() };
     }
-    case 'patients':
-      return { patients: agChercher(d.q || '', 25).map(agPatientMobile) };
+    case 'patients': {
+      const q = String(d.q || '').trim();
+      const l = q ? agChercher(q, 40) : [...AG.patients].sort((a, b) => (b.maj || b.creeLe || '').localeCompare(a.maj || a.creeLe || '')).slice(0, 40);
+      return { patients: l.map(agPatientMobile), total: AG.patients.length };
+    }
+    case 'patient': {
+      const p = agPatient(d.id);
+      if (!p) throw new Error('Patient introuvable (supprimé ?).');
+      const auj = D.today();
+      const rdv = agRdvPatient(p.id).filter((x) => agActif(x) && x.type !== 'perso' && x.date >= auj).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)).slice(0, 40)
+        .map((x) => ({ id: x.id, quand: `${capitaliser(D.dayShort(x.date))} ${x.heure}`, kine: nomCourt(P.get(x.praticienId)), couleur: couleurTitulaire(x.praticienId), motif: x.motif || '', statut: x.statut || '' }));
+      const domiciles = domDuPatient(p.id).map((x) => ({ id: x.id, motif: x.motif || '', debut: x.dateDebut ? D.fr(x.dateDebut) : '', frequence: domFreq(x), termine: x.termine ? D.fr(x.termine) : '', aPourvoir: !x.termine && domPris(x) < domFreq(x), adresse: adresseComplete(x) }));
+      return { patient: { ...agPatientMobile(p), tel2: p.tel2 || '', email: p.email || '', adresse: p.adresse || '', note: p.note || '', age: agAge(p.naissance), kine: p.kineId ? agNomPrat(p.kineId) : '' },
+        rdv, domiciles, sms: { tels: [p.tel, p.tel2].map(rpMobileNum).filter(Boolean), nbRdv: rpListeRdv(p).length } };
+    }
     case 'rdv': {
       const r = AG.rdv.find((x) => x.id === d.id);
       if (!r) throw new Error('Rendez-vous introuvable (supprimé ?).');
@@ -1626,7 +1647,7 @@ function validerSelection() {
   const el = m.el;
   const blocPatient = () => {
     const b = $('#vsPatient', el);
-    if (patient) { b.innerHTML = `<div class="ag-patient-carte"><div><b>${esc(agNomPatient(patient))}</b> <span class="small">${esc(agTel(patient.tel || ''))}</span></div><button class="btn sm" data-chg>Changer</button></div>`; $('[data-chg]', b).onclick = () => { patient = null; blocPatient(); }; }
+    if (patient) { b.innerHTML = `<div class="ag-patient-carte"><div><b>${esc(agNomPatient(patient))}</b> <span class="small">${agTelLien(patient, patient.tel)}</span></div><button class="btn sm" data-chg>Changer</button></div>`; $('[data-chg]', b).onclick = () => { patient = null; blocPatient(); }; }
     else {
       b.innerHTML = '<div class="ag-cherche"><input type="search" id="vsCherche" placeholder="Nom, prénom ou téléphone du patient" autocomplete="off"><div class="ag-resultats" id="vsRes" hidden></div></div>';
       bindRecherchePatient($('#vsCherche', b), $('#vsRes', b), (p) => { patient = p; sel.patientId = p.id; blocPatient(); },

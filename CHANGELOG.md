@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 2.0.6
+
+- **Clic sur le numéro d’un patient** (liste des patients, fiche, fenêtre de rendez-vous, patients non avertis) : menu **Appeler**, **SMS : rappel des prochains rendez-vous**, **SMS à compléter** (« Bonjour Mme NOM, » + signature du cabinet, il reste à écrire le message), **Copier le numéro**. Les SMS partent par le téléphone du cabinet. Numéro fixe : appel seulement. Même menu sur l’appli du téléphone (où l’on peut aussi envoyer le SMS depuis son propre téléphone).
+- **Jamais de surnom dans ce qui part chez le patient** : la liste des rendez-vous envoyée par SMS donne maintenant le nom complet du kiné (les surnoms restent pour l’affichage au cabinet).
+- **Soins à domicile reliés aux patients** : chaque demande est rattachée à une fiche patient (fiche existante du même nom, sinon créée avec le téléphone et l’adresse). La fiche patient montre ses soins à domicile (bouton « Soins à domicile… » pour en ajouter) ; la liste des patients les marque « 🏠 domicile ».
+- **Rappels : file d’attente des SMS par paquets** (heure, avancement, survol d’un paquet = ses patients), dans la fenêtre Rappels du PC et dans l’appli SMS (toucher un paquet pour voir ses patients).
+- **Accueil réorganisé** : Patients et rendez-vous (Agenda, Patients, Rappels, Soins à domicile, Messagerie), Remplacements (Planning, Nouveau contrat, Historique), Cabinet (Annuaire des kinés, Passe-plat, Paramètres). Nouvelles tuiles **Patients** et **Rappels** ; bouton Patients dans le menu du haut, rangé dans le même ordre. Une disposition personnalisée des tuiles repart de cette nouvelle organisation.
+- **Menus déroulants** à la place des boutons ou des cases rondes : kiné de l’agenda et filtre du planning sur le téléphone, destinataire WhatsApp, moyen d’envoi de la liste des rendez-vous, titulaire à qui envoyer une fiche de soins à domicile, rangement des copies de contrats.
+- **Téléphone** : nouvel écran **Patients** (recherche, fiche avec numéros, adresse, rendez-vous à venir, soins à domicile) ; accueil rangé par thème comme sur le PC.
+- **Appli SMS 1.2** : icône distincte (« BK » + bulle « SMS », bleu pétrole) et file d’attente des paquets. À réinstaller depuis l’écran « Rappels SMS » du téléphone.
+
 ## 2.0.5
 
 - **Alerte quand les téléphones ne peuvent pas joindre le PC** : si le port réseau de l’application est encore occupé (souvent par un reste de l’ancienne version après une mise à jour), un avertissement s’affiche sur l’accueil, dans la fenêtre du QR code de l’appli SMS et dans « Associer un téléphone ». Il indique quoi faire : fermer complètement l’application puis la rouvrir, ou redémarrer le PC. L’avertissement disparaît de lui-même dès que le port est libéré.

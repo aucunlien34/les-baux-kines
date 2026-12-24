@@ -19,6 +19,11 @@ function rpCompte() {
 }
 
 // Téléphone portable du patient (06, 07 ou +33 6/7) : le seul qui reçoit les SMS
+// Numéro de portable (06 / 07) normalisé, '' sinon
+function rpMobileNum(t) {
+  const n = String(t || '').replace(/[^\d+]/g, '').replace(/^\+33/, '0').replace(/^0033/, '0');
+  return /^0[67]\d{8}$/.test(n) ? n : '';
+}
 function rpMobile(p) {
   for (const t of [p && p.tel, p && p.tel2]) {
     const n = String(t || '').replace(/[^\d+]/g, '').replace(/^\+33/, '0').replace(/^0033/, '0');
@@ -69,6 +74,33 @@ function rpPaquetsSms(maintenant = new Date()) {
   const restants = items.filter((x) => !x.fait);
   const prochain = restants.find((x) => !x.libere);
   return { items, aEnvoyer: restants.filter((x) => x.libere), prochain: prochain ? prochain.heurePaquet : '', nbPaquets: items.length ? items[items.length - 1].paquet : 0 };
+}
+
+// File d'attente des SMS, paquet par paquet (fenêtre Rappels ; l'appli Android affiche la même)
+function rpFileSms() {
+  const rg = rpReglages(), groupes = [];
+  const dem = rpEnvoisSms();
+  if (dem.length) groupes.push({ paquet: 0, titre: 'Envois demandés', heure: 'au plus tôt', total: dem.length, envoyes: 0, libere: true,
+    patients: dem.map((e) => ({ nom: e.patient, quand: 'demandé à ' + e.heure, fait: false })) });
+  if (rg.sms) {
+    for (const x of rpPaquetsSms().items) {
+      let g = groupes.find((y) => y.paquet === x.paquet);
+      if (!g) groupes.push(g = { paquet: x.paquet, titre: 'Paquet ' + x.paquet, heure: x.heurePaquet, total: 0, envoyes: 0, libere: x.libere, patients: [] });
+      g.total++; if (x.fait) g.envoyes++;
+      g.patients.push({ nom: agNomPatient(x.p), quand: capitaliser(D.dayShort(x.r.date)) + ' ' + x.r.heure, fait: !!x.fait });
+    }
+  }
+  return groupes;
+}
+function rpFileHTML() {
+  const gs = rpFileSms();
+  if (!gs.length) return '';
+  return `<div class="rp-file"><h4>File d’attente des SMS <span class="muted small">— survolez un paquet pour voir ses patients</span></h4><div class="rp-paquets">${gs.map((g) => {
+    const fini = g.envoyes >= g.total, et = fini ? 'fini' : g.libere ? 'cours' : 'attente';
+    return `<div class="rp-paquet ${et}" tabindex="0"><b>${esc(g.titre)}</b><span>${esc(g.heure)}</span><span>${g.envoyes} / ${g.total} envoyé${g.envoyes > 1 ? 's' : ''}</span>
+      <span class="rp-et">${fini ? 'terminé ✓' : g.libere ? 'en cours' : 'en attente'}</span>
+      <div class="rp-pop">${g.patients.map((p) => `<div class="${p.fait ? 'fait' : ''}">${p.fait ? '✓' : '•'} <b>${esc(p.nom)}</b> <span class="muted">— ${esc(p.quand)}</span></div>`).join('')}</div></div>`;
+  }).join('')}</div></div>`;
 }
 
 const rpObjet = (id) => AG.rdv.find((x) => x.id === id) || AG.envois.find((x) => x.id === id) || null;
@@ -200,7 +232,8 @@ async function ouvrirRappels() {
         ${RPX.derniereErreur ? `<br><b style="color:var(--danger)">Dernière erreur : ${esc(RPX.derniereErreur)}</b>` : ''}
         ${c0.actif && nbMail ? ` <button class="btn sm primary" data-envoyer>Envoyer les ${nbMail} e-mail${nbMail > 1 ? 's' : ''} maintenant</button>` : ''}</div>` : ''}
       ${r0.sms ? (() => { const pk = rpPaquetsSms(); return `<div class="notice info">SMS : ${pk.nbPaquets ? `${pk.nbPaquets} paquet${pk.nbPaquets > 1 ? 's' : ''} (premiers rendez-vous d’abord), à partir de ${esc(r0.smsHeure)}. ` : ''}${pk.aEnvoyer.length ? `<b>${pk.aEnvoyer.length} SMS prêt${pk.aEnvoyer.length > 1 ? 's' : ''}</b> à envoyer depuis <b>Rappels SMS</b> sur le téléphone du cabinet.` : `${nbSms} à envoyer.`}${pk.prochain ? ` Prochain paquet à ${esc(pk.prochain)}.` : ''}<br>${RPX.smsApp ? `<b>Appli Android du cabinet</b> : envoi automatique, dernier contact à ${esc(RPX.smsApp.vu.slice(11, 16))}${RPX.smsApp.telephone ? ' (' + esc(RPX.smsApp.telephone) + ')' : ''}.` : 'Appli Android du cabinet pas encore connectée à ce PC : à installer depuis l’écran « Rappels SMS » du téléphone.'} <button type="button" class="btn sm" data-qrsms>Connecter l’appli SMS (QR code)</button></div>`; })() : ''}
-      ${(() => { const na = rpNonAvertis(); return na.length ? `<div class="notice alerte"><b>${na.length} patient${na.length > 1 ? 's' : ''} non averti${na.length > 1 ? 's' : ''}</b> — à appeler :<br>${na.map((x) => `${esc(capitaliser(D.dayShort(x.r.date)))} ${esc(x.r.heure)} · <b>${esc(agNomPatient(x.p))}</b> ${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => '📞 ' + esc(agTel(t))).join(' ')} <span class="muted">(${esc(x.raison)})</span>`).join('<br>')}</div>` : ''; })()}
+      ${r0.sms ? rpFileHTML() : ''}
+      ${(() => { const na = rpNonAvertis(); return na.length ? `<div class="notice alerte"><b>${na.length} patient${na.length > 1 ? 's' : ''} non averti${na.length > 1 ? 's' : ''}</b> — à appeler :<br>${na.map((x) => `${esc(capitaliser(D.dayShort(x.r.date)))} ${esc(x.r.heure)} · <b>${esc(agNomPatient(x.p))}</b> ${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')} <span class="muted">(${esc(x.raison)})</span>`).join('<br>')}</div>` : ''; })()}
       ${lignes.length ? `<table class="list"><thead><tr><th>Rendez-vous</th><th>Patient</th>${r0.mail ? '<th>E-mail</th>' : ''}${r0.sms ? '<th>SMS</th>' : ''}</tr></thead><tbody>
         ${lignes.map((x) => `<tr><td>${esc(capitaliser(D.dayShort(x.r.date)))} ${esc(x.r.heure)} <span class="muted small">${esc(nomCourt(P.get(x.r.praticienId)))}</span></td><td>${esc(agNomPatient(x.p))}</td>${r0.mail ? `<td>${etat(x, 'mail')}</td>` : ''}${r0.sms ? `<td>${etat(x, 'sms')}</td>` : ''}</tr>`).join('')}
       </tbody></table>` : '<p class="muted">Aucun rendez-vous à rappeler pour l’instant.</p>'}
@@ -265,13 +298,13 @@ function rappelsMobile(d) {
     const p = agPatient(d.patientId);
     if (!p) throw new Error('Patient introuvable.');
     const o = { prat: d.prat !== false, mat: !!d.mat };
-    return { sms: rpTexteListe(p, o, 'sms'), mail: rpTexteListe(p, o, 'mail'), sujet: RP_SUJET_LISTE, tel: rpMobile(p), email: rpMailOk(p.email) ? p.email.trim() : '', nb: rpListeRdv(p).length,
+    return { sms: rpTexteListe(p, o, 'sms'), mail: rpTexteListe(p, o, 'mail'), sujet: RP_SUJET_LISTE, tel: rpMobile(p), tels: [p.tel, p.tel2].map(rpMobileNum).filter(Boolean), libre: rpTexteLibre(p), email: rpMailOk(p.email) ? p.email.trim() : '', nb: rpListeRdv(p).length,
       cabinetSms: true, cabinetMail: !!(rpCompte().host && rpCompte().from) };
   }
   if (d.action === 'listeEnvoyer') {
     const p = agPatient(d.patientId);
     if (!p) throw new Error('Patient introuvable.');
-    return rpEnvoyerListe(p, d.canal, String(d.texte || ''), d.telephone ? 'Téléphone ' + d.telephone : 'Téléphone');
+    return rpEnvoyerListe(p, d.canal, String(d.texte || ''), d.telephone ? 'Téléphone ' + d.telephone : 'Téléphone', d.tel);
   }
   if (d.action === 'rappelSmsEchec') {
     // L'appli Android n'a pas pu envoyer : le rendez-vous repasse « à envoyer » (3 essais au plus)
@@ -352,12 +385,19 @@ function rpTexteListe(p, { prat = true, mat = false } = {}, canal = 'sms') {
   const h = (x) => (Number(x.slice(0, 2)) + ' h ' + x.slice(3, 5)).replace(/ h 00$/, ' h');
   const lignes = rpListeRdv(p).map((r) => {
     const t = P.get(r.praticienId), mats = mat ? (r.materiels || []).map((id) => (rg.materiels.find((m) => m.id === id) || {}).nom).filter(Boolean) : [];
-    return (canal === 'mail' ? '    ' : '- ') + capitaliser(D.dayShort(r.date)) + ' à ' + h(r.heure) + (prat && t ? ' avec ' + (canal === 'mail' ? P.display(t) : nomCourt(t)) : '') + (mats.length ? ' (' + mats.join(', ') + ')' : '');
+    return (canal === 'mail' ? '    ' : '- ') + capitaliser(D.dayShort(r.date)) + ' à ' + h(r.heure) + (prat && t ? ' avec ' + P.display(t) : '') + (mats.length ? ' (' + mats.join(', ') + ')' : '');
   });
-  const qui = [p.civilite, (p.nom || '').toUpperCase()].filter(Boolean).join(' ');
+  const qui = rpQui(p);
   if (!lignes.length) return '';
   if (canal === 'mail') return `Bonjour ${qui},\n\nVoici vos prochains rendez-vous de kinésithérapie :\n\n${lignes.join('\n')}\n\nEn cas d’empêchement, merci de nous prévenir au plus tôt${rp.tel ? ' au ' + rp.tel : ''}.\n\nÀ bientôt,\n${rp.cabinet || ''}\n${rp.adresse || ''}`.trim();
   return `Bonjour ${qui}, vos prochains rendez-vous :\n${lignes.join('\n')}\n${rp.tel ? 'Empêchement : ' + rp.tel + '. ' : ''}${rp.cabinet || ''}`.trim();
+}
+// Formule d'appel du patient (jamais de surnom : ils ne servent qu'au cabinet)
+const rpQui = (p) => [p.civilite, (p.nom || '').toUpperCase()].filter(Boolean).join(' ');
+// SMS « à compléter » : formule d'appel + signature du cabinet, la ligne du milieu est à écrire
+function rpTexteLibre(p) {
+  const rp = rpReglages();
+  return `Bonjour ${rpQui(p)},\n\n\n${rp.cabinet || ''}`;
 }
 // SMS demandés (liste de rendez-vous) en attente du téléphone du cabinet
 function rpEnvoisSms() {
@@ -365,11 +405,12 @@ function rpEnvoisSms() {
     .map((e) => ({ id: e.id, date: '', jour: 'envoi demandé', heure: (e.le || '').slice(11, 16), patient: e.patientNom || '', tel: e.tel, kine: e.par || '', texte: e.texte, fait: '', paquet: 0, heurePaquet: '', libere: true, envoi: true }));
 }
 // canal : cabinetSms (téléphone du cabinet), cabinetMail (e-mail envoyé par ce PC)
-async function rpEnvoyerListe(p, canal, texte, par) {
+async function rpEnvoyerListe(p, canal, texte, par, telChoisi) {
   const now = agNow();
   if (!texte.trim()) throw new Error('Aucun rendez-vous à venir pour ce patient.');
   if (canal === 'cabinetSms') {
-    const tel = rpMobile(p);
+    const choisi = rpMobileNum(telChoisi);
+    const tel = choisi && [p.tel, p.tel2].some((x) => rpMobileNum(x) === choisi) ? choisi : rpMobile(p);
     if (!tel) throw new Error('Pas de numéro de portable pour ce patient.');
     AG.envois.push({ id: 'en' + uid(), type: 'sms', patientId: p.id, patientNom: agNomPatient(p), tel, texte: texte.trim(), par, le: now, maj: now });
     await agEnregistrer();
@@ -387,36 +428,35 @@ async function rpEnvoyerListe(p, canal, texte, par) {
 }
 
 // Fenêtre « Envoyer ses rendez-vous » (fiche patient, PC)
-function ouvrirEnvoiRdv(p) {
+function ouvrirEnvoiRdv(p, opts = {}) {
   const nb = rpListeRdv(p).length;
   if (!nb) return toast('Aucun rendez-vous à venir pour ce patient.', 'err');
-  const tel = rpMobile(p), mail = rpMailOk(p.email) ? p.email.trim() : '', compte = rpCompte();
+  const tel = rpMobileNum(opts.tel) || rpMobile(p), mail = rpMailOk(p.email) ? p.email.trim() : '', compte = rpCompte();
   const canaux = [
     ['cabinetSms', 'SMS par le téléphone du cabinet', tel ? tel : 'pas de portable', !!tel],
     ['cabinetMail', 'E-mail envoyé par ce PC', mail ? (compte.host && compte.from ? mail : 'compte d’envoi non réglé sur ce PC (Rappels → Réglages)') : 'pas d’e-mail', !!(mail && compte.host && compte.from)],
     ['mailto', 'E-mail avec ma messagerie', mail || 'pas d’e-mail', !!mail],
   ];
-  const premier = (canaux.find((c) => c[3]) || [''])[0];
+  const premier = ((opts.canal && canaux.find((c) => c[0] === opts.canal && c[3])) || canaux.find((c) => c[3]) || [''])[0];
   const pref = (() => { try { return JSON.parse(localStorage.getItem('lbk-impr-rdv') || '{}'); } catch { return {}; } })();
   const m = modal({
     title: 'Envoyer ses rendez-vous à ' + agNomPatient(p),
     wide: true,
     body: `<p>${nb} rendez-vous à venir.</p>
-      <div class="field"><span>Envoyer par</span><div class="ag-jours" style="flex-direction:column;align-items:flex-start;gap:6px">
-        ${canaux.map(([v, lib, info, ok]) => `<label class="${ok ? '' : 'muted'}"><input type="radio" name="evCanal" value="${v}" ${v === premier ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${esc(lib)} <span class="muted small">— ${esc(info)}</span></label>`).join('')}</div></div>
+      <label class="field"><span>Envoyer par</span><select id="evCanal">${canaux.map(([v, lib, info, ok]) => `<option value="${v}" ${v === premier ? 'selected' : ''} ${ok ? '' : 'disabled'}>${esc(lib)} — ${esc(info)}</option>`).join('')}</select></label>
       <div class="ag-jours" style="margin-top:8px"><label><input type="checkbox" id="evPrat" ${pref.prat !== false ? 'checked' : ''}> Praticien</label><label><input type="checkbox" id="evMat" ${pref.mat !== false ? 'checked' : ''}> Matériel</label></div>
       <label class="field" style="margin-top:8px"><span>Message <span class="muted small" id="evNb"></span></span><textarea id="evTxt" rows="9"></textarea></label>`,
     footer: '<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Envoyer</button>',
   });
   const el = m.el;
-  const canal = () => (($('input[name="evCanal"]:checked', el) || {}).value || '');
+  const canal = () => { const s = $('#evCanal', el); return s && !s.options[s.selectedIndex].disabled ? s.value : ''; };
   const maj = () => {
     const c = canal(), o = { prat: $('#evPrat', el).checked, mat: $('#evMat', el).checked };
     $('#evTxt', el).value = rpTexteListe(p, o, c === 'cabinetSms' ? 'sms' : 'mail');
     majNb();
   };
   const majNb = () => { const n = $('#evTxt', el).value.length; $('#evNb', el).textContent = canal() === 'cabinetSms' ? `(${n} caractères${n > 160 ? ', ' + Math.ceil(n / 153) + ' SMS' : ''})` : ''; };
-  $$('input[name="evCanal"], #evPrat, #evMat', el).forEach((i) => i.onchange = maj);
+  $$('#evCanal, #evPrat, #evMat', el).forEach((i) => i.onchange = maj);
   $('#evTxt', el).oninput = majNb;
   maj();
   $('[data-c]', el).onclick = () => m.close();
@@ -425,8 +465,75 @@ function ouvrirEnvoiRdv(p) {
     if (!c) return toast('Aucun moyen d’envoi pour ce patient (portable ou e-mail).', 'err');
     if (c === 'mailto') { api.openUrl('mailto:' + encodeURIComponent(mail) + '?subject=' + encodeURIComponent(RP_SUJET_LISTE) + '&body=' + encodeURIComponent(txt)); m.close(); return; }
     const b = $('[data-ok]', el); b.disabled = true;
-    try { const r = await rpEnvoyerListe(p, c, txt, agMoiNom()); toast(r.message, 'ok'); m.close(); }
+    try { const r = await rpEnvoyerListe(p, c, txt, agMoiNom(), tel); toast(r.message, 'ok'); m.close(); }
     catch (e) { toast(e.message, 'err'); b.disabled = false; }
+  };
+}
+
+// SMS « à compléter » envoyé par le téléphone du cabinet (clic sur le numéro du patient)
+function ouvrirSmsLibre(p, tel0) {
+  const tel = rpMobileNum(tel0) || rpMobile(p);
+  if (!tel) return toast('Pas de numéro de portable pour ce patient.', 'err');
+  const modele = rpTexteLibre(p);
+  const m = modal({
+    title: 'SMS à ' + agNomPatient(p),
+    body: `<p class="muted small" style="margin-top:0">Envoyé par le téléphone du cabinet au <b>${esc(agTel(tel))}</b>. Complétez le message :</p>
+      <textarea id="slTxt" rows="7" style="width:100%"></textarea><div class="muted small" id="slNb"></div>`,
+    footer: '<button class="btn" data-copie>📋 Copier</button><span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Envoyer</button>',
+  });
+  const el = m.el, ta = $('#slTxt', el);
+  ta.value = modele;
+  const pos = modele.indexOf('\n\n') + 2;
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(pos, pos); }, 30);
+  const nb = () => { const n = ta.value.length; $('#slNb', el).textContent = `${n} caractères${n > 160 ? ', ' + Math.ceil(n / 153) + ' SMS' : ''}`; };
+  ta.oninput = nb; nb();
+  $('[data-c]', el).onclick = () => m.close();
+  $('[data-copie]', el).onclick = async () => { try { await api.copyText(ta.value); toast('Message copié.', 'ok'); } catch {} };
+  $('[data-ok]', el).onclick = async () => {
+    if (ta.value.replace(/\s+/g, ' ').trim() === modele.replace(/\s+/g, ' ').trim()) return toast('Complétez le message avant de l’envoyer.', 'err');
+    const b = $('[data-ok]', el); b.disabled = true;
+    try { const r = await rpEnvoyerListe(p, 'cabinetSms', ta.value, agMoiNom(), tel); toast(r.message, 'ok'); m.close(); }
+    catch (e) { toast(e.message, 'err'); b.disabled = false; }
+  };
+}
+
+// Clic sur le numéro d'un patient : appeler, SMS de rappel des prochains rendez-vous, SMS à compléter
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('[data-tel-p]');
+  if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  rpMenuTel(a);
+}, true);
+function rpMenuTel(a) {
+  const p = agPatient(a.dataset.telP);
+  if (!p) return;
+  const num = a.dataset.tel, mob = rpMobileNum(num), nbRdv = rpListeRdv(p).length;
+  $$('.menu-tel').forEach((x) => x.remove());
+  const menu = document.createElement('div');
+  menu.className = 'menu-tel';
+  menu.innerHTML = `<div class="menu-tel-tete">${esc(agNomPatient(p))} · ${esc(agTel(num))}</div>
+    <button data-mt="appel">📞 Appeler</button>
+    <button data-mt="rappel" ${mob && nbRdv ? '' : 'disabled'}>💬 SMS : rappel des prochains rendez-vous<span>${!mob ? 'pas un portable' : nbRdv ? nbRdv + ' à venir' : 'aucun rendez-vous à venir'}</span></button>
+    <button data-mt="libre" ${mob ? '' : 'disabled'}>✏️ SMS à compléter<span>${mob ? 'bonjour + signature du cabinet' : 'pas un portable'}</span></button>
+    <button data-mt="copie">📋 Copier le numéro</button>`;
+  document.body.appendChild(menu);
+  const r = a.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+  menu.style.top = (r.bottom + h + 8 > innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  const fermer = () => { menu.remove(); document.removeEventListener('mousedown', dehors, true); window.removeEventListener('blur', fermer); };
+  const dehors = (e) => { if (!menu.contains(e.target)) fermer(); };
+  setTimeout(() => { document.addEventListener('mousedown', dehors, true); window.addEventListener('blur', fermer); }, 0);
+  menu.onclick = async (e) => {
+    const b = e.target.closest('[data-mt]');
+    if (!b || b.disabled) return;
+    fermer();
+    const k = b.dataset.mt;
+    if (k === 'appel') {
+      try { await api.openUrl('tel:' + String(num).replace(/[^\d+]/g, '')); toast(`Appel du ${agTel(num)} : si rien ne s’ouvre (pas d’appli d’appel sur ce PC), composez-le sur le téléphone.`, 'ok'); }
+      catch { toast(`Pas d’appli d’appel sur ce PC : composez le ${agTel(num)}.`); }
+    } else if (k === 'rappel') ouvrirEnvoiRdv(p, { canal: 'cabinetSms', tel: mob });
+    else if (k === 'libre') ouvrirSmsLibre(p, mob);
+    else { try { await api.copyText(agTel(num)); toast('Numéro copié : ' + agTel(num), 'ok'); } catch { toast(agTel(num)); } }
   };
 }
 

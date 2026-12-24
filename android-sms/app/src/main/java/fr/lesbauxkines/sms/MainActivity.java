@@ -29,6 +29,7 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -39,7 +40,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     static final int ACCENT = Color.rgb(47, 111, 115), FOND = Color.rgb(246, 243, 238), TEXTE = Color.rgb(42, 40, 37), GRIS = Color.rgb(107, 101, 92), ROUGE = Color.rgb(166, 61, 50);
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private TextView etat, journal, autorisations;
+    private TextView etat, journal, autorisations, fileInfo;
+    private LinearLayout file;
     private EditText champPc, champCode;
     private CheckBox actif;
     private Button btnSms, btnBatterie;
@@ -113,6 +115,13 @@ public class MainActivity extends Activity {
         maint.setOnClickListener(v -> verifier(true));
         l.addView(maint, marge());
 
+        l.addView(texte("File d'attente", 18, TEXTE, true), marge());
+        fileInfo = texte("", 13, GRIS, false);
+        l.addView(fileInfo);
+        file = new LinearLayout(this);
+        file.setOrientation(LinearLayout.VERTICAL);
+        l.addView(file, marge());
+
         l.addView(texte("Connexion au PC", 18, TEXTE, true), marge());
         l.addView(texte("Sur le PC : Agenda → Rappels → « Connecter l'appli SMS (QR code) », puis scannez le QR code affiché.", 13, GRIS, false));
         Button scan = bouton("Scanner le QR code du PC", true);
@@ -157,6 +166,7 @@ public class MainActivity extends Activity {
         etat.setText(b.toString());
         etat.setTextColor(Config.etat(this, "erreur").isEmpty() ? TEXTE : ROUGE);
         journal.setText(Config.journalTexte(this));
+        dessinerFile();
         actif.setChecked(Config.actif(this));
     }
 
@@ -224,6 +234,37 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int rc, String[] p, int[] g) { rafraichir(); }
+
+    /** Paquets de SMS : heure, avancement ; toucher un paquet affiche ses patients. */
+    private void dessinerFile() {
+        file.removeAllViews();
+        JSONArray a;
+        try { a = new JSONArray(Config.etat(this, "file").isEmpty() ? "[]" : Config.etat(this, "file")); } catch (Exception e) { a = new JSONArray(); }
+        String le = Config.etat(this, "fileLe");
+        fileInfo.setText(a.length() == 0 ? "Aucun SMS en attente" + (le.isEmpty() ? "." : " (au " + le + ").") : "Mise à jour : " + le + ". Touchez un paquet pour voir ses patients.");
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject q = a.optJSONObject(i);
+            if (q == null) continue;
+            int p = q.optInt("paquet"), total = q.optInt("total"), env = q.optInt("envoyes");
+            boolean fini = env >= total, libere = q.optBoolean("libere");
+            String titre = (p == 0 ? "Envois demandés" : "Paquet " + p + " · " + q.optString("heure"))
+                    + "\n" + env + " / " + total + " envoyé" + (env > 1 ? "s" : "")
+                    + " · " + (fini ? "terminé ✓" : libere ? "en cours" : "en attente");
+            TextView v = carte(file);
+            v.setText(titre);
+            v.setTextColor(fini ? GRIS : TEXTE);
+            if (!fini && libere) ((GradientDrawable) v.getBackground()).setStroke(dp(2), ACCENT);
+            JSONArray pats = q.optJSONArray("patients");
+            final String liste = pats == null ? "" : joindre(pats);
+            final String t = p == 0 ? "Envois demandés" : "Paquet " + p + " (" + q.optString("heure") + ")";
+            v.setOnClickListener(x -> new android.app.AlertDialog.Builder(this).setTitle(t).setMessage(liste.isEmpty() ? "—" : liste).setPositiveButton("Fermer", null).show());
+        }
+    }
+    private static String joindre(JSONArray a) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < a.length(); i++) b.append(a.optString(i)).append('\n');
+        return b.toString().trim();
+    }
 
     // ---------- petits outils d'interface ----------
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }

@@ -6,6 +6,42 @@ const JOURS_DOM = [['1', 'Lun', 'lundi'], ['2', 'Mar', 'mardi'], ['3', 'Mer', 'm
 const domFreq = (x) => Math.max(1, Math.min(5, Number(x.frequence) || 1));
 const domPris = (x) => JOURS_DOM.filter(([j]) => x.jours && x.jours[j] && P.get(x.jours[j])).length;
 const domAPourvoir = () => S.data.domiciles.filter((x) => !x.termine && domPris(x) < domFreq(x)).length;
+// ---------------- Soins à domicile ↔ fiches patients de l'agenda ----------------
+const domDuPatient = (id) => (S.data && S.data.domiciles ? S.data.domiciles.filter((x) => x.patientId === id) : []);
+const domCle = (s) => norm(String(s || '')).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
+// Relie la demande à une fiche patient (existante : même nom, ou création). Renvoie true si l'agenda a changé.
+function domLierPatient(x, idNouveau) {
+  if (typeof AG === 'undefined' || !AG || !x.patient) return false;
+  const now = agNow();
+  let p = x.patientId ? agPatient(x.patientId) : null;
+  if (!p) {
+    const cle = domCle(x.patient.replace(/^(mme|m\.|mr|madame|monsieur)\s+/i, ''));
+    const chiffres = String(x.telephone || '').replace(/\D/g, '');
+    const memes = AG.patients.filter((q) => domCle(`${q.nom} ${q.prenom}`) === cle);
+    p = memes.find((q) => chiffres && `${q.tel || ''} ${q.tel2 || ''}`.replace(/\D/g, '').includes(chiffres)) || (memes.length === 1 ? memes[0] : null);
+    if (p) { x.patientId = p.id; }
+    else {
+      const n = devinerNouveau(x.patient.replace(/^(mme|m\.|mr|madame|monsieur)\s+/i, ''));
+      p = { id: idNouveau || 'pd' + x.id, civilite: '', nom: n.nom, prenom: n.prenom, naissance: '', tel: x.telephone || '', tel2: '', email: '', adresse: adresseComplete(x).replace(/\s*\n\s*/g, ', '), kineId: '', note: '', creeLe: now, maj: now, creePar: 'Soins à domicile' };
+      AG.patients.push(p); x.patientId = p.id;
+      return true;
+    }
+  }
+  // Coordonnées manquantes sur la fiche : reprises de la demande
+  let modif = false;
+  if (!p.tel && !p.tel2 && x.telephone) { p.tel = x.telephone; modif = true; }
+  if (!p.adresse && x.adresse) { p.adresse = adresseComplete(x).replace(/\s*\n\s*/g, ', '); modif = true; }
+  if (modif) p.maj = now;
+  return modif;
+}
+// Anciennes demandes (avant 2.0.6) : reliées une fois à une fiche patient
+async function domLierTous() {
+  if (typeof AG === 'undefined' || !AG || !S.data || !S.data.domiciles) return;
+  let ag = false, data = false;
+  for (const x of S.data.domiciles) { if (x.patientId || !x.patient) continue; if (domLierPatient(x)) ag = true; data = true; }
+  if (ag) await agEnregistrer();
+  if (data) await persist();
+}
 const initiales = (p) => (p ? `${(p.prenom || '').charAt(0)}${(p.nom || '').charAt(0)}`.toUpperCase() : '?');
 
 function renderDomiciles(main) {
@@ -159,19 +195,21 @@ function envoyerFiche(x) {
   const m = modal({
     title: 'Envoyer la fiche par e-mail',
     body: `<p class="muted" style="margin-top:0">Patient : <b>${esc(x.patient || '—')}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}. Choisissez le titulaire : le message s’ouvre dans votre messagerie, déjà rédigé, pour le relire avant de l’envoyer.</p>
-      <div class="mail-choix">${titus.map((t) => `<label class="mail-dest"><input type="radio" name="dest" value="${t.id}" ${t.id === defaut ? 'checked' : ''}>
-        <span><b>${esc(P.display(t))}</b><br><span class="small ${t.email ? 'muted' : 'warn'}">${t.email ? esc(t.email) : 'Pas d’adresse e-mail : à compléter dans l’annuaire (sinon, saisissez-la dans la messagerie)'}</span></span></label>`).join('')}</div>
+      <label class="field"><span>Titulaire</span><select id="domDest">${titus.map((t) => `<option value="${t.id}" ${t.id === defaut ? 'selected' : ''}>${esc(P.display(t))}${t.email ? ' — ' + esc(t.email) : ''}</option>`).join('')}</select></label>
+      <div class="small warn" id="domDestInfo" hidden>Pas d’adresse e-mail : à compléter dans l’annuaire (sinon, saisissez-la dans la messagerie).</div>
       <div class="notice info mail-info" hidden style="margin-top:12px"></div>`,
     footer: '<button class="btn" data-c>Annuler</button><button class="btn" data-copy>📋 Copier le message</button><button class="btn primary" data-go>✉ Ouvrir le message</button>',
   });
   const info = $('.mail-info', m.el), go = $('[data-go]', m.el), copy = $('[data-copy]', m.el);
+  const majDest = () => { const t = P.get($('#domDest', m.el).value); $('#domDestInfo', m.el).hidden = !t || !!t.email; };
+  $('#domDest', m.el).onchange = majDest; majDest();
   const montrer = (html) => { info.innerHTML = html; info.hidden = false; };
   const sansMessagerie = (html) => {
     go.style.display = 'none'; copy.classList.add('primary');
     montrer(html);
   };
   const preparer = () => {
-    const t = P.get(($('input[name=dest]:checked', m.el) || {}).value);
+    const t = P.get(($('#domDest', m.el) || {}).value);
     const sujet = 'Soins à domicile : ' + (x.patient || 'patient') + (x.postOp ? ' (post-op)' : '') + (x.dateDebut ? ' – début ' + D.fr(x.dateDebut) : '');
     return { t, sujet, texte: ficheMailTexte(x, t) };
   };
@@ -228,9 +266,9 @@ async function basculerJour(id, j) {
   render();
 }
 
-function openDomicileEditor(item) {
+function openDomicileEditor(item, pre) {
   const isNew = !item;
-  const x = item ? structuredClone(item) : { id: uid(), patient: '', telephone: '', adresse: '', ville: '', dateAppel: D.today(), dateDebut: '', motif: '', postOp: false, frequence: 2, jours: {}, termine: '', notes: '' };
+  const x = item ? structuredClone(item) : { id: uid(), patient: '', telephone: '', adresse: '', ville: '', dateAppel: D.today(), dateDebut: '', motif: '', postOp: false, frequence: 2, jours: {}, termine: '', notes: '', ...(pre || {}) };
   const adr0 = separerAdresse(x);
   const m = modal({
     title: isNew ? 'Nouvelle demande de soins à domicile' : x.patient,
@@ -282,9 +320,13 @@ function openDomicileEditor(item) {
       if (!await ask({ title: 'Fréquence réduite', message: `${pris.length} jours sont déjà pris. Les jours suivants seront libérés : <b>${esc(noms)}</b>.`, ok: 'Continuer' })) return false;
       enTrop.forEach((j) => delete x.jours[j]);
     }
+    // Fiche patient : reliée (ou créée) ; fiche supprimée entre-temps : nouvelle fiche
+    if (x.patientId && typeof AG !== 'undefined' && AG && !agPatient(x.patientId)) delete x.patientId;
+    const agModif = domLierPatient(x, x.patientId ? undefined : 'pd' + uid());
     const i = S.data.domiciles.findIndex((d) => d.id === x.id);
     if (i >= 0) S.data.domiciles[i] = x; else S.data.domiciles.push(x);
     await persist();
+    if (agModif) await agEnregistrer();
     return true;
   };
   $('[data-cancel]', m.el).onclick = () => m.close();

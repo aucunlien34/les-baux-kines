@@ -248,23 +248,28 @@ function accueil() {
   const aSigner = e.contrats.filter((c) => !c.signe).length;
   const aPourvoir = e.domiciles.filter((x) => x.aPourvoir > 0).length;
   $('#ecran').innerHTML = `
+    <h2 class="acc-theme">Patients et rendez-vous</h2>
     ${e.agenda ? `<button class="tuile" id="tAgenda"><span class="ico">🗓️</span><span><b>Agenda</b>
       <span class="muted small">${e.agenda.aujourdhui} rendez-vous aujourd’hui au cabinet</span></span></button>
-    <button class="tuile" id="tMsg"><span class="ico">💬</span><span><b>Messagerie</b>
+    <button class="tuile" id="tPat"><span class="ico">🧑‍⚕️</span><span><b>Patients</b>
+      <span class="muted small">Fiches, rendez-vous à venir, appel et SMS</span></span></button>` : ''}
+    <button class="tuile" id="tDom"><span class="ico">🏠</span><span><b>Soins à domicile</b>
+      <span class="muted small">${e.domiciles.length ? e.domiciles.length + ' demande' + (e.domiciles.length > 1 ? 's' : '') + ' en cours' + (aPourvoir ? ' · ' + aPourvoir + ' à pourvoir' : '') : 'Aucune demande en cours'} — envoi par WhatsApp</span></span></button>
+    ${e.agenda ? `<button class="tuile" id="tMsg"><span class="ico">💬</span><span><b>Messagerie</b>
       <span class="muted small" id="tMsgInfo">Secrétariat et kinés du cabinet</span></span></button>
     ${e.agenda.rappelsSms !== undefined ? `<button class="tuile" id="tSms"><span class="ico">📨</span><span><b>Rappels SMS</b>
       <span class="muted small">${e.agenda.rappelsSms ? `<b style="color:var(--danger)">${e.agenda.rappelsSms} SMS à envoyer</b>` : 'Rien à envoyer pour l’instant'}</span></span></button>` : ''}` : ''}
-    <button class="tuile" id="tScan"><span class="ico">📄</span><span><b>Scanner un contrat signé</b>
-      <span class="muted small">${aSigner ? aSigner + ' contrat' + (aSigner > 1 ? 's' : '') + ' en attente de signature' : 'Aucun contrat en attente'}</span></span></button>
-    <button class="tuile" id="tBureau"><span class="ico">🖨️</span><span><b>Scanner vers le Bureau</b>
-      <span class="muted small">Le téléphone sert de scanner : le PDF est déposé sur le Bureau du PC</span></span></button>
+    <h2 class="acc-theme">Remplacements</h2>
     <button class="tuile" id="tPlan"><span class="ico">📅</span><span><b>Planning des absences</b>
       <span class="muted small">${!e.planning ? 'Mettez à jour Les Baux Kinés sur le PC' : e.planning.aRemplacer ? e.planning.aRemplacer + ' absence' + (e.planning.aRemplacer > 1 ? 's' : '') + ' à remplacer' : 'Toutes les absences à venir sont remplacées'}</span></span></button>
-    <button class="tuile" id="tDom"><span class="ico">🏠</span><span><b>Soins à domicile</b>
-      <span class="muted small">${e.domiciles.length ? e.domiciles.length + ' demande' + (e.domiciles.length > 1 ? 's' : '') + ' en cours' + (aPourvoir ? ' · ' + aPourvoir + ' à pourvoir' : '') : 'Aucune demande en cours'} — envoi par WhatsApp</span></span></button>
+    <button class="tuile" id="tScan"><span class="ico">📄</span><span><b>Scanner un contrat signé</b>
+      <span class="muted small">${aSigner ? aSigner + ' contrat' + (aSigner > 1 ? 's' : '') + ' en attente de signature' : 'Aucun contrat en attente'}</span></span></button>
+    <h2 class="acc-theme">Cabinet</h2>
+    <button class="tuile" id="tBureau"><span class="ico">🖨️</span><span><b>Scanner vers le Bureau</b>
+      <span class="muted small">Le téléphone sert de scanner : le PDF est déposé sur le Bureau du PC</span></span></button>
     <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et déposés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
-  if ($('#tAgenda')) { $('#tAgenda').onclick = () => { A_.date = null; A_.jour = null; aller(ecranAgenda); }; $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); }
+  if ($('#tAgenda')) { $('#tAgenda').onclick = () => { A_.date = null; A_.jour = null; aller(ecranAgenda); }; $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); }
   $('#tDom').onclick = () => aller(ecranDomiciles);
   $('#tPlan').onclick = () => { if (e.planning) aller(ecranPlanning); else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
   $('#tBureau').onclick = () => { viderPages(); S.nomScan = ''; aller(ecranBureau); };
@@ -695,10 +700,7 @@ function ecranWhatsApp(id) {
   const texte = () => (dest && dest.prenom ? `Bonjour ${dest.prenom},\n\n` : '') + x.texte;
   $('#ecran').innerHTML = `
     <h2>Destinataire</h2>
-    <div class="choix" id="dest">
-      <button class="on" data-t="">Choisir dans WhatsApp</button>
-      ${titus.map((t) => `<button data-t="${esc(t.id)}" style="--c:${esc(t.couleur)}"><i></i>${esc(t.nom)}</button>`).join('')}
-    </div>
+    <select class="champ" id="dest"><option value="">Choisir dans WhatsApp</option>${titus.map((t) => `<option value="${esc(t.id)}">${esc(t.nom)}</option>`).join('')}</select>
     <p class="muted small" id="destInfo">WhatsApp s’ouvrira pour choisir la conversation (personne ou groupe du cabinet).</p>
     <h2>Message</h2>
     <textarea id="msg">${esc(texte())}</textarea>
@@ -709,14 +711,13 @@ function ecranWhatsApp(id) {
     // Lien de l'application WhatsApp (ouvre directement l'appli installée sur le téléphone)
     $('#wa').href = 'whatsapp://send?' + (num ? 'phone=' + num + '&' : '') + 'text=' + encodeURIComponent($('#msg').value);
   };
-  $$('#dest button').forEach((b) => b.onclick = () => {
-    $$('#dest button').forEach((x2) => x2.classList.toggle('on', x2 === b));
-    dest = titus.find((t) => t.id === b.dataset.t) || null;
+  $('#dest').onchange = (ev) => {
+    dest = titus.find((t) => t.id === ev.target.value) || null;
     $('#msg').value = texte();
     $('#destInfo').textContent = !dest ? 'WhatsApp s’ouvrira pour choisir la conversation (personne ou groupe du cabinet).'
       : dest.tel ? `La conversation avec ${dest.nom} s’ouvrira directement.` : `Pas de numéro de portable pour ${dest.nom} dans l’annuaire du PC : choisissez la conversation dans WhatsApp.`;
     majLien();
-  });
+  };
   $('#msg').oninput = majLien;
   $('#copier').onclick = () => {
     const t = $('#msg');
@@ -797,8 +798,7 @@ function ecranPlanning() {
     <div class="pm-nav"><button class="btn" id="pmPrec" aria-label="Mois précédent">‹</button>
       <b>${capitale(MOIS_FR[m])} ${y}</b>
       <button class="btn" id="pmSuiv" aria-label="Mois suivant">›</button></div>
-    ${titus.length > 1 ? `<div class="choix pm-filtre"><button data-f="" class="${P_.filtre ? '' : 'on'}">Tous</button>
-      ${titus.map((t) => `<button data-f="${esc(t.id)}" class="${P_.filtre === t.id ? 'on' : ''}" style="--c:${esc(t.couleur)}"><i></i>${esc(t.prenom || t.nom)}</button>`).join('')}</div>` : ''}
+    ${titus.length > 1 ? `<select class="champ pm-filtre" id="pmFiltre" aria-label="Titulaire"><option value="">Tous les titulaires</option>${titus.map((t) => `<option value="${esc(t.id)}" ${P_.filtre === t.id ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>` : ''}
     <div class="pm-grille">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j, i) => `<div class="pm-h${i >= 5 ? ' pm-we' : ''}">${j}</div>`).join('')}${cells}</div>
     <div class="pm-leg"><span><i></i>remplacé</span><span><i class="pm-nr"></i>non remplacé</span><span><i class="pm-sans"></i>pas de remplacement</span><span><i class="pm-vacleg"></i>vacances scolaires</span></div>
     <div id="pmJour"></div>
@@ -809,7 +809,7 @@ function ecranPlanning() {
   $('#pmPrec').disabled = k(d1) <= min; $('#pmSuiv').disabled = k(d1) >= max;
   $('#pmPrec').onclick = () => changer(-1);
   $('#pmSuiv').onclick = () => changer(1);
-  $$('[data-f]').forEach((b) => b.onclick = () => { P_.filtre = b.dataset.f; try { localStorage.setItem('lbk-plan-filtre', P_.filtre); } catch {} ecranPlanning(); });
+  if ($('#pmFiltre')) $('#pmFiltre').onchange = (e) => { P_.filtre = e.target.value; try { localStorage.setItem('lbk-plan-filtre', P_.filtre); } catch {} ecranPlanning(); };
   $$('[data-j]').forEach((b) => b.onclick = () => { P_.jour = P_.jour === b.dataset.j ? null : b.dataset.j; ecranPlanning(); if (P_.jour) $('#pmJour').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
   // Balayage horizontal sur la grille : mois précédent / suivant
   const g = $('.pm-grille');
@@ -874,7 +874,7 @@ async function ecranAgenda() {
   // Rendez-vous et créneaux libres, dans l'ordre de la journée
   const lignes = [...j.rdv.map((r) => ({ t: r.heure, r })), ...j.libres.map((l) => ({ t: l.debut, l }))].sort((a, b) => a.t.localeCompare(b.t) || (a.r ? -1 : 1));
   ecran.innerHTML = `
-    <div class="choix ag-kines">${j.praticiens.map((t) => `<button data-k="${esc(t.id)}" class="${t.id === j.praticienId ? 'on' : ''}" style="--c:${esc(t.couleur)}"><i></i>${esc(t.court)}</button>`).join('')}</div>
+    <div class="sel-kine" style="--c:${esc(k ? k.couleur : '')}"><i></i><select class="champ" id="jKine" aria-label="Kiné">${j.praticiens.map((t) => `<option value="${esc(t.id)}" ${t.id === j.praticienId ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select></div>
     <div class="pm-nav"><button class="btn" id="jPrec">‹</button><b>${esc(j.titre)}</b><button class="btn" id="jSuiv">›</button></div>
     ${j.date !== j.today ? '<button class="btn" id="jAuj" style="width:100%;margin-bottom:8px">Revenir à aujourd’hui</button>' : ''}
     ${j.ferie ? `<div class="notice warn">Jour férié : ${esc(j.ferie)}</div>` : !j.ouvert ? '<div class="notice warn">Cabinet fermé ce jour-là.</div>' : ''}
@@ -886,7 +886,7 @@ async function ecranAgenda() {
     <div id="jListe" class="ag-liste-m">${lignes.length ? lignes.map(({ r, l }) => r ? carteRdv(r, k) : `<button class="ag-libre" data-libre="${esc(l.debut)}"><span>${esc(l.debut)} – ${esc(l.fin)}</span><span>Libre ＋</span></button>`).join('')
       : `<div class="vide">${j.ouvert ? 'Aucun rendez-vous.' : 'Pas de consultation ce jour-là.'}</div>`}</div>
     <div class="pied"><button class="btn primary large" id="jNouveau">＋ Nouveau rendez-vous</button></div>`;
-  $$('[data-k]').forEach((b) => b.onclick = () => { A_.prat = b.dataset.k; ecranAgenda(); });
+  $('#jKine').onchange = (e) => { A_.prat = e.target.value; ecranAgenda(); };
   const aller2 = (n) => { A_.date = isoPlus(A_.date, n); ecranAgenda(); };
   $('#jPrec').onclick = () => aller2(-1);
   $('#jSuiv').onclick = () => aller2(1);
@@ -926,12 +926,13 @@ async function ecranRdv(id) {
   const [y, m, j] = r.date.split('-').map(Number);
   const quand = capitale(`${JOURS_FR[new Date(y, m - 1, j).getDay()]} ${j} ${MOIS_FR[m - 1]}`);
   entete(r.type === 'perso' ? r.libelle || 'Personnel' : p ? p.nom : 'Rendez-vous', `${quand} · ${r.heure}`, true, false);
-  const tel = (t) => `<a class="btn" href="tel:${esc(String(t).replace(/[^\d+]/g, ''))}">📞 ${esc(t)}</a>`;
+  const tel = (t) => `<button class="btn" data-telm="${esc(t)}">📞 ${esc(t)}</button>`;
   $('#ecran').innerHTML = `
     <div class="carte">
       ${r.type === 'perso' ? `<p style="margin:0"><b>Rendez-vous personnel</b></p>` : p ? `<p style="margin:0 0 6px"><b style="font-size:19px">${esc(p.nom)}</b>${p.naissance ? `<br><span class="muted small">Né(e) le ${esc(p.naissance)} (${esc(p.age)})</span>` : ''}</p>
         <div class="actions" style="flex-wrap:wrap">${[p.tel, p.tel2].filter(Boolean).map(tel).join('') || '<span class="muted small">Pas de téléphone</span>'}</div>
-        ${p.note ? `<div class="notice warn" style="margin:6px 0 0">${esc(p.note)}</div>` : ''}` : '<p class="muted">Patient supprimé.</p>'}
+        ${p.note ? `<div class="notice warn" style="margin:6px 0 0">${esc(p.note)}</div>` : ''}
+        <button class="btn" id="rFiche" style="margin-top:8px">Fiche patient ›</button>` : '<p class="muted">Patient supprimé.</p>'}
     </div>
     <div class="carte">
       <div><b>${esc(quand)}</b>, ${esc(r.heure)} – ${esc(r.fin)} (${esc(r.duree)} min)</div>
@@ -954,15 +955,122 @@ async function ecranRdv(id) {
   $('#rModif').onclick = () => aller(ecranRdvForm, { ...r, patientId: p ? p.id : '', patientNom: p ? p.nom : '' });
   if ($('#rAnnuler')) $('#rAnnuler').onclick = () => { if (confirm('Annuler ce rendez-vous ?')) statut('annule'); };
   if ($('#rListe')) $('#rListe').onclick = () => aller(ecranEnvoiListe, p.id, p.nom);
+  if ($('#rFiche')) $('#rFiche').onclick = () => aller(ecranPatient, p.id);
+  $$('[data-telm]').forEach((b) => b.onclick = () => feuilleTel(p.id, p.nom, b.dataset.telm));
+}
+
+// ---------------- Numéro d'un patient : appeler, SMS de rappel, SMS à compléter ----------------
+const estPortable = (t) => /^0[67]\d{8}$/.test(String(t || '').replace(/[^\d+]/g, '').replace(/^\+33/, '0'));
+function feuilleTel(patientId, nom, num) {
+  const mob = estPortable(num);
+  $$('.feuille-fond').forEach((x) => x.remove());
+  const f = document.createElement('div');
+  f.className = 'feuille-fond';
+  f.innerHTML = `<div class="feuille"><div class="feuille-tete"><b>${esc(nom)}</b><br><span class="muted">${esc(num)}</span></div>
+    <a class="btn large primary" data-ft="appel" href="tel:${esc(String(num).replace(/[^\d+]/g, ''))}">📞 Appeler</a>
+    <button class="btn large" data-ft="rappel" ${mob ? '' : 'disabled'}>💬 SMS : rappel des prochains rendez-vous</button>
+    <button class="btn large" data-ft="libre" ${mob ? '' : 'disabled'}>✏️ SMS à compléter</button>
+    ${mob ? '' : '<p class="muted small" style="margin:0">Numéro fixe : pas de SMS.</p>'}
+    <button class="btn large" data-ft="x">Fermer</button></div>`;
+  document.body.appendChild(f);
+  const fermer = () => f.remove();
+  f.onclick = (e) => {
+    if (e.target === f) return fermer();
+    const b = e.target.closest('[data-ft]');
+    if (!b || b.disabled) return;
+    const k = b.dataset.ft;
+    if (k === 'appel') { setTimeout(fermer, 300); return; }
+    fermer();
+    if (k === 'rappel') aller(ecranEnvoiListe, patientId, nom, num);
+    else if (k === 'libre') aller(ecranSmsLibre, patientId, nom, num);
+  };
+}
+
+// SMS à compléter : « Bonjour Mme NOM, … » + signature du cabinet (jamais de surnom)
+async function ecranSmsLibre(patientId, nom, num) {
+  entete('SMS à compléter', nom, true, false);
+  let d;
+  try { d = await agApi({ action: 'listeTexte', patientId }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  const tel = estPortable(num) ? String(num).replace(/[^\d+]/g, '') : d.tel;
+  if (!tel) { $('#ecran').innerHTML = '<div class="vide">Pas de numéro de portable.</div>'; return; }
+  const modele = d.libre || '';
+  $('#ecran').innerHTML = `<p class="muted small">Au ${esc(num || tel)}. Complétez le message :</p>
+    <textarea id="slTxt" rows="8" style="width:100%"></textarea><p class="muted small" id="slNb"></p>
+    <a class="btn large primary" id="slMoi" href="#">Envoyer depuis mon téléphone</a>
+    <button class="btn large" id="slCab">Par le téléphone du cabinet</button>`;
+  const ta = $('#slTxt');
+  ta.value = modele;
+  const pos = modele.indexOf('\n\n') + 2;
+  setTimeout(() => { ta.focus(); try { ta.setSelectionRange(pos, pos); } catch {} }, 50);
+  const nb = () => { const n = ta.value.length; $('#slNb').textContent = `${n} caractères${n > 160 ? ', ' + Math.ceil(n / 153) + ' SMS' : ''}`; };
+  ta.oninput = nb; nb();
+  const complete = () => { if (ta.value.replace(/\s+/g, ' ').trim() === modele.replace(/\s+/g, ' ').trim()) { toast('Complétez le message avant de l’envoyer.', 3000); return false; } return true; };
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  $('#slMoi').onclick = (e) => { e.preventDefault(); if (complete()) location.href = `sms:${tel}${ios ? '&' : '?'}body=${encodeURIComponent(ta.value)}`; };
+  $('#slCab').onclick = async () => {
+    if (!complete()) return;
+    const b = $('#slCab'); b.disabled = true;
+    try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal: 'cabinetSms', texte: ta.value, tel }); toast(r.message, 3500); retour(); }
+    catch (e) { toast(e.message, 4000); b.disabled = false; }
+  };
+}
+
+// ---------------- Patients ----------------
+async function ecranPatients() {
+  entete('Patients', '', true, false);
+  $('#ecran').innerHTML = `<input class="recherche" id="ptCherche" type="search" placeholder="Nom, prénom ou téléphone" autocomplete="off" value="${esc(S.ptRecherche || '')}">
+    <p class="muted small" id="ptInfo"></p><div id="ptListe"></div>`;
+  let t = null;
+  const charger = async () => {
+    const q = $('#ptCherche').value;
+    S.ptRecherche = q;
+    let res;
+    try { res = await agApi({ action: 'patients', q }); } catch (e) { $('#ptListe').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+    if (!$('#ptListe')) return;
+    $('#ptInfo').textContent = q.trim() ? `${res.patients.length} trouvé${res.patients.length > 1 ? 's' : ''}` : `${res.total || 0} patients enregistrés — derniers modifiés :`;
+    $('#ptListe').innerHTML = res.patients.map((p) => `<button class="item" data-p="${esc(p.id)}"><span class="corps" style="padding-left:14px"><span class="l1">${esc(p.nom)}${p.domicile ? ' 🏠' : ''}</span>
+      <span class="l2">${[p.naissance, p.tel].filter(Boolean).map(esc).join(' · ')}${p.prochain ? ' · prochain : ' + esc(p.prochain) : ''}</span></span></button>`).join('') || '<div class="vide">Aucun patient trouvé.</div>';
+    $$('#ptListe [data-p]').forEach((b) => b.onclick = () => aller(ecranPatient, b.dataset.p));
+  };
+  $('#ptCherche').oninput = () => { clearTimeout(t); t = setTimeout(charger, 250); };
+  await charger();
+}
+
+async function ecranPatient(id) {
+  entete('Patient', '', true, true);
+  let d;
+  try { d = await agApi({ action: 'patient', id }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  const p = d.patient;
+  entete(p.nom, p.naissance ? `né(e) le ${p.naissance} (${p.age})` : '', true, true);
+  const tels = [p.tel, p.tel2].filter(Boolean);
+  $('#ecran').innerHTML = `
+    <div class="carte">
+      <div class="actions" style="flex-wrap:wrap">${tels.map((t) => `<button class="btn" data-telm="${esc(t)}">📞 ${esc(t)}</button>`).join('') || '<span class="muted small">Pas de téléphone</span>'}</div>
+      ${p.adresse ? `<a class="btn" style="margin-top:8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.adresse)}" target="_blank" rel="noopener">📍 ${esc(p.adresse)}</a>` : ''}
+      ${p.email ? `<div class="muted small" style="margin-top:6px">✉️ ${esc(p.email)}</div>` : ''}
+      ${p.kine ? `<div class="muted small" style="margin-top:6px">Kiné habituel : ${esc(p.kine)}</div>` : ''}
+      ${p.note ? `<div class="notice warn" style="margin:8px 0 0">${esc(p.note)}</div>` : ''}
+    </div>
+    ${d.domiciles.length ? `<h2>Soins à domicile</h2>${d.domiciles.map((x) => `<div class="carte small"><b>🏠 ${esc(x.motif || 'Soins à domicile')}</b><br>
+      ${x.debut ? 'Début ' + esc(x.debut) + ' · ' : ''}${x.frequence} j/sem. · ${x.termine ? 'terminés le ' + esc(x.termine) : x.aPourvoir ? '<b style="color:var(--danger)">à pourvoir</b>' : 'en cours'}
+      ${x.adresse ? `<br><span class="muted">${esc(x.adresse)}</span>` : ''}</div>`).join('')}` : ''}
+    <h2>Rendez-vous à venir (${d.rdv.length})</h2>
+    ${d.rdv.length ? `<div class="ag-liste-m">${d.rdv.map((r) => `<button class="item ag-rdv-m" data-r="${esc(r.id)}" style="--c:${esc(r.couleur)}"><span class="bande"></span><span class="corps"><span class="l1">${esc(r.quand)}</span>
+      <span class="l2">${esc(r.kine)}${r.motif ? ' · ' + esc(r.motif) : ''}</span></span></button>`).join('')}</div>` : '<div class="vide">Aucun rendez-vous à venir.</div>'}
+    ${d.rdv.length ? '<button class="btn large" id="pEnvoi">✉️ Envoyer ses rendez-vous au patient</button>' : ''}`;
+  $$('[data-telm]').forEach((b) => b.onclick = () => feuilleTel(p.id, p.nom, b.dataset.telm));
+  $$('[data-r]').forEach((b) => b.onclick = () => aller(ecranRdv, b.dataset.r));
+  if ($('#pEnvoi')) $('#pEnvoi').onclick = () => aller(ecranEnvoiListe, p.id, p.nom);
 }
 
 // Envoi au patient de la liste de ses rendez-vous à venir (SMS ou e-mail, depuis ce téléphone ou par le cabinet)
-async function ecranEnvoiListe(patientId, nom) {
+async function ecranEnvoiListe(patientId, nom, num) {
   entete('Envoyer ses rendez-vous', nom, true, false);
   let o = { prat: true, mat: true }, d;
   const charger3 = async () => {
     try { d = await agApi({ action: 'listeTexte', patientId, ...o }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
     if (!d.nb) { $('#ecran').innerHTML = '<div class="vide">Aucun rendez-vous à venir.</div>'; return; }
+    if (num && estPortable(num)) d.tel = String(num).replace(/[^\d+]/g, '');
     $('#ecran').innerHTML = `<p class="muted small">${d.nb} rendez-vous à venir.</p>
       <div class="choix" id="evOpt"><button data-o="prat" class="${o.prat ? 'on' : ''}">Praticien</button><button data-o="mat" class="${o.mat ? 'on' : ''}">Matériel</button></div>
       <textarea id="evTxt" rows="8" style="width:100%;margin-top:10px">${esc(d.sms)}</textarea>
@@ -976,7 +1084,7 @@ async function ecranEnvoiListe(patientId, nom) {
     if ($('#evMailMoi')) $('#evMailMoi').onclick = (e) => { e.preventDefault(); location.href = `mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(d.sujet)}&body=${encodeURIComponent(d.mail)}`; };
     const parCabinet = async (canal, texte, btn) => {
       btn.disabled = true;
-      try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal, texte }); toast(r.message, 3500); retour(); }
+      try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal, texte, tel: d.tel }); toast(r.message, 3500); retour(); }
       catch (e) { toast(e.message, 4000); btn.disabled = false; }
     };
     if ($('#evSmsCab')) $('#evSmsCab').onclick = () => parCabinet('cabinetSms', $('#evTxt').value, $('#evSmsCab'));

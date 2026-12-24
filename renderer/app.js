@@ -13,6 +13,8 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 const ICONS = {
   dossierWin: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5A1.5 1.5 0 0 1 3.5 5h5.2l2 2H20.5A1.5 1.5 0 0 1 22 8.5V9H2z" fill="#e0a526"/><path d="M2 9h20v9.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z" fill="#ffc83d"/><path d="M2 9h20v1.2H2z" fill="#f2b631"/></svg>',
   doc: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+  patient: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/><path d="M12 14.5v3M10.5 16h3"/></svg>',
+  bell: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
   people: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>',
   history: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>',
   gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -141,26 +143,30 @@ const MODULES = [
     badge: () => { if (!AG) return ''; const n = agRdvDuJour(D.today()).length; return n ? `${n} rendez-vous aujourd’hui` : ''; } },
   { id: 'messages', titre: 'Messagerie', desc: 'Messages entre le secrétariat et les kinés, sur les PC et les téléphones.', icon: ICONS.message, view: 'messages',
     badge: () => { if (!AG) return ''; const n = msgTotal(agMoi()); return n ? `${n} message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}` : ''; } },
+  { id: 'patients', titre: 'Patients', desc: 'Fiches des patients : coordonnées, rendez-vous, soins à domicile. Un clic sur un numéro pour appeler ou envoyer un SMS.', icon: ICONS.patient, view: 'agenda', onglet: 'patients',
+    badge: () => (AG ? `${AG.patients.length} patient${AG.patients.length > 1 ? 's' : ''}` : '') },
+  { id: 'rappels', titre: 'Rappels', desc: 'Rappels de rendez-vous par SMS et e-mail : file d’attente des SMS par paquets, patients non avertis, réglages.', icon: ICONS.bell, action: () => ouvrirRappels(),
+    badge: () => { if (!AG || typeof rpNonAvertis !== 'function') return ''; const na = rpNonAvertis().length; const n = rpReglages().sms ? rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length : 0; return na ? `${na} patient${na > 1 ? 's' : ''} non averti${na > 1 ? 's' : ''}` : n ? `${n} SMS en file d’attente` : ''; } },
   { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, view: 'contrat' },
-  { id: 'annuaire', titre: 'Annuaire', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
+  { id: 'annuaire', titre: 'Annuaire des kinés', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },
   { id: 'parametres', titre: 'Paramètres', desc: 'Dossier de rangement, valeurs par défaut, sauvegarde.', icon: ICONS.gear, view: 'parametres' },
   { id: 'planning', titre: 'Planning des absences', desc: 'Absences des titulaires, agenda et liste par mois imprimables en PDF.', icon: ICONS.calendar, view: 'planning',
     badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && aRemplacer(p)).length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
-  { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
+  { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de soins à domicile des patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
     badge: () => { const n = domAPourvoir(); return n ? `${n} patient${n > 1 ? 's' : ''} à pourvoir` : ''; } },
   { id: 'transfert', titre: 'Passe-plat', desc: 'Envoyer des fichiers à un autre PC du cabinet : ils arrivent sur son Bureau. Glissez-les dans la fenêtre.', icon: ICONS.transfert, view: 'transfert' },
 ];
 
 // Thèmes des tuiles de l'accueil (l'ordre et le thème de chaque tuile peuvent être changés par clic maintenu, mémorisés sur ce PC)
 const THEMES = [
-  { id: 'rdv', titre: 'Rendez-vous', mods: ['agenda', 'messages'] },
-  { id: 'rempla', titre: 'Remplacements', mods: ['contrat', 'historique', 'planning', 'annuaire'] },
-  { id: 'cabinet', titre: 'Cabinet', mods: ['domicile', 'transfert', 'parametres'] },
+  { id: 'patients', titre: 'Patients et rendez-vous', mods: ['agenda', 'patients', 'rappels', 'domicile', 'messages'] },
+  { id: 'rempla', titre: 'Remplacements', mods: ['planning', 'contrat', 'historique'] },
+  { id: 'cabinet', titre: 'Cabinet', mods: ['annuaire', 'transfert', 'parametres'] },
 ];
 function dispositionTuiles() {
   let perso = null;
-  try { perso = JSON.parse(localStorage.getItem('lbk-tuiles') || 'null'); } catch { perso = null; }
+  try { perso = JSON.parse(localStorage.getItem('lbk-tuiles-2') || 'null'); } catch { perso = null; }
   const places = {};
   THEMES.forEach((t) => { places[t.id] = (perso && Array.isArray(perso[t.id]) ? perso[t.id] : t.mods).filter((id) => MODULES.some((m) => m.id === id)); });
   // Tuile absente de la disposition (module ajouté par une mise à jour) : dans son thème d'origine
@@ -226,7 +232,7 @@ function lierDeplacementTuiles(main) {
     drag.fantome.remove(); drag.t.classList.remove('tile-place'); zone.classList.remove('en-deplacement');
     const disp = {};
     $$('[data-theme]', zone).forEach((g) => { disp[g.dataset.theme] = $$('.tile', g).map((x) => x.dataset.mod); });
-    localStorage.setItem('lbk-tuiles', JSON.stringify(disp));
+    localStorage.setItem('lbk-tuiles-2', JSON.stringify(disp));
     drag = null; empecherClic = true; setTimeout(() => { empecherClic = false; }, 50);
     $$('[data-theme]', zone).forEach((g) => g.classList.toggle('vide', !$('.tile', g)));
   };
@@ -235,7 +241,7 @@ function lierDeplacementTuiles(main) {
   zone.addEventListener('click', (e) => { if (empecherClic) { e.stopPropagation(); e.preventDefault(); } }, true);
   zone.addEventListener('contextmenu', (e) => { if (drag) e.preventDefault(); });
   const rz = $('[data-tuiles-reset]', main);
-  if (rz) rz.onclick = () => { localStorage.removeItem('lbk-tuiles'); render(); };
+  if (rz) rz.onclick = () => { localStorage.removeItem('lbk-tuiles-2'); render(); };
 }
 
 const VIEWS = {
@@ -268,7 +274,8 @@ function render() {
   // Navigation rapide en haut à droite : bouton de l'écran courant en surbrillance
   $$('#topnav [data-nav]').forEach((b) => {
     const n = b.dataset.nav;
-    b.classList.toggle('on', n === S.view || (S.view === 'annuaire' && n === S.annuaireTab));
+    const ag = S.view === 'agenda' && typeof AGV !== 'undefined';
+    b.classList.toggle('on', n === 'patients' ? ag && AGV.onglet === 'patients' : n === 'agenda' ? ag && AGV.onglet !== 'patients' : (n === S.view || (S.view === 'annuaire' && n === S.annuaireTab)));
   });
   v.render($('#main'));
 }
@@ -399,7 +406,7 @@ function renderHome(main) {
         ${(() => { const disp = dispositionTuiles(); return THEMES.map((t) => `<section class="theme ${disp[t.id].length ? '' : 'vide'}" data-theme="${t.id}">
           <div class="section-title theme-titre">${esc(t.titre)}</div>
           <div class="tiles">${disp[t.id].map((id) => tuileHTML(MODULES.find((m) => m.id === id))).join('')}</div></section>`).join(''); })()}
-        <p class="muted small tuiles-aide">Maintenez le clic sur une tuile pour la déplacer.${localStorage.getItem('lbk-tuiles') ? ' <button class="link-btn small" data-tuiles-reset>Rétablir la disposition d’origine</button>' : ''}</p>
+        <p class="muted small tuiles-aide">Maintenez le clic sur une tuile pour la déplacer.${localStorage.getItem('lbk-tuiles-2') ? ' <button class="link-btn small" data-tuiles-reset>Rétablir la disposition d’origine</button>' : ''}</p>
       </div>
       ${aVenir.length ? `
         <div class="section-title">Remplacements en cours et à venir</div>
@@ -416,6 +423,8 @@ function renderHome(main) {
   $$('[data-mod]', main).forEach((b) => b.addEventListener('click', () => {
     const m = MODULES.find((x) => x.id === b.dataset.mod);
     if (m.soon) return toast('Ce module sera ajouté dans une prochaine version.');
+    if (m.action) return m.action();
+    if (m.view === 'agenda') AGV.onglet = m.onglet || 'agenda';
     go(m.view, m.view === 'contrat' ? { reset: !S.draft || S.draft.done } : {});
   }));
   lierDeplacementTuiles(main);
@@ -1757,9 +1766,9 @@ function renderParametres(main) {
             ${w.copieDir ? '<button class="btn" data-opencopie>Ouvrir</button><button class="btn" data-nocopie>Ne plus copier</button>' : ''}</div></div>
         ${w.copieDir ? `<div class="field" style="margin-top:12px"><span>Rangement dans ce dossier</span>
           <div class="seg">
-            <label><input type="radio" name="copieSub" value="aucun" ${w.copieSub === 'aucun' ? 'checked' : ''}>Tous les contrats ensemble</label>
-            <label><input type="radio" name="copieSub" value="remplacant" ${w.copieSub === 'remplacant' ? 'checked' : ''}>Un sous-dossier par remplaçant</label>
-            <label><input type="radio" name="copieSub" value="titulaire" ${w.copieSub === 'titulaire' ? 'checked' : ''}>Un sous-dossier par titulaire</label>
+            <select name="copieSub" style="width:auto"><option value="aucun" ${w.copieSub === 'aucun' ? 'selected' : ''}>Tous les contrats ensemble</option>
+            <option value="remplacant" ${w.copieSub === 'remplacant' ? 'selected' : ''}>Un sous-dossier par remplaçant</option>
+            <option value="titulaire" ${w.copieSub === 'titulaire' ? 'selected' : ''}>Un sous-dossier par titulaire</option></select>
           </div>
           <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\rempla … pour … Mois AA.pdf</b></span></div>` : ''}
       </section>
@@ -2014,7 +2023,7 @@ async function installUpdate(r) {
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
   // Barre du haut : icônes des tuiles (nom en info-bulle)
   const NAV_ICONES = {
-    agenda: [ICONS.agenda, 'Agenda des rendez-vous'], messages: [ICONS.message, 'Messagerie interne'],
+    agenda: [ICONS.agenda, 'Agenda des rendez-vous'], patients: [ICONS.patient, 'Patients'], messages: [ICONS.message, 'Messagerie interne'],
     annuaire: [ICONS.people, 'Annuaire (titulaires et remplaçants)'], historique: [ICONS.history, 'Contrats (historique)'],
     planning: [ICONS.calendar, 'Planning des absences'], domicile: [ICONS.house, 'Soins à domicile'], parametres: [ICONS.gear, 'Paramètres'],
     transfert: [ICONS.transfert, 'Passe-plat : envoyer des fichiers à un autre PC'],
@@ -2028,7 +2037,9 @@ async function installUpdate(r) {
   });
   $$('#topnav [data-nav]').forEach((b) => b.onclick = () => {
     const n = b.dataset.nav;
-    if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n }); else go(n);
+    if (n === 'titulaire' || n === 'remplacant') go('annuaire', { tab: n });
+    else if (n === 'patients' || n === 'agenda') { AGV.onglet = n === 'patients' ? 'patients' : 'agenda'; go('agenda'); }
+    else go(n);
   });
   // Remplaçants : plus de signature ni de paraphe enregistrés (ils signent eux-mêmes chaque contrat)
   let sigRetirees = 0;

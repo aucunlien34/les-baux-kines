@@ -11,6 +11,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Une tournée : demande au PC les SMS libérés (paquets à heure fixe, premiers rendez-vous d'abord),
@@ -23,6 +26,31 @@ final class Envoi {
     /** Au plus N SMS par tournée (Android demande une confirmation au-delà de 30 SMS en 30 minutes). */
     static final int MAX_PAR_TOURNEE = 15;
     static volatile boolean reste = false;
+
+    /** File d'attente par paquets (affichée sur l'écran de l'appli) : paquet 0 = envois demandés depuis une fiche patient. */
+    static void enregistrerFile(Context c, JSONArray l, HashSet<String> partis) {
+        try {
+            LinkedHashMap<Integer, JSONObject> g = new LinkedHashMap<>();
+            for (int i = 0; i < l.length(); i++) {
+                JSONObject x = l.getJSONObject(i);
+                int p = x.optInt("paquet", 0);
+                JSONObject q = g.get(p);
+                if (q == null) {
+                    q = new JSONObject().put("paquet", p).put("heure", x.optString("heurePaquet")).put("libere", x.optBoolean("libere")).put("total", 0).put("envoyes", 0).put("patients", new JSONArray());
+                    g.put(p, q);
+                }
+                boolean fait = !x.optString("fait").isEmpty() || partis.contains(x.optString("id"));
+                q.put("total", q.getInt("total") + 1);
+                if (fait) q.put("envoyes", q.getInt("envoyes") + 1);
+                String quand = x.optString("date").isEmpty() ? "envoi demandé" : x.optString("jour") + " " + x.optString("heure");
+                q.getJSONArray("patients").put((fait ? "✓ " : "• ") + x.optString("patient") + " — " + quand);
+            }
+            JSONArray a = new JSONArray();
+            for (Map.Entry<Integer, JSONObject> e : g.entrySet()) a.put(e.getValue());
+            Config.setEtat(c, "file", a.toString());
+            Config.setEtat(c, "fileLe", Config.maintenant());
+        } catch (Exception ignore) { }
+    }
 
     static synchronized String tourner(Context c, boolean manuel) {
         reste = false;
@@ -42,6 +70,7 @@ final class Envoi {
             if (l == null) l = new JSONArray();
             SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
             int envoyes = 0, prets = 0;
+            HashSet<String> partis = new HashSet<>();
             for (int i = 0; i < l.length(); i++) {
                 JSONObject x = l.getJSONObject(i);
                 if (!x.optBoolean("libere") || !x.optString("fait").isEmpty()) continue;
@@ -68,6 +97,7 @@ final class Envoi {
                         } else accuses.add(null);
                     }
                     sm.sendMultipartTextMessage(tel, null, parts, envois, accuses);
+                    partis.add(id);
                     Config.journal(c, "→ " + patient + " (" + x.optString("jour") + " " + x.optString("heure") + ") " + tel);
                     envoyes++;
                 } catch (Exception e) {
@@ -76,6 +106,7 @@ final class Envoi {
                 }
                 try { Thread.sleep(700); } catch (InterruptedException ignore) { }
             }
+            enregistrerFile(c, l, partis);
             String prochain = r.optString("prochain");
             String resume = (envoyes > 0 ? envoyes + " SMS envoyé" + (envoyes > 1 ? "s" : "") + ". " : "")
                     + (reste ? "D'autres suivent dans une minute. " : prets == 0 ? "Rien à envoyer. " : "")
