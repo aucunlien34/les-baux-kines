@@ -393,7 +393,7 @@ function renderPlanning(main) {
     <div class="page">
       <div class="page-head">
         <div><h1>Planning des absences</h1>
-          <div class="muted" style="margin-top:4px">Les absences saisies ici sont proposées au moment de faire le contrat de remplacement. Cliquez sur un jour pour ajouter une absence.</div></div>
+          <div class="muted aide" style="margin-top:4px">Les absences saisies ici sont proposées au moment de faire le contrat de remplacement. Cliquez sur un jour pour ajouter une absence.</div></div>
         <button class="btn primary" data-addabs ${titus.length ? '' : 'disabled'}>+ Nouvelle absence</button>
       </div>
       ${bandeauConflitsHTML()}

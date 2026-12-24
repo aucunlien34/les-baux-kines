@@ -48,6 +48,10 @@ const ICONS = {
 
 const ico = (nom, taille = 16) => ICONS[nom].replace(/(width|height)="22"/g, `$1="${taille}"`);
 // Mêmes icônes dans toutes les fenêtres : croix rouge pour fermer, disquette pour enregistrer…
+// Bouton en icône seule : l'intitulé est dans l'info-bulle
+const icoBtn = (attr, icone, titre, cl = '') => `<button type="button" class="btn ico-seul ${cl}" ${attr} title="${esc(titre)}" aria-label="${esc(titre)}">${ico(icone)}</button>`;
+// Textes d'aide : masqués, sauf choix contraire (Paramètres › Ce PC)
+const aidesVisibles = () => { try { return localStorage.getItem('lbk-aides') === '1'; } catch { return false; } };
 const ICO_BOUTONS = [[/^Fermer$/, 'croix'], [/^Enregistrer$/, 'disquette'], [/^Supprimer$/, 'corbeille'], [/^Imprimer/, 'imprimer']];
 
 // ====================================================================
@@ -203,7 +207,7 @@ function tuileHTML(m) {
   return `<button class="tile ${m.primary ? 'primary' : ''} ${m.soon ? 'soon' : ''}" data-mod="${m.id}" ${m.soon ? 'tabindex="-1"' : ''}>
             <span class="ti">${m.icon}</span>
             <span class="tt">${esc(m.titre)}</span>
-            <span class="td">${esc(m.desc)}</span>
+            <span class="td aide">${esc(m.desc)}</span>
             ${m.soon ? '<span class="badge">Bientôt</span>' : ''}
             ${m.badge && m.badge() ? `<span class="badge alert">${esc(m.badge())}</span>` : ''}
           </button>`;
@@ -293,7 +297,8 @@ async function go(view, opts = {}) {
 
 function render() {
   const v = VIEWS[S.view] || VIEWS.home;
-  if (S.view !== 'agenda') document.body.classList.remove('sombre'); // mode sombre : agenda seulement
+  document.body.classList.toggle('sombre', agSombre());
+  document.body.classList.toggle('aides', aidesVisibles());
   $('#crumbs').innerHTML = S.view === 'home' ? '' : `<span>›</span><b>${esc(v.titre)}</b>`;
   // Navigation rapide en haut à droite : bouton de l'écran courant en surbrillance
   $$('#topnav [data-nav]').forEach((b) => {
@@ -364,9 +369,12 @@ function annoncerAnniversaires() {
 function modal({ title, body, footer = '', wide = false, onClose }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
-  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}">
+  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${wide === 'xl' ? 'xl' : ''}">
     <header><h2>${esc(title)}</h2><button class="icon-btn" data-x title="Fermer">×</button></header>
     <div class="body">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
+  // Une seule croix : le bouton « Fermer » du bas est remplacé par celle du haut
+  const bas = [...ov.querySelectorAll('footer [data-c]')].find((b) => b.textContent.trim() === 'Fermer');
+  if (bas) { bas.remove(); ov.querySelector('[data-x]').setAttribute('data-c', ''); const f = ov.querySelector('footer'); if (!f.querySelector('button, a, input, select')) f.remove(); }
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
@@ -374,7 +382,10 @@ function modal({ title, body, footer = '', wide = false, onClose }) {
   ov.querySelector('[data-x]').onclick = close;
   ov.querySelectorAll('footer .btn').forEach((b) => {
     const x = !b.querySelector('svg') && ICO_BOUTONS.find(([re]) => re.test(b.textContent.trim()));
-    if (x) b.insertAdjacentHTML('afterbegin', ico(x[1]));
+    if (!x) return;
+    // Supprimer, Imprimer : icône seule (sauf dans les confirmations)
+    if (/corbeille|imprimer/.test(x[1]) && !('ok' in b.dataset)) { const t = b.title || b.textContent.trim(); b.title = t; b.setAttribute('aria-label', t); b.innerHTML = ico(x[1]); b.classList.add('ico-seul'); }
+    else b.insertAdjacentHTML('afterbegin', ico(x[1]));
   });
   document.body.appendChild(ov);
   return { el: ov, close };
@@ -434,7 +445,7 @@ function renderHome(main) {
         ${(() => { const disp = dispositionTuiles(); return THEMES.map((t) => `<section class="theme ${disp[t.id].length ? '' : 'vide'}" data-theme="${t.id}">
           <div class="section-title theme-titre">${esc(t.titre)}</div>
           <div class="tiles">${disp[t.id].map((id) => tuileHTML(MODULES.find((m) => m.id === id))).join('')}</div></section>`).join(''); })()}
-        <p class="muted small tuiles-aide">Maintenez le clic sur une tuile pour la déplacer.${localStorage.getItem('lbk-tuiles-2') ? ' <button class="link-btn small" data-tuiles-reset>Rétablir la disposition d’origine</button>' : ''}</p>
+        <p class="muted small tuiles-aide"><span class="aide">Maintenez le clic sur une tuile pour la déplacer.</span>${localStorage.getItem('lbk-tuiles-2') ? ' <button class="link-btn small" data-tuiles-reset>Rétablir la disposition d’origine</button>' : ''}</p>
       </div>
       ${aVenir.length ? `
         <div class="section-title">Remplacements en cours et à venir</div>
@@ -1034,7 +1045,7 @@ function renderMemoNotice() {
   const m = d.memo;
   if (!m) {
     el.innerHTML = d.titulaireId
-      ? '<div class="notice info" style="margin:-4px 0 14px">Premier contrat pour ce titulaire : les conditions saisies ici seront mémorisées et proposées au prochain remplacement.</div>'
+      ? '<div class="notice info aide" style="margin:-4px 0 14px">Premier contrat pour ce titulaire : les conditions saisies ici seront mémorisées et proposées au prochain remplacement.</div>'
       : '';
     return;
   }
@@ -1409,7 +1420,7 @@ function renderAnnuaire(main) {
         <input type="search" id="q" placeholder="Rechercher…">
         ${nbArch || voirArch ? `<button class="btn sm ${voirArch ? 'primary' : ''}" data-arch>${voirArch ? '← Retour aux fiches actives' : `🗄 Archivés (${nbArch})`}</button>` : ''}
       </div>
-      ${voirArch ? '<div class="notice info" style="margin:0 0 12px">Fiches archivées : elles n’apparaissent plus dans les listes de choix. « Restaurer » les remet dans l’annuaire.</div>' : ''}
+      ${voirArch ? '<div class="notice info aide" style="margin:0 0 12px">Fiches archivées : elles n’apparaissent plus dans les listes de choix. « Restaurer » les remet dans l’annuaire.</div>' : ''}
       <div id="alist"></div>
     </div>`;
   $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.annuaireTab = b.dataset.tab; S.annuaireArch = false; render(); });
@@ -1773,7 +1784,7 @@ const PARAM_CATS = [
   { id: 'contrats', titre: 'Contrats', desc: 'Valeurs par défaut, dossiers', icon: 'doc' },
   { id: 'telephones', titre: 'Téléphones', desc: 'Appli mobile, accès à distance', icon: 'phone' },
   { id: 'synchro', titre: 'Synchronisation', desc: 'Les PC du cabinet', icon: 'transfert' },
-  { id: 'pc', titre: 'Ce PC', desc: 'Démarrage, veille, raccourcis', icon: 'ecran' },
+  { id: 'pc', titre: 'Ce PC', desc: 'Mode sombre, démarrage, veille', icon: 'ecran' },
   { id: 'sauvegardes', titre: 'Sauvegardes', desc: 'Automatiques, export', icon: 'history' },
   { id: 'maj', titre: 'Mises à jour', desc: 'Version installée', icon: 'refresh' },
 ];
@@ -1787,12 +1798,15 @@ function renderParametres(main) {
   const cat = PARAM_CATS.some((c) => c.id === S.paramCat) ? S.paramCat : PARAM_CATS[0].id;
   const COMMUN = '<span class="tag">Tout le cabinet</span>', CEPC = '<span class="tag grey">Ce PC</span>';
   // Une ligne : intitulé et explication à gauche, action à droite
-  const ligne = (titre, texte, action) => `<div class="pm-ligne"><div><b>${titre}</b>${texte ? `<div class="muted small">${texte}</div>` : ''}</div><div class="pm-act">${action}</div></div>`;
-  const coche = (id, on, titre, texte) => `<label class="pm-ligne pm-coche"><div><b>${titre}</b>${texte ? `<div class="muted small">${texte}</div>` : ''}</div><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></label>`;
+  const ligne = (titre, texte, action) => `<div class="pm-ligne"><div><b>${titre}</b>${texte ? `<div class="muted small aide">${texte}</div>` : ''}</div><div class="pm-act">${action}</div></div>`;
+  const coche = (id, on, titre, texte) => `<label class="pm-ligne pm-coche"><div><b>${titre}</b>${texte ? `<div class="muted small aide">${texte}</div>` : ''}</div><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></label>`;
   const contenus = {
     agenda: `
       <section class="card"><h3>Agenda ${COMMUN}</h3>
-        ${ligne('Horaires, kinés et matériel', 'Ouverture du cabinet, horaires de chaque kiné, durée des rendez-vous, appareils et séances en groupe.', '<button class="btn" data-pm-agenda>Régler…</button>')}
+        ${ligne('Cabinet', 'Horaires d’ouverture, durée des rendez-vous.', '<button class="btn" data-pm-agenda="cabinet">Régler…</button>')}
+        ${ligne('Horaires des kinés', '', '<button class="btn" data-pm-agenda="kines">Régler…</button>')}
+        ${ligne('Matériel', 'Appareils, piscine et créneaux réservés.', '<button class="btn" data-pm-agenda="materiel">Régler…</button>')}
+        ${ligne('Affichage', '', '<button class="btn" data-pm-agenda="affichage">Régler…</button>')}
         ${ligne('Reprise de l’ancien logiciel', 'Patients et rendez-vous de Mon Rendez-vous Kiné ou d’un autre logiciel.', '<button class="btn" data-pm-import>Importer…</button>')}
       </section>
       <section class="card"><h3>Rappels aux patients ${COMMUN}</h3>
@@ -1826,13 +1840,17 @@ function renderParametres(main) {
             <option value="remplacant" ${w.copieSub === 'remplacant' ? 'selected' : ''}>Un sous-dossier par remplaçant</option>
             <option value="titulaire" ${w.copieSub === 'titulaire' ? 'selected' : ''}>Un sous-dossier par titulaire</option></select>
           <span class="hint">Exemple : <b>${esc(w.copieDir)}${w.copieSub !== 'aucun' ? `\\${esc(P.folderName(exemple))}` : ''}\\rempla … pour … Mois AA.pdf</b></span></label>` : ''}
-        <details class="pm-plus"><summary>Comment les fichiers sont nommés et retrouvés</summary>
+        <details class="pm-plus aide"><summary>Comment les fichiers sont nommés et retrouvés</summary>
           <p>Nom des fichiers : <b>rempla Surnom (remplaçant) pour Surnom (titulaire) Mois AA.pdf</b>, par exemple « rempla Nanou pour Mimi Mai 27 » : mois et année du début du remplacement, prénom si pas de surnom.</p>
           <p>Dans le dossier de rangement, chaque titulaire a un sous-dossier « NOM Prénom », sauf si un autre dossier est choisi dans sa fiche.</p></details>
       </section>`,
     telephones: telephoneSectionHTML(),
     synchro: syncSectionHTML(w),
     pc: `
+      <section class="card"><h3>Affichage</h3>
+        ${coche('pcSombre', agSombre(), 'Mode sombre')}
+        ${coche('pcAides', aidesVisibles(), 'Afficher les textes d’aide')}
+      </section>
       <section class="card"><h3>Démarrage et arrière-plan</h3>
         ${coche('demarrageWindows', st.demarrageWindows !== false, 'Démarrer avec Windows', 'Sans ouvrir la fenêtre : l’application attend près de l’horloge.')}
         ${coche('resterActif', st.resterActif !== false, 'Rester active quand on ferme la fenêtre', 'Nécessaire à la synchronisation et aux téléphones. Pour la fermer vraiment : clic droit sur l’icône près de l’horloge › Quitter.')}
@@ -1885,7 +1903,9 @@ function renderParametres(main) {
   };
   $$('[data-pm]', main).forEach((b) => b.onclick = () => { montrer(b.dataset.pm); main.scrollTop = 0; });
   montrer(cat);
-  $('[data-pm-agenda]', main).onclick = () => ouvrirReglagesAgenda();
+  $$('[data-pm-agenda]', main).forEach((b) => b.onclick = () => ouvrirReglagesAgenda(b.dataset.pmAgenda));
+  const reglagePC = (id, cle) => { $(id, main).onchange = (e) => { try { localStorage.setItem(cle, e.target.checked ? '1' : '0'); } catch {} document.body.classList.toggle('sombre', agSombre()); document.body.classList.toggle('aides', aidesVisibles()); }; };
+  reglagePC('#pcSombre', 'lbk-sombre'); reglagePC('#pcAides', 'lbk-aides');
   $('[data-pm-import]', main).onclick = () => ouvrirImportAgenda();
   $('[data-pm-rappels]', main).onclick = () => ouvrirRappels('reglages');
 

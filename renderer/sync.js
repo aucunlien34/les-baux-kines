@@ -305,12 +305,12 @@ function syncSectionHTML(w) {
         <button class="btn primary" data-pair>Associer un PC…</button>
         <button class="btn" data-syncnow>Synchroniser maintenant</button>
         <span id="syncState">${syncStatusHTML()}</span></div>
-      <details class="pm-plus"><summary>Qu’est-ce qui est échangé ?</summary>
+      <details class="pm-plus aide"><summary>Qu’est-ce qui est échangé ?</summary>
         <p>L’agenda des rendez-vous et ses patients, l’annuaire, l’historique des contrats, le planning des absences, les soins à domicile et les valeurs par défaut. L’échange est chiffré et direct entre les PC, sur le réseau local : rien ne passe par Internet.</p>
         <p>Les PDF ne sont pas échangés. Pour les ouvrir depuis tous les PC, placez le dossier de rangement des contrats dans un dossier commun.</p></details>
     </section>
     <section class="card"><h3>En cas de problème</h3>
-      <div class="pm-ligne"><div><b>Les PC ne se voient pas</b><div class="muted small">Autorise Les Baux Kinés dans le pare-feu Windows de ce PC (accord administrateur demandé).</div></div>
+      <div class="pm-ligne"><div><b>Les PC ne se voient pas</b><div class="muted small aide">Autorise Les Baux Kinés dans le pare-feu Windows de ce PC (accord administrateur demandé).</div></div>
         <div class="pm-act"><button class="btn" data-parefeu>Réparer le pare-feu…</button></div></div>
       <details class="pm-plus" ${w.syncDir ? 'open' : ''}><summary>Autre méthode : dossier partagé (NAS, partage Windows)</summary>
         <div class="field" style="margin-top:10px"><span>Dossier partagé</span>

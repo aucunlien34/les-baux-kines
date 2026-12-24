@@ -51,6 +51,7 @@ function crMoteur(c) {
     if (j.seances.some((s) => !c.materiels.includes(s.mat.id) && s.a < f && m < s.b)) return 'réservé à un matériel';
     if (groupes.some((g) => ((agMateriel(g) || {}).seances || []).length && !j.seances.some((s) => s.mat.id === g && m >= s.a && f <= s.b))) return 'pas de séance en groupe';
     if (c.materiels.length && agConflitsMateriel({ id: c.sauf || '', praticienId: t, date, heure: agHm(m), duree: c.duree, materiels: c.materiels }).length) return 'matériel pris';
+    if (c.jusque && date > c.jusque) return 'après la fin';
     return '';
   };
   // Un créneau collé à un autre rendez-vous (ou au début / à la fin de la plage) évite les trous dans l'agenda
@@ -79,7 +80,8 @@ function crCases(M, c, prat, debut, prats = [prat]) {
   for (let i = 0; i < 7; i++) {
     const d0 = D.addDays(debut, i), dow = D.parse(d0).getDay();
     if (!M.rg.jours.includes(dow)) continue;
-    const dates = Array.from({ length: c.semaines }, (_, w) => (w ? D.addDays(d0, 7 * w) : d0));
+    const dates = Array.from({ length: c.semaines }, (_, w) => (w ? D.addDays(d0, 7 * w) : d0)).filter((d) => !c.jusque || d <= c.jusque);
+    if (!dates.length) continue;
     for (let m = g0; m + c.duree <= g1; m += M.rg.pas) {
       const { ecart, autreJour } = crEcart(c.dispos, dow, m, c.duree);
       if (ecart > CR_ECART || (autreJour && ecart)) continue;
@@ -210,7 +212,7 @@ function ouvrirCreneauLibre(pre = {}) {
   const heures = []; for (let m = g0; m <= g1; m += 30) heures.push(agHm(m));
   const dep = pre.deplacer || null; // rendez-vous à déplacer
   if (dep) pre = { patientId: dep.patientId, praticienId: dep.praticienId };
-  const c = { patientId: pre.patientId || '', prats: pre.praticienId ? [pre.praticienId] : [], dispos: [{ jour: '', type: '', a: '17:00', b: '10:00' }], nb: 1, semaines: 1, duree: dep ? Number(dep.duree) || rg.duree : rg.duree, de: dep && dep.date > D.today() ? dep.date : D.today(), materiels: dep ? [...(dep.materiels || [])] : [], ...(dep ? { sauf: dep.id, actuel: dep.praticienId + dep.date + dep.heure } : {}) };
+  const c = { patientId: pre.patientId || '', prats: pre.praticienId ? [pre.praticienId] : [], dispos: [{ jour: '', type: '', a: '17:00', b: '10:00' }], nb: 1, semaines: 1, duree: dep ? Number(dep.duree) || rg.duree : rg.duree, de: dep && dep.date > D.today() ? dep.date : pre.de && pre.de > D.today() ? pre.de : D.today(), jusque: '', materiels: dep ? [...(dep.materiels || [])] : [], ...(dep ? { sauf: dep.id, actuel: dep.praticienId + dep.date + dep.heure } : {}) };
   let plus = false;
   const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(String(k))}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const hTxt = (h) => h.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ');
@@ -219,7 +221,7 @@ function ouvrirCreneauLibre(pre = {}) {
     wide: true,
     body: `
       ${dep ? `<div class="notice info" style="margin-top:0"><b>${esc(agLibelleRdv(dep))}</b> : actuellement ${esc(D.long(dep.date))} à ${esc(dep.heure)} avec ${esc(agNomPrat(dep.praticienId))}. Choisissez le nouveau créneau.</div>`
-        : `<div class="cr-intro"><span>Indiquez ce que souhaite le patient : les créneaux libres s’affichent en bas.</span><button type="button" class="btn" data-manuel title="Cocher plusieurs créneaux directement sur le planning">${ico('calplus', 16)}Série de rdv</button></div>
+        : `<div class="cr-intro"><span class="aide">Les créneaux libres s’affichent en bas.</span><button type="button" class="btn" data-manuel>${ico('calplus', 16)}Série de rdv</button></div>
       <div class="field"><span>Patient <span class="hint">(facultatif : évite les jours où un rendez-vous est déjà pris)</span></span><div id="clPatient"></div></div>`}
       <div class="field" style="margin-top:12px"><span>Kinés <span class="hint">(un ou plusieurs)</span></span>
         <div class="chips" id="clPrats"><button type="button" class="chip" data-clp="">Tous</button>${pr.map((t) => `<button type="button" class="chip" data-clp="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('')}</div></div>
@@ -228,6 +230,7 @@ function ouvrirCreneauLibre(pre = {}) {
       <div class="cr-ligne ${dep ? 'cr-dep' : ''}">
         <label class="field"><span>Séances par semaine</span><select id="clNb">${opt([1, 2, 3, 4, 5].filter((n) => n <= jours.length).map((n) => [n, n]), 1)}</select></label>
         <label class="field"><span>Pendant</span><select id="clSem">${opt([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => [n, n === 1 ? 'une seule semaine' : n + ' semaines']), 1)}</select></label>
+        <label class="field"><span>Jusqu’au</span><input type="date" id="clJusque" min="${esc(c.de)}"></label>
         <label class="field"><span>Durée</span><select id="clDuree">${opt([...new Set([...AG_DUREES, rg.duree, c.duree])].sort((a, b) => a - b).map((d) => [d, d + ' min']), c.duree)}</select></label>
         <label class="field"><span>À partir du</span><input type="date" id="clDe" value="${esc(c.de)}"></label>
       </div>
@@ -319,9 +322,21 @@ function ouvrirCreneauLibre(pre = {}) {
     if (v) v.onclick = () => { plus = true; chercher(); };
   };
   $('#clNb', el).onchange = (e) => { c.nb = Number(e.target.value); relancer(); };
-  $('#clSem', el).onchange = (e) => { c.semaines = Number(e.target.value); relancer(); };
+  // « Pendant N semaines » ou « jusqu'au » : l'un règle l'autre
+  const semainesJusque = () => {
+    const s = $('#clSem', el), n = c.jusque ? Math.min(52, Math.floor(D.diffDays(c.de, c.jusque) / 7) + 1) : c.semaines;
+    $$('[data-auto]', s).forEach((o) => o.remove());
+    if (![...s.options].some((o) => o.value === String(n))) s.insertAdjacentHTML('beforeend', `<option value="${n}" data-auto>${n} semaines</option>`);
+    s.value = String(n); c.semaines = n;
+  };
+  $('#clSem', el).onchange = (e) => { c.semaines = Number(e.target.value); c.jusque = ''; $('#clJusque', el).value = ''; semainesJusque(); relancer(); };
+  $('#clJusque', el).onchange = (e) => {
+    if (e.target.value && e.target.value < c.de) { e.target.value = ''; toast('La fin doit être après le début.', 'err'); }
+    c.jusque = e.target.value; if (!c.jusque) c.semaines = 1;
+    semainesJusque(); relancer();
+  };
   $('#clDuree', el).onchange = (e) => { c.duree = Number(e.target.value); relancer(); };
-  $('#clDe', el).onchange = (e) => { c.de = e.target.value && e.target.value > D.today() ? e.target.value : D.today(); relancer(); };
+  $('#clDe', el).onchange = (e) => { c.de = e.target.value && e.target.value > D.today() ? e.target.value : D.today(); $('#clJusque', el).min = c.de; if (c.jusque && c.jusque < c.de) c.jusque = $('#clJusque', el).value = ''; semainesJusque(); relancer(); };
   $$('[data-clm]', el).forEach((x) => x.onchange = () => { c.materiels = $$('[data-clm]', el).filter((y) => y.checked).map((y) => y.dataset.clm); relancer(); });
   $('[data-c]', el).onclick = () => m.close();
   const manuel = $('[data-manuel]', el);

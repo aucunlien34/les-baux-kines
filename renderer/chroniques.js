@@ -221,7 +221,7 @@ function chOuvrirArret(c, r = null, apres = null) {
 // Fenêtre d'un créneau de chaque semaine : nouveau (c = null), ou modification à partir d'une date
 function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
   const rg = agReglages(), [g0, g1] = agBornes(), base = { patientId: '', praticienId: AGV.prat || '', jour: 1, heure: agHm(g0), duree: rg.duree, materiels: null, motif: '', note: '', domicile: false, ...(c || {}), ...defaut };
-  let patient = agPatient(base.patientId), matChoisi = Array.isArray(base.materiels) && (!!c || base.materiels.length > 0);
+  let patient = agPatient(base.patientId), matChoisi = Array.isArray(base.materiels) && base.materiels.length > 0;
   const heures = [];
   for (let m = g0; m < g1; m += rg.pas) heures.push(agHm(m));
   if (!heures.includes(base.heure)) { heures.push(base.heure); heures.sort(); }
@@ -240,7 +240,7 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
         <div class="grid2" style="gap:8px"><label class="field"><span>Heure</span><select id="chHeure">${heures.map((h) => `<option ${h === base.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
           <label class="field"><span>Durée</span><select id="chDuree">${durees.map((d) => `<option value="${d}" ${d === Number(base.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></label></div>
         <label class="field"><span>${c ? 'Changer à partir du' : 'À partir du'}</span><select id="chDebut"></select></label>
-        <label class="field"><span>Motif</span><input type="text" id="chMotif" value="${esc(base.motif || '')}"></label>
+        <label class="field" ${rg.motif ? '' : 'hidden'}><span>Motif (facultatif)</span><input type="text" id="chMotif" value="${esc(base.motif || '')}"></label>
         <label class="field"><span>Note</span><input type="text" id="chNote" value="${esc(base.note || '')}" placeholder="facultatif"></label>
       </div>
       <div class="row" style="margin-top:10px;gap:18px;align-items:flex-start"><label class="check"><input type="checkbox" id="chDom" ${base.domicile ? 'checked' : ''}> <span>Soin à domicile</span></label>
@@ -258,9 +258,9 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
   };
   const autoMat = () => {
     if (matChoisi) return;
-    const auto = agMatsCreneau(val('#chPrat'), val('#chDebut'), val('#chHeure'));
+    const auto = agMatsCreneau(val('#chPrat'), val('#chDebut'), val('#chHeure'), val('#chDuree'));
     $$('[data-chmat]', el).forEach((x) => { x.checked = auto.includes(x.dataset.chmat); });
-    if ($('#chMatAuto', el)) $('#chMatAuto', el).textContent = auto.length ? 'coché d’après le créneau ; décochez si besoin' : '';
+    if ($('#chMatAuto', el)) $('#chMatAuto', el).textContent = auto.length ? 'd’après le créneau' : '';
   };
   const lire = () => ({ patientId: patient ? patient.id : '', praticienId: val('#chPrat'), jour: Number(val('#chJour')), heure: val('#chHeure'), duree: Number(val('#chDuree')), debut: val('#chDebut'),
     materiels: $$('[data-chmat]', el).filter((x) => x.checked).map((x) => x.dataset.chmat), motif: val('#chMotif').trim(), note: val('#chNote').trim(), domicile: $('#chDom', el).checked });
@@ -293,7 +293,7 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
     $('#chInfo', el).innerHTML = `${hors ? `<div class="notice warn">En dehors des horaires de ${esc(agNomPrat(x.praticienId))} le ${JOURS[x.jour]}.</div>` : ''}
       ${autres.length ? `<div class="notice warn"><b>${autres.length} semaine${autres.length > 1 ? 's' : ''} sans report d’ici 6 mois</b> (à placer à la main ensuite) :<br>${autres.slice(0, 6).map(([d, r]) => `${esc(capitaliser(D.dayShort(d)))} : ${esc(r)}`).join('<br>')}${autres.length > 6 ? `<br>… et ${autres.length - 6} autres` : ''}</div>` : ''}
       ${pris || forcer ? `<label class="check" style="margin-top:6px"><input type="checkbox" id="chForcer" ${forcer ? 'checked' : ''}> <span>Prendre quand même les semaines où le créneau est déjà occupé</span></label>` : ''}
-      <p class="hint" style="margin:8px 0 0">${n} rendez-vous d’ici 6 mois${ferie.length ? `, rien les jours fériés (${esc(ferie.map(([d]) => D.fr(d).slice(0, 5)).join(', '))})` : ''} ; la suite s’ajoute toute seule chaque semaine, jusqu’à ce que vous l’arrêtiez.${c ? ' Les rendez-vous déjà reportés de ce créneau sont remplacés à partir de cette semaine-là, y compris ceux déplacés un par un.' : ''}</p>`;
+      <p class="muted small" style="margin:8px 0 0">${n} rendez-vous d’ici 6 mois${ferie.length ? `, rien les jours fériés (${esc(ferie.map(([d]) => D.fr(d).slice(0, 5)).join(', '))})` : ''}.${c ? ' Les rendez-vous déjà reportés de ce créneau sont remplacés à partir de cette semaine-là, y compris ceux déplacés un par un.' : ''}</p>`;
     const f = $('#chForcer', el);
     if (f) f.onchange = () => { forcer = f.checked; verifier(); };
   };
@@ -366,7 +366,7 @@ function renderChroniques(box) {
     const quand = c.debut > auj && c.fin ? `du ${D.fr(c.debut).slice(0, 5)} au ${D.fr(c.fin).slice(0, 5)}` : c.debut > auj ? `dès le ${D.fr(c.debut).slice(0, 5)}` : c.fin ? `jusqu’au ${D.fr(c.fin).slice(0, 5)}` : '';
     return `<div class="ag-ev ${mats.length ? 'avec-mat' : ''} ${n > 2 ? 'etroit' : ''} ${h < 30 ? 'court' : ''} ${c.fin ? 'ch-fin' : ''}" data-ch="${esc(c.id)}" style="${mats.length ? `--m:${agCouleurMat(mats[0])};` : ''}top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)">
       <span class="ag-ev-h">${esc(c.heure)}</span> <b>${esc(agNomPatient(p))}</b>${c.domicile ? ' 🏠' : ''}${quand ? ` <span class="ch-quand">${esc(quand)}</span>` : ''}${mats.map((x) => ` <span class="ag-mat" style="background:${agCouleurMat(x)}">${esc(x.nom)}</span>`).join('')}
-      ${h >= 30 && c.motif ? `<div class="ag-ev-m">${esc(c.motif)}</div>` : ''}</div>`;
+      ${h >= 30 && c.motif && rg.motif ? `<div class="ag-ev-m">${esc(c.motif)}</div>` : ''}</div>`;
   };
   box.innerHTML = `
     <div class="ag-nav ch-nav">

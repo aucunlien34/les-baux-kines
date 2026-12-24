@@ -336,6 +336,12 @@ namespace LesBauxKines
             }
         }
         MobileServer mobile;
+        // Version de l'appli Android SMS fournie avec ce PC (mobile/lbk-sms.json)
+        string VersionAppliSms()
+        {
+            try { return System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(appDir, "mobile", "lbk-sms.json")), "\"versionName\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value; }
+            catch { return ""; }
+        }
         Mdns mdns;
 
         static string Bureau()
@@ -526,6 +532,7 @@ namespace LesBauxKines
                         { "documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) },
                         { "desktop", Environment.GetEnvironmentVariable("LBK_DESKTOP_DIR") ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory) },
                         { "machine", Environment.MachineName },
+                        { "smsAppli", VersionAppliSms() },
                     };
                 // Synchronisation entre PC : fichier partagé dans un dossier réseau (lu/écrit hors du fil de l'interface)
                 case "sync:read":

@@ -200,6 +200,12 @@ input.champ[type=date] { min-height: 48px; }
 
 /* 2.0.6 : accueil par thème, menu des numéros, kiné en menu déroulant */
 .acc-theme { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted, #6b655c); margin: 18px 2px 8px; }
+.moi-tel { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; }
+.moi-tel i { width: 6px; height: 22px; border-radius: 3px; background: var(--c, var(--line)); }
+.moi-tel span { flex: 1; font-weight: 600; }
+.moi-tel b { color: var(--accent); font-weight: 600; }
+.choix.qui { flex-direction: column; }
+.choix.qui button { width: 100%; padding: 13px 14px; border-radius: 12px; font-size: 16px; }
 .acc-theme:first-child { margin-top: 4px; }
 .sel-kine { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .sel-kine i { width: 6px; align-self: stretch; border-radius: 3px; background: var(--c, var(--line)); }

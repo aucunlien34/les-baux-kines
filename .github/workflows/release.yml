@@ -40,5 +40,7 @@ jobs:
           $m = [regex]::Match($changelog, "(?ms)^## $([regex]::Escape($version))[^\n]*\n(.*?)(?=^## |\z)")
           if (-not $m.Success) { throw "Section « ## $version » absente de CHANGELOG.md" }
           [IO.File]::WriteAllText((Join-Path $pwd 'notes.md'), $m.Groups[1].Value.Trim(), (New-Object Text.UTF8Encoding $false))
-          gh release create $env:TAG "dist\LesBauxKines-Installation-$version.exe" "dist\LesBauxKines-portable-$version.zip" --title "Les Baux Kinés $version" --notes-file notes.md
+          # Appli Android des SMS : même nom à chaque version, pour l'adresse fixe releases/latest/download/LBK-Rappels-SMS.apk
+          Copy-Item mobile\lbk-sms.apk dist\LBK-Rappels-SMS.apk
+          gh release create $env:TAG "dist\LesBauxKines-Installation-$version.exe" "dist\LesBauxKines-portable-$version.zip" "dist\LBK-Rappels-SMS.apk" --title "Les Baux Kinés $version" --notes-file notes.md
           if ($LASTEXITCODE -ne 0) { throw 'Échec de la création de la release' }

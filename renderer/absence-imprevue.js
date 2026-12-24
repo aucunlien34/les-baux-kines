@@ -246,7 +246,7 @@ const aiBilan = (r) => [`${r.rdv} rendez-vous rétabli${aiS(r.rdv)}.`,
 function aiRafraichir() { if (S.view === 'agenda') { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } }
 function ouvrirAbsenceImprevue(pre = {}) {
   const pr = agPraticiens(), auj = D.today(), dep = pre.date && pre.date >= auj ? pre.date : auj;
-  const o = { prat: pre.praticienId || '', du: dep, hd: '', au: dep, hf: '', motif: 'Maladie', bloquer: true };
+  const o = { prat: pre.praticienId || '', du: dep, hd: pre.hd || '', au: dep, hf: pre.hf || '', motif: 'Maladie', bloquer: true };
   const decoches = new Set(), canaux = {}, ops = aiOperations(), heures = aiHeures();
   let modele = AI_MODELE, groupes = [];
   const m = modal({
@@ -261,12 +261,14 @@ function ouvrirAbsenceImprevue(pre = {}) {
       </div>
       <div id="aiInfos"></div>
       <div id="aiListe"></div>
-      <label class="check" style="margin-top:10px"><input type="checkbox" id="aiBloquer" checked><span><b>Noter l’absence</b> au planning : cette période n’est plus proposée pour de nouveaux rendez-vous</span></label>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="aiBloquer" checked><span><b>Noter l’absence</b> au planning<span class="aide"> : cette période n’est plus proposée pour de nouveaux rendez-vous</span></span></label>
       <div id="aiMsg" hidden><label class="field" style="margin-top:10px"><span>Message <span class="hint">(les mots entre accolades sont remplacés pour chaque patient)</span></span><textarea id="aiModele" rows="3">${esc(modele)}</textarea></label>
         <div class="ai-apercu" id="aiApercu"></div></div>`,
     footer: '<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn danger" data-ok disabled><span></span></button>',
   });
   const el = m.el;
+  $('#aiHd', el).value = o.hd; $('#aiHf', el).value = o.hf;
+  if (pre.partie) setTimeout(() => $('#aiHd', el).focus(), 40);
   const actifs = () => groupes.map((g) => ({ ...g, rdvs: g.rdvs.filter((r) => !decoches.has(r.id)) })).filter((g) => g.rdvs.length);
   const idsDe = (l) => l.flatMap((g) => g.rdvs.map((r) => r.id));
   const compte = () => {
@@ -368,7 +370,7 @@ function ouvrirSuiviAbsence(op) {
 
 // ---------------- Appli mobile : mêmes étapes ----------------
 async function absencesMobile(d) {
-  const qui = d.telephone || 'Téléphone';
+  const qui = telQui(d);
   const court = (x) => ({ op: x.op, titre: aiTitre(x), couleur: couleurTitulaire(x.prat), nb: x.rdvs.length, par: x.par, appels: x.appels, attente: x.attente });
   const quand = (r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure;
   const rafraichir = () => { if (!document.querySelector('.overlay')) aiRafraichir(); };

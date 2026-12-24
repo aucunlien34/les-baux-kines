@@ -18,6 +18,10 @@ const S = { etat: null, pile: [], pages: [], doc: true };
 // Gardé dans le stockage local ET dans l'adresse (?k=…) : sur iPhone, l'appli ajoutée à l'écran d'accueil
 // a son propre stockage, séparé de Safari ; l'adresse enregistrée sur l'écran d'accueil contient le jeton.
 const JETON = 'lbk-jeton';
+// Adresse Tailscale du PC : la seule qui marche aussi hors du cabinet (l'adresse locale ne répond pas en 4G/5G)
+const TS_ADR = 'lbk-tailscale';
+const parTailscale = () => /^100\./.test(location.hostname) || /\.ts\.net$/.test(location.hostname);
+const lienTailscale = () => { let a = ''; try { a = localStorage.getItem(TS_ADR) || ''; } catch {} return a && !parTailscale() ? `http://${a}/?k=${encodeURIComponent(jeton())}` : ''; };
 function jeton() {
   const k = new URLSearchParams(location.search).get('k');
   if (k) { try { localStorage.setItem(JETON, k); } catch {} return k; }
@@ -144,7 +148,9 @@ async function demarrer() {
     if (ctx) {
       if (ctx.bureau) aller(ecranBureau); else aller(ecranScan, ctx.contrat);
       toast('Pages du scan récupérées', 2500);
-    }
+    } else if (S.pile.length > 1) return; // une tuile a déjà été touchée
+    else if (monKine()) monAgenda();
+    else if (S.etat.agenda && S.etat.tel && !M_.moi && !moiPlusTard()) aller(ecranQuiSuisJe, 'demarrage');
   }
 }
 
@@ -158,6 +164,12 @@ async function charger() {
     if (S.version && e.version && e.version !== S.version && !S.pages.length) { location.reload(); return false; }
     S.version = e.version || S.version;
     S.etat = e;
+    if (e.tailscale) try { localStorage.setItem(TS_ADR, e.tailscale); } catch {}
+    // À qui est ce téléphone : le PC fait foi ; un choix fait ici avant la 2.5.0 lui est transmis
+    if (e.tel) {
+      if (e.tel.moi === null) { if (M_.moi) agApi({ action: 'telMoi', moi: M_.moi }).catch(() => {}); }
+      else if (e.tel.moi !== M_.moi) garderMoi(e.tel.moi);
+    }
     return true;
   } catch (e) {
     if (e.nonAssocie) { oublierJeton(); ecranAssociation('', 'Ce téléphone n’est plus associé : tapez un nouveau code.'); return false; }
@@ -176,7 +188,8 @@ function ecranInjoignable(e) {
       <li>Au cabinet : le téléphone doit être connecté au <b>Wi-Fi du cabinet</b>.</li>
       <li>Ailleurs (4G/5G, domicile) : l’appli <b>Tailscale</b> doit être activée sur le téléphone.</li>
       <li><b>Les Baux Kinés</b> doit être ouvert sur un des PC du cabinet.</li></ul></div>` : ''}
-    <button class="btn primary large" id="reessayer">Réessayer maintenant</button>`;
+    ${e.reseau && lienTailscale() ? `<a class="btn primary large" id="viaTs" href="${esc(lienTailscale())}">Se connecter par Tailscale</a>` : ''}
+    <button class="btn large" id="reessayer">Réessayer maintenant</button>`;
   $('#reessayer').onclick = demarrer;
   let n = 5;
   const tic = () => {
@@ -221,9 +234,16 @@ function ecranAssociation(code, msg) {
 }
 
 // Retour sur l'application (après WhatsApp, l'appareil photo…) : données actualisées, sauf pendant un scan
+let cacheeLe = 0;
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState !== 'visible' || !S.etat || S.pages.length) return;
+  if (document.visibilityState !== 'visible') { cacheeLe = Date.now(); return; }
+  if (!S.etat || S.pages.length) return;
   const haut = S.pile[S.pile.length - 1];
+  // Rouverte après un moment : agenda du jour du kiné, comme au lancement
+  if (haut && monKine() && cacheeLe && Date.now() - cacheeLe > 900000 && [accueil, ecranAgenda].includes(haut[0])) {
+    if (await charger()) { S.pile = []; aller(accueil); if (monKine()) monAgenda(); }
+    return;
+  }
   if (haut && [ecranAgenda, ecranMessagerie, ecranConversation, ecranRappelsSms].includes(haut[0])) { haut[0](...haut[1]); return; }
   if (!haut || ![accueil, ecranContrats, ecranDomiciles, ecranPlanning].includes(haut[0])) return;
   if (await charger()) haut[0](...haut[1]);
@@ -248,6 +268,8 @@ function accueil() {
   const aSigner = e.contrats.filter((c) => !c.signe).length;
   const aPourvoir = e.domiciles.filter((x) => x.aPourvoir > 0).length;
   $('#ecran').innerHTML = `
+    ${lienTailscale() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Cette icône ne marche qu’au Wi-Fi du cabinet. Avec Tailscale activé, ouvrez l’adresse valable partout, puis ajoutez-la à l’écran d’accueil.<br><a class="btn" id="versTs" style="margin-top:8px" target="_blank" href="${esc(lienTailscale())}">Ouvrir l’adresse valable partout</a></div>` : ''}
+    ${e.agenda && e.tel ? `<button class="moi-tel" id="tMoi" style="--c:${esc((monIdentite() || {}).couleur || '')}"><i></i><span>${monIdentite() ? esc(monIdentite().nom) : 'Qui utilise ce téléphone ?'}</span><b>${monIdentite() ? 'Changer' : 'Choisir'}</b></button>` : ''}
     <h2 class="acc-theme">Patients et rendez-vous</h2>
     ${e.agenda ? `<button class="tuile" id="tAgenda"><span class="ico">🗓️</span><span><b>Agenda</b>
       <span class="muted small">${e.agenda.aujourdhui} rendez-vous aujourd’hui au cabinet</span></span></button>
@@ -269,7 +291,7 @@ function accueil() {
       <span class="muted small">Le téléphone sert de scanner : le PDF est déposé sur le Bureau du PC</span></span></button>
     <p class="muted small" style="margin-top:18px">Les photos et les PDF ne sont pas conservés sur ce téléphone : ils sont assemblés et déposés sur le PC.</p>`;
   $('#tScan').onclick = () => aller(ecranContrats);
-  if ($('#tAgenda')) { $('#tAgenda').onclick = () => { A_.date = null; A_.jour = null; aller(ecranAgenda); }; $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); }
+  if ($('#tAgenda')) { $('#tAgenda').onclick = monAgenda; if ($('#tMoi')) $('#tMoi').onclick = () => aller(ecranQuiSuisJe, 'accueil'); $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); }
   $('#tDom').onclick = () => aller(ecranDomiciles);
   $('#tPlan').onclick = () => { if (e.planning) aller(ecranPlanning); else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
   $('#tBureau').onclick = () => { viderPages(); S.nomScan = ''; aller(ecranBureau); };
@@ -854,7 +876,13 @@ function capitale(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 const A_ = { date: null, prat: '', jour: null };
 const AG_PRAT = 'lbk-ag-prat', AG_MOI = 'lbk-moi';
 try { A_.prat = localStorage.getItem(AG_PRAT) || ''; } catch {}
-const agApi = (corps) => api('/api/agenda', { method: 'POST', body: JSON.stringify(corps) });
+async function agApi(corps) {
+  const r = await api('/api/agenda', { method: 'POST', body: JSON.stringify(corps) });
+  // PC mis à jour pendant que l'appli était ouverte : rechargée dès qu'aucune saisie n'est en cours
+  const haut = S.pile.length ? S.pile[S.pile.length - 1][0] : null;
+  if (r && r.versionPc && S.version && r.versionPc !== S.version && !S.pages.length && [accueil, ecranAgenda, ecranMessagerie, ecranRappelsSms].includes(haut)) location.reload();
+  return r;
+}
 const isoAuj = () => { const d = new Date(); return isoDe(d.getFullYear(), d.getMonth(), d.getDate()); };
 const isoPlus = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const x = new Date(y, m - 1, d + n); return isoDe(x.getFullYear(), x.getMonth(), x.getDate()); };
 const STATUTS = { '': 'Prévu', venu: 'Venu', excuse: 'Absent excusé', absent: 'Absent non excusé', annule: 'Annulé' };
@@ -1223,7 +1251,7 @@ function ecranRdvForm(pre) {
       <div><p class="small muted" style="margin:0">Heure</p><select class="champ" id="fHeure">${heures.map((h) => `<option ${h === r.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></div>
       <div><p class="small muted" style="margin:0">Durée</p><select class="champ" id="fDuree">${durees.map((d) => `<option value="${d}" ${d === Number(r.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></div>
     </div>
-    <div id="fMotifBloc" ${type === 'perso' ? 'hidden' : ''}><p class="small muted" style="margin-bottom:0">Motif</p><input class="champ" id="fMotif" value="${esc(r.motif)}"></div>
+    <div id="fMotifBloc" ${type === 'perso' || rg.motif === false ? 'hidden' : ''}><p class="small muted" style="margin-bottom:0">Motif (facultatif)</p><input class="champ" id="fMotif" value="${esc(r.motif)}"></div>
     <p class="small muted" style="margin-bottom:0">Note</p><input class="champ" id="fNote" value="${esc(r.note)}">
     <div class="pied"><button class="btn primary large" id="fOk">Enregistrer</button></div>`;
   if (!r.heure) $('#fHeure').value = (j.libres[0] && j.libres[0].debut) || rg.debut;
@@ -1263,7 +1291,7 @@ function ecranRdvForm(pre) {
   $$('#fType [data-t]').forEach((b) => b.onclick = () => {
     type = b.dataset.t;
     $$('#fType [data-t]').forEach((x) => x.classList.toggle('on', x === b));
-    $('#fPerso').hidden = type !== 'perso'; $('#fMotifBloc').hidden = type === 'perso';
+    $('#fPerso').hidden = type !== 'perso'; $('#fMotifBloc').hidden = type === 'perso' || rg.motif === false;
     blocPatient();
   });
   $('#fOk').onclick = async () => {
@@ -1295,6 +1323,13 @@ function ecranRdvForm(pre) {
 // ---------------- Messagerie interne ----------------
 const M_ = { moi: '' };
 try { M_.moi = localStorage.getItem(AG_MOI) || ''; } catch {}
+const MOI_TARD = 'lbk-moi-tard';
+const moiPlusTard = () => { try { return !!localStorage.getItem(MOI_TARD); } catch { return false; } };
+function garderMoi(id) { M_.moi = id; try { if (id) localStorage.setItem(AG_MOI, id); else localStorage.removeItem(AG_MOI); } catch {} }
+const monIdentite = () => ((S.etat && S.etat.identites) || []).find((p) => p.id === M_.moi) || null;
+const monKine = () => { const p = monIdentite(); return S.etat && S.etat.agenda && p && p.id !== 'secretariat' ? p.id : ''; };
+// Agenda du jour, sur la colonne du kiné à qui est le téléphone
+function monAgenda() { A_.date = null; A_.jour = null; if (monKine()) A_.prat = monKine(); aller(ecranAgenda); }
 
 async function ecranMessagerie() {
   entete('Messagerie', '', true, true);
@@ -1316,13 +1351,21 @@ async function ecranMessagerie() {
   $('#mQui').onclick = () => ecranQuiSuisJe();
 }
 
-async function ecranQuiSuisJe() {
-  entete('Messagerie', 'Qui êtes-vous ?', true, false);
-  let d;
-  try { d = await agApi({ action: 'msgParticipants' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
-  $('#ecran').innerHTML = `<p>Choisissez votre nom (une seule fois sur ce téléphone) :</p>
-    <div class="choix">${d.participants.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === M_.moi ? 'on' : ''}" style="--c:${esc(p.couleur)}"><i></i>${esc(p.nom)}</button>`).join('')}</div>`;
-  $$('[data-p]').forEach((b) => b.onclick = () => { M_.moi = b.dataset.p; try { localStorage.setItem(AG_MOI, M_.moi); } catch {} ecranMessagerie(); });
+// suite : 'demarrage' (premier lancement), 'accueil' (Changer), sinon la messagerie
+async function ecranQuiSuisJe(suite) {
+  entete('Qui utilise ce téléphone ?', '', true, false);
+  let d = S.etat && S.etat.identites ? { participants: S.etat.identites } : null;
+  if (!d) try { d = await agApi({ action: 'msgParticipants' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  $('#ecran').innerHTML = `<div class="choix qui">${d.participants.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === M_.moi ? 'on' : ''}" style="--c:${esc(p.couleur)}"><i></i>${esc(p.nom)}</button>`).join('')}</div>${suite === 'demarrage' ? '<button class="btn" id="quiTard" style="width:100%;margin-top:14px">Plus tard</button>' : ''}`;
+  if ($('#quiTard')) $('#quiTard').onclick = () => { try { localStorage.setItem(MOI_TARD, '1'); } catch {} retour(); };
+  $$('[data-p]').forEach((b) => b.onclick = async () => {
+    try { await agApi({ action: 'telMoi', moi: b.dataset.p }); } catch (e) { return toast(e.message, 3500); }
+    garderMoi(b.dataset.p);
+    if (S.etat && S.etat.tel) S.etat.tel.moi = M_.moi;
+    if (!suite) return ecranMessagerie();
+    S.pile = []; aller(accueil);
+    if (monKine()) monAgenda();
+  });
 }
 
 async function ecranConversation(conv) {
@@ -1385,7 +1428,7 @@ async function ecranRappelsSms() {
   const hotes = [...new Set([...(nomLocal ? [] : [location.host]), ...String(d.adresses || '').split(',').filter(Boolean), location.host])].join(',');
   const blocAuto = /Android/i.test(navigator.userAgent) ? `<div class="sms-auto"><b>Envoi automatique</b>
       <p class="muted small">Avec l’appli Android « LBK Rappels SMS », ce téléphone envoie les rappels tout seul, à l’heure de chaque paquet.</p>
-      <a class="btn" href="/lbk-sms.apk" download="LBK-Rappels-SMS.apk">1. Télécharger et installer l’appli</a>
+      <a class="btn" target="_blank" href="https://github.com/aucunlien34/les-baux-kines/releases/latest/download/LBK-Rappels-SMS.apk">1. Télécharger et installer l’appli</a>
       <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></div>` : '';
   $('#ecran').innerHTML = blocAuto + (d.liste.length ? paquets.map((k) => {
     const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length;

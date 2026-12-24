@@ -54,8 +54,25 @@ function resumeWhatsApp(liste) {
   return L.join('\n');
 }
 
+// À qui est ce téléphone : kiné ou secrétariat, choisi sur le téléphone ou dans Paramètres › Téléphones.
+// t.moi : absent = jamais choisi, '' = retiré sur le PC.
+const telFiche = (id) => (S.data.telephones || []).find((t) => t.id === id);
+const telMoi = (t) => (t && t.moi && msgParticipants().find((p) => p.id === t.moi)) || null;
+function telQui(d) {
+  const p = telMoi(telFiche(d.telephoneId));
+  return p ? p.court + ' (téléphone)' : d.telephone || 'Téléphone';
+}
+async function telDefinirMoi(id, moi) {
+  const t = telFiche(id);
+  if (!t) throw new Error('Téléphone pas encore connu de ce PC : réessayez dans un instant.');
+  if (moi && !msgParticipants().some((p) => p.id === moi)) throw new Error('Cette personne n’est plus dans la liste du cabinet.');
+  if (t.moi !== moi) { t.moi = moi; await persist(); }
+  if (S.view === 'parametres') renderTelephones();
+  return { ok: true, moi };
+}
+
 // Données envoyées au téléphone
-async function etatMobile() {
+async function etatMobile(d = {}) {
   const today = D.today();
   const ilYaUnAn = String(Number(today.slice(0, 4)) - 1) + today.slice(4);
   const liste = S.data.contrats.filter((c) => c.debut && c.fin && (c.fin >= ilYaUnAn || !c.signe));
@@ -82,7 +99,8 @@ async function etatMobile() {
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
   const agenda = AG ? { aujourdhui: agRdvDuJour(D.today()).length, ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length } : {}) } : null;
-  return { pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
+  const tel = telFiche(d.telephoneId);
+  return { tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
 }
 
 // Planning des absences pour le téléphone (lecture seule) : de 3 mois en arrière à 18 mois en avant.
@@ -112,7 +130,7 @@ async function recevoirScan(d) {
   if (d.bureau) return deposerSurBureau(d);
   const c = S.data.contrats.find((x) => x.id === d.contratId);
   if (!c) throw new Error('Contrat introuvable sur le PC (retiré de l’historique ?).');
-  const chemin = await importerSigne(c, d.tmp, { silencieux: true, remplacer: !!d.remplacer, source: 'scanné avec ' + (d.telephone || 'le téléphone') });
+  const chemin = await importerSigne(c, d.tmp, { silencieux: true, remplacer: !!d.remplacer, source: 'scanné avec ' + (telMoi(telFiche(d.telephoneId)) ? telQui(d) : d.telephone || 'le téléphone') });
   return { ok: true, fichier: nomFichier(chemin), pages: d.pages || 0 };
 }
 
@@ -139,10 +157,13 @@ window.addEventListener('lbk:mobile:request', async (e) => {
     if (!S.data) throw new Error('L’application du PC démarre : réessayez dans un instant.');
     const d = JSON.parse(data || '{}');
     let r;
-    if (route === 'etat') r = await etatMobile();
+    if (route === 'etat') r = await etatMobile(d);
     else if (route === 'scan') r = await recevoirScan(d);
+    else if (route === 'agenda' && d.action === 'telMoi') r = await telDefinirMoi(d.telephoneId, String(d.moi || ''));
     else if (route === 'agenda') r = await agendaMobile(d);
     else throw new Error('Requête inconnue.');
+    // Version du PC : une appli mobile restée ouverte se recharge après une mise à jour
+    if (route === 'agenda' && r && typeof r === 'object' && !Array.isArray(r)) r = { ...r, versionPc: (S.info && S.info.version) || '' };
     await api.lanReply(req, JSON.stringify(r));
   } catch (err) {
     try { await api.lanReply(req, '', err.message || String(err)); } catch {}
@@ -181,18 +202,51 @@ window.addEventListener('lbk:mobile:paired', async (e) => {
   if (S.view === 'parametres') renderTelephones();
 });
 
+// Installation de Tailscale sur les téléphones : fiche de l'appli dans chaque magasin
+const TS_STORES = [['iPhone', 'App Store', 'https://apps.apple.com/fr/app/tailscale/id1470499037'], ['Android', 'Google Play', 'https://play.google.com/store/apps/details?id=com.tailscale.ipn']];
+// Appli Android des SMS : jointe à chaque version publiée sur GitHub, adresse toujours la même (https : Chrome la télécharge sans blocage)
+const SMS_APK = 'https://github.com/aucunlien34/les-baux-kines/releases/latest/download/LBK-Rappels-SMS.apk';
+// « 1.10 » après « 1.9 »
+const versionAvant = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
+const smsAppliEnRetard = (v) => { const n = (S.info && S.info.smsAppli) || ''; return !!(v && n && versionAvant(v, n)); };
+// L'appli SMS annonce sa version à chaque passage (rien avant la 1.3)
+function telNoterSms(d) {
+  const t = telFiche(d.telephoneId), v = String(d.version || '') || '1.2';
+  if (t && t.smsVersion !== v) { t.smsVersion = v; persist(); }
+}
+const qrTel = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
+// Adresse Tailscale de ce PC, donnée aux téléphones (relue toutes les 5 minutes)
+let tsAdresse = { le: 0, v: '' };
+async function adresseTailscale() {
+  if (Date.now() - tsAdresse.le < 300000) return tsAdresse.v;
+  let t = null;
+  try { t = await api.tailscale(); } catch {}
+  tsAdresse = { le: Date.now(), v: t && t.connecte && t.ip ? `${t.ip}:${(S.lan && S.lan.port) || 47812}` : '' };
+  return tsAdresse.v;
+}
 function telephoneSectionHTML() {
   return `
     <section class="card"><h3>Téléphones associés <span class="tag">Tout le cabinet</span></h3>
       <p class="muted small pm-intro">Agenda, patients, planning, soins à domicile et scan des contrats, sur iPhone et Android. Un des PC doit rester allumé avec Les Baux Kinés ouvert.</p>
       <div id="telBox"><span class="muted">Chargement…</span></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" data-tel-pair>Associer un téléphone…</button></div>
-      <details class="pm-plus"><summary>Comment ça marche ?</summary>
+      <details class="pm-plus aide"><summary>Comment ça marche ?</summary>
         <p>Le téléphone doit être sur le <b>Wi-Fi du cabinet</b> ou, partout ailleurs, connecté par <b>Tailscale</b> (ci-dessous). Aucun PDF n’est conservé sur le téléphone, et son application se met à jour toute seule avec celle du PC.</p></details>
+    </section>
+    <section class="card"><h3>Appli SMS du cabinet <span class="tag grey">Android</span></h3>
+      <p class="muted small pm-intro">Sur le téléphone qui envoie les rappels SMS.</p>
+      <div class="ts-qr" style="margin-top:0">
+        <figure><div class="tel-qr">${qrTel(SMS_APK)}</div><figcaption><b>Installer</b><span class="muted small">LBK Rappels SMS ${esc((S.info && S.info.smsAppli) || '')}</span></figcaption></figure>
+        <div class="tel-sms"><button class="btn primary" data-tel-qrsms>Connecter l’appli SMS…</button>
+          <p class="small">Avec l’appareil photo, puis « Ouvrir » dans Chrome. Android demande d’autoriser Chrome à installer des applis, la première fois seulement.</p></div>
+      </div>
     </section>
     <section class="card"><h3>Accès hors du cabinet <span class="tag grey">Ce PC</span></h3>
       <p class="muted small pm-intro">Avec <b>Tailscale</b> (gratuit), les téléphones joignent ce PC de partout par un réseau privé chiffré, sans rien ouvrir sur Internet.</p>
       <div id="tsBox"><span class="muted small">Recherche de Tailscale…</span></div>
+      <div class="ts-qr">
+        ${TS_STORES.map(([nom, store, url]) => `<figure><div class="tel-qr">${qrTel(url)}</div><figcaption><b>${nom}</b><span class="muted small">Tailscale, ${store}</span></figcaption></figure>`).join('')}
+      </div>
       <p class="hint" style="margin:10px 0 0">Pour qu’il réponde jour et nuit, cochez « Démarrer avec Windows » et « Empêcher la mise en veille » dans <button class="link-btn" data-pm-pc style="padding:0">Paramètres › Ce PC</button>.</p>
     </section>`;
 }
@@ -207,10 +261,12 @@ async function renderTelephones() {
   const quand = (s) => (s ? `${D.fr(s.slice(0, 10))} à ${s.slice(11, 16)}` : '');
   const liste = [...(S.data.telephones || [])].sort((a, b) => (b.pairedAt || '').localeCompare(a.pairedAt || ''));
   box.innerHTML = liste.length ? `<div class="table-wrap"><table class="list" style="min-width:0"><tbody>
-      ${liste.map((t) => `<tr><td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}</div></td>
+      ${liste.map((t) => `<tr><td><span class="tel-moi"><select data-tel-moi="${esc(t.id)}" aria-label="Utilisateur du téléphone ${esc(t.name)}"><option value="">Non identifié</option>${msgParticipants().map((p) => `<option value="${esc(p.id)}" ${(telMoi(t) || {}).id === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></span></td>
+        <td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}${t.smsVersion ? `<br>Appli SMS ${esc(t.smsVersion)}${smsAppliEnRetard(t.smsVersion) ? ` : <b style="color:var(--danger)">version ${esc(S.info.smsAppli)} à installer</b>` : ' : à jour'}` : ''}</div></td>
         <td style="text-align:right"><button class="btn sm danger" data-tel-del="${esc(t.id)}">Retirer</button></td></tr>`).join('')}
     </tbody></table></div>
     <p class="hint">Ces téléphones sont acceptés par tous les PC associés du cabinet.</p>` : '<div class="muted small">Aucun téléphone associé.</div>';
+  $$('[data-tel-moi]', box).forEach((s) => s.onchange = () => telDefinirMoi(s.dataset.telMoi, s.value).catch((e) => toast(e.message, 'err')));
   $$('[data-tel-del]', box).forEach((b) => b.onclick = async () => {
     if (!await ask({ title: 'Retirer ce téléphone ?', message: 'Il ne pourra plus accéder aux données du cabinet (sur aucun des PC). Il faudra l’associer à nouveau avec un code.', ok: 'Retirer', danger: true })) return;
     S.data.telephones = S.data.telephones.filter((x) => x.id !== b.dataset.telDel);
@@ -222,6 +278,8 @@ async function renderTelephones() {
 function bindTelephoneSection(main) {
   const b = $('[data-tel-pair]', main);
   if (b) b.onclick = associerTelephone;
+  const qs = $('[data-tel-qrsms]', main);
+  if (qs) qs.onclick = rpQrAppliSms;
   const pc = $('[data-pm-pc]', main);
   if (pc) pc.onclick = () => { const x = $('[data-pm="pc"]', main); if (x) x.click(); };
   const ev = $('#telEveil', main);
@@ -247,15 +305,15 @@ async function renderTailscale() {
   if (t && t.connecte && t.ip) {
     box.innerHTML = `<div class="notice ok-notice">✓ Tailscale est actif sur ce PC. Adresse pour les téléphones, de partout : <code class="tel-adresse">${esc(t.ip)}:${port}</code>${t.nom ? ` <span class="muted small">(ou ${esc(t.nom)}:${port})</span>` : ''}</div>
       <ol class="small" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
-        <li>Sur chaque téléphone : installez l’appli <b>Tailscale</b> (App Store ou Google Play) et connectez-vous avec <b>le même compte</b> que sur ce PC ; laissez-la activée.</li>
-        <li>Puis « Associer un téléphone… » ci-dessus : le QR code et l’adresse proposés sont ceux de Tailscale, valables au cabinet comme à l’extérieur.</li>
+        <li>Sur chaque téléphone : installez l’appli <b>Tailscale</b> (QR code ci-dessous) et connectez-vous avec <b>le même compte</b> que sur ce PC ; laissez-la activée.</li>
+        <li>Puis « Associer un téléphone… » ci-dessus : le QR code et l’adresse proposés sont ceux de Tailscale, valables au cabinet comme à l’extérieur. <b>Une icône installée auparavant avec l’adresse du cabinet ne marche pas en 4G/5G</b> : ouvrez-la une fois au cabinet et touchez « Utiliser aussi hors du cabinet », ou associez à nouveau le téléphone.</li>
         <li>Ce PC doit rester allumé avec Les Baux Kinés ouvert (réglages dans « Ce PC »).</li></ol>`;
   } else if (t && t.installe) {
     box.innerHTML = `<div class="notice warn">Tailscale est installé sur ce PC mais n’est pas connecté${t.etat ? ' (' + esc(t.etat) + ')' : ''} : ouvrez Tailscale (icône près de l’horloge) et connectez-vous. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></div>`;
   } else {
     box.innerHTML = `<ol class="small" style="margin:0;padding-left:20px;line-height:1.6">
         <li>Installez <b>Tailscale</b> sur ce PC : <button class="link-btn" data-ts-dl>tailscale.com/download</button>, puis créez un compte (ou connectez-vous) — un seul compte pour le cabinet.</li>
-        <li>Installez l’appli Tailscale sur les téléphones des kinés, avec le même compte.</li>
+        <li>Installez l’appli Tailscale sur les téléphones des kinés (QR code ci-dessous), avec le même compte.</li>
         <li>Revenez ici : l’adresse à utiliser s’affichera. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></li></ol>`;
   }
   const dl = $('[data-ts-dl]', box);
@@ -276,7 +334,6 @@ async function associerTelephone() {
     hotes = [h, ...hotes.filter((x) => x !== h)];
     urls = ['http://' + h + '/#pair=' + r.code, ...urls.filter((u) => !u.includes('//' + h + '/'))];
   }
-  const qrSvg = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
   const adresse = hotes[0] || '';
   const ips = hotes.filter((h) => !r.nom || !h.startsWith(r.nom));
   let fini = false;
@@ -300,7 +357,7 @@ async function associerTelephone() {
           <b>Android</b> : menu <b>⋮</b> puis <b>« Ajouter à l’écran d’accueil »</b>.</li>
       </ol>
       <details class="tel-qr-details"><summary class="muted small">Ou bien : viser un QR code avec l’appareil photo (adresse et code déjà remplis)</summary>
-        <div class="tel-qr" id="telQr">${qrSvg(urls[0])}</div>
+        <div class="tel-qr" id="telQr">${qrTel(urls[0])}</div>
         ${urls.length > 1 ? `<select id="telUrl" style="width:auto;margin-top:8px">${urls.map((u, i) => `<option value="${i}">${esc(hotes[i])}</option>`).join('')}</select>` : ''}
       </details>
       <p class="hint" style="margin-top:12px">Une fois associé, le téléphone se reconnecte tout seul, même si l’adresse du PC change ou si c’est l’autre PC du cabinet qui est allumé.</p>`
@@ -309,7 +366,7 @@ async function associerTelephone() {
     onClose: () => { fini = true; window.removeEventListener('lbk:mobile:paired', onPaired); api.mobileStopPairing().catch(() => {}); },
   });
   const sel = $('#telUrl', m.el);
-  if (sel) sel.onchange = () => { $('#telQr', m.el).innerHTML = qrSvg(urls[Number(sel.value)]); };
+  if (sel) sel.onchange = () => { $('#telQr', m.el).innerHTML = qrTel(urls[Number(sel.value)]); };
   $('[data-c]', m.el).onclick = () => m.close();
   const onPaired = (e) => {
     if (fini) return;

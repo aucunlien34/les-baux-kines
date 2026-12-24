@@ -226,7 +226,7 @@ namespace LesBauxKines
 
                 if (chemin == "/api/etat")
                 {
-                    string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name } }));
+                    string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name }, { "telephoneId", tel.Id } }));
                     await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
                     return;
                 }
@@ -256,7 +256,7 @@ namespace LesBauxKines
                             { "bureau", req.ContainsKey("bureau") && Convert.ToBoolean(req["bureau"]) },
                             { "pc", req.ContainsKey("pc") ? req["pc"] : null }, { "nom", req.ContainsKey("nom") ? req["nom"] : null },
                             { "remplacer", req.ContainsKey("remplacer") && Convert.ToBoolean(req["remplacer"]) },
-                            { "tmp", tmp }, { "pages", pages.Count }, { "telephone", tel.Name } }));
+                            { "tmp", tmp }, { "pages", pages.Count }, { "telephone", tel.Name }, { "telephoneId", tel.Id } }));
                         await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
                     }
                     finally { try { File.Delete(tmp); } catch { } }

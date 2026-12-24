@@ -165,7 +165,7 @@ function renderTransfert(main) {
   main.innerHTML = `
     <div class="page" id="ppPage" style="max-width:920px">
       <div class="page-head"><div><h1>Passe-plat</h1>
-        <div class="muted" style="margin-top:4px">Envoyez des fichiers ou des dossiers à un autre PC du cabinet : ils arrivent <b>sur son Bureau</b>. Échange direct sur le réseau local, chiffré, quelle que soit la taille.</div></div></div>
+        <div class="muted aide" style="margin-top:4px">Envoyez des fichiers ou des dossiers à un autre PC du cabinet : ils arrivent <b>sur son Bureau</b>. Échange direct sur le réseau local, chiffré, quelle que soit la taille.</div></div></div>
       <section class="card">
         <h3>Envoyer à</h3>
         <div id="ppPcs"><span class="muted">Chargement…</span></div>

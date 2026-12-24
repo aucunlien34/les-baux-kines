@@ -1,5 +1,34 @@
 # Nouveautés
 
+## 2.5.0
+
+**Planning**
+- **Clic sur le nom d’un kiné** : son agenda. Clic sur un jour de la semaine : cette journée.
+- **Nombre de rendez-vous** à côté de la date et de chaque nom ; total de la semaine en haut à gauche.
+- **Clic droit sur la date ou le nom** : annuler la journée, le matin, l’après-midi ou une partie, nouveau rendez-vous, bloquer une période, note, imprimer la journée.
+- **Notes** : le « + » est à côté du nom. Au-delà de deux notes, « autres notes » ouvre la liste.
+- **Créneaux de matériel** : fond de la couleur du matériel. Un créneau à 5 places montre 5 emplacements, qui se remplissent au fur et à mesure.
+- **Matériel coché automatiquement** d’après le créneau, aussi quand un rendez-vous est déplacé.
+
+**Rendez-vous**
+- « Séances par semaine » reste affiché une fois le créneau choisi, avec « Jusqu’au » et une date.
+- Le motif est facultatif. Il peut être retiré partout : Réglages de l’agenda › Affichage.
+- Une seule croix pour fermer, et des icônes à la place des textes de boutons.
+
+**Tout le logiciel**
+- **Mode sombre** sur tous les écrans : Paramètres › Ce PC.
+- **Textes d’explication masqués**. Pour les revoir : Paramètres › Ce PC › « Afficher les textes d’aide ».
+- **Réglages de l’agenda** avec un menu à gauche, comme les Paramètres.
+
+**Téléphones**
+- **Choix du kiné sur le téléphone** : l’application mobile s’ouvre sur son agenda du jour. Le PC indique à qui est chaque téléphone (Paramètres › Téléphones, modifiable) et qui a pris ou modifié un rendez-vous.
+- **Appli SMS** : installation par QR code, sans passer par le PC. Le PC signale une version trop ancienne.
+- **Rattrapage du soir** : à 20 h 30, les SMS du lendemain qui ne sont pas partis sont envoyés, même après des échecs. Heure réglable dans Rappels › Réglages.
+- **SMS de test** dans Rappels, avec suivi de l’envoi.
+- **Tailscale** : QR codes de l’App Store et de Google Play. L’application mobile propose l’adresse valable hors du cabinet.
+- L’application mobile restée ouverte se recharge quand le PC est mis à jour.
+- Correction : les heures d’envoi et de prise de rendez-vous s’affichaient avec une ou deux heures de décalage.
+
 ## 2.4.1
 
 - **Absence imprévue, téléphone du cabinet indisponible** : sur l’application mobile, l’écran « Patients prévenus » propose « SMS depuis ce téléphone ». Chaque appui ouvre vos SMS avec le message prêt, patient par patient. Le téléphone du cabinet ne renvoie pas ces messages ; « Pas envoyé » remet un SMS à envoyer.

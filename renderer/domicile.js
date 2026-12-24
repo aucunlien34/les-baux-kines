@@ -58,7 +58,7 @@ function renderDomiciles(main) {
     <div class="page">
       <div class="page-head">
         <div><h1>Soins à domicile</h1>
-          <div class="muted" style="margin-top:4px">Chaque titulaire coche les jours qu’il prend, jusqu’à la fréquence prévue pour le patient.</div></div>
+          <div class="muted aide" style="margin-top:4px">Chaque titulaire coche les jours qu’il prend, jusqu’à la fréquence prévue pour le patient.</div></div>
         <button class="btn primary" data-new>+ Nouvelle demande</button>
       </div>
       <div class="toolbar">
