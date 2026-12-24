@@ -98,7 +98,7 @@ async function etatMobile(d = {}) {
   try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
-  const agenda = AG ? { aujourdhui: agRdvDuJour(D.today()).length, ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length } : {}) } : null;
+  const agenda = AG ? { aujourdhui: agRdvDuJour(D.today()).length, ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length } : {}) } : null;
   const tel = telFiche(d.telephoneId);
   return { tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
 }
@@ -113,7 +113,7 @@ function planningMobile() {
     return {
       t: p.titulaireId, nom: P.display(T), court: nomCourt(T), couleur: couleurTitulaire(p.titulaireId),
       debut: p.debut, fin: p.fin, periode: D.range(p.debut, p.fin), jours: joursOuvres(p.debut, p.fin),
-      motif: p.motif || '', note: p.note || '', couvert: p.couvert, pourvu: !!p.pourvu, hors: p.remplacantHors || '',
+      motif: p.motif || '', note: p.note || '', manque: aRemplacer(p), couvert: p.couvert, pourvu: !!p.pourvu, hors: p.remplacantHors || '',
       // Remplaçants sous contrat, avec leurs dates (un même congé peut avoir plusieurs remplaçants)
       contrats: p.contrats.map((c) => ({ debut: c.debut, fin: c.fin, court: nomRemplacant(c), nom: c.remplacantNom || '' })),
     };

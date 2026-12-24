@@ -309,3 +309,15 @@ input.champ, select.champ { padding: 10px; margin: 3px 0 10px; }
 .seg-m button { flex: 1; min-height: 42px; border: 0; border-left: 1px solid #8b939a; background: none; font-weight: 600; padding: 0; }
 .seg-m button:first-child { border-left: 0; }
 .seg-m .on { background: var(--accent); color: #fff; }
+
+/* 2.6.2 : rappels SMS en deux onglets */
+.onglets { display: flex; border: 2px solid var(--accent); border-radius: 10px; overflow: hidden; margin-bottom: 10px; }
+.onglets button { flex: 1; height: 42px; border: 0; background: var(--surface); color: var(--accent); font-size: 15.5px; font-weight: 700; }
+.onglets button.on { background: var(--accent); color: #fff; }
+.sms-h { flex: none; width: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sms-paquet.attente { opacity: 1; }
+.sms-l { padding: 5px 0; }
+.sms-l .tag { flex: none; }
+.sms-auto { display: block; }
+.sms-auto summary { font-weight: 700; padding: 4px 0; }
+.sms-auto .btn { margin-top: 8px; }

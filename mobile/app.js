@@ -272,18 +272,24 @@ function accueil() {
     ${e.agenda && e.tel ? `<button class="moi-tel" id="tMoi" style="--c:${esc((monIdentite() || {}).couleur || '')}"><i></i><span>${monIdentite() ? esc(monIdentite().nom) : 'Qui utilise ce téléphone ?'}</span><b>${monIdentite() ? 'Changer' : 'Choisir'}</b></button>` : ''}
     <h2 class="acc-theme">Patients et rendez-vous</h2><div class="tuiles">
     ${e.agenda ? tuile('tAgenda', 'calendrier', 'Agenda', e.agenda.aujourdhui + ' rendez-vous aujourd’hui') + tuile('tPat', 'patient', 'Patients') : ''}
-    ${tuile('tDom', 'maison', 'Soins à domicile', aPourvoir ? `<b class="rouge">${aPourvoir} à pourvoir</b>` : e.domiciles.length ? e.domiciles.length + ' en cours' : '')}
+    ${tuile('tDom', 'maison', 'Soins à domicile', aPourvoir ? `<b class="rouge">${aPourvoir} à pourvoir</b>` : 'Aucun à pourvoir')}
     ${e.agenda ? tuile('tMsg', 'message', 'Messagerie', '<span id="tMsgInfo"></span>') : ''}
-    ${e.agenda && e.agenda.rappelsSms !== undefined ? tuile('tSms', 'sms', 'Rappels SMS', e.agenda.rappelsSms ? `<b class="rouge">${e.agenda.rappelsSms} à envoyer</b>` : '') : ''}</div>
+    ${e.agenda && e.agenda.rappelsSms !== undefined ? tuile('tSms', 'sms', 'Rappels SMS', e.agenda.smsAttente ? `${e.agenda.smsAttente} en attente` : 'Aucun en attente') : ''}</div>
     <h2 class="acc-theme">Remplacements</h2><div class="tuiles">
-    ${tuile('tPlan', 'absences', 'Absences', !e.planning ? 'PC à mettre à jour' : e.planning.aRemplacer ? `<b class="rouge">${e.planning.aRemplacer} à remplacer</b>` : '')}
+    ${tuile('tPlan', 'absences', 'Absences', !e.planning ? 'PC à mettre à jour' : infoAbsences(e.planning))}
     ${tuile('tScan', 'contrat', 'Contrats signés', aSigner ? aSigner + ' en attente' : '')}</div>
     <h2 class="acc-theme">Cabinet</h2><div class="tuiles">${tuile('tBureau', 'scan', 'Scanner vers le PC')}</div>`;
   $('#tScan').onclick = () => aller(ecranContrats);
   if ($('#tAgenda')) { $('#tAgenda').onclick = monAgenda; if ($('#tMoi')) $('#tMoi').onclick = () => aller(ecranQuiSuisJe, 'accueil'); $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); }
   $('#tDom').onclick = () => aller(ecranDomiciles);
-  $('#tPlan').onclick = () => { if (e.planning) aller(ecranPlanning); else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
+  $('#tPlan').onclick = () => { if (e.planning) { P_.filtre = ''; P_.mois = null; P_.jour = null; aller(ecranPlanning); } else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
   $('#tBureau').onclick = () => { viderPages(); S.nomScan = ''; aller(ecranBureau); };
+}
+
+// Tuile « Absences » : celles du titulaire à qui est le téléphone (tout le cabinet pour le secrétariat)
+function infoAbsences(pl) {
+  const moi = monKine(), l = pl.periodes.filter((p) => p.fin >= pl.today && (!moi || p.t === moi)), nr = l.filter((p) => p.manque).length;
+  return nr ? `<b class="rouge">${nr} à remplacer</b>` : l.length ? l.length + ' à venir' : 'Aucune à venir';
 }
 
 // ---------------- Contrats ----------------
@@ -682,21 +688,21 @@ async function envoyerScan() {
 
 // ---------------- Soins à domicile ----------------
 function ecranDomiciles() {
-  entete('Soins à domicile', 'Demandes en cours', true, true);
-  const l = S.etat.domiciles;
+  const l = S.etat.domiciles.filter((x) => x.aPourvoir > 0);
+  entete('Soins à domicile', l.length ? `${l.length} à pourvoir` : '', true, true);
   const ages = l.map((x) => x.ageJours).filter((a) => a != null);
   const echelle = Math.max(14, ...ages);
-  const nonPourvus = l.filter((x) => x.aPourvoir > 0).length;
+  const nonPourvus = l.length;
   const resume = nonPourvus && S.etat.resume ? `<button class="btn whatsapp large" id="bResume" style="margin-bottom:12px">📋 Résumé ${nonPourvus > 1 ? 'des ' + nonPourvus + ' demandes' : 'de la demande'} à pourvoir</button>` : '';
   $('#ecran').innerHTML = resume + (l.length ? l.map((x) => {
     const h = x.ageJours == null ? null : Math.round(120 - 120 * Math.min(1, x.ageJours / echelle));
-    return `<button class="item" data-d="${esc(x.id)}"><span class="bande" style="--c:${x.aPourvoir ? 'var(--terre)' : 'var(--ok)'}"></span><span class="corps">
+    return `<button class="item" data-d="${esc(x.id)}"><span class="bande" style="--c:var(--terre)"></span><span class="corps">
       <span class="l1">${esc(x.patient)}${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}</span>
       ${x.motif ? `<span class="l2">${esc(x.motif)}</span>` : ''}
-      <span class="l2">${x.dateAppel ? `<span class="tag age" style="--h:${h}">Appel ${esc(x.dateAppel)}</span> ` : ''}${x.aPourvoir ? `<span class="tag terre">${x.aPourvoir} jour${x.aPourvoir > 1 ? 's' : ''} à pourvoir</span>` : '<span class="tag ok">Complet</span>'}</span>
+      <span class="l2">${x.dateAppel ? `<span class="tag age" style="--h:${h}">Appel ${esc(x.dateAppel)}</span> ` : ''}<span class="tag terre">${x.aPourvoir} jour${x.aPourvoir > 1 ? 's' : ''} à pourvoir</span></span>
       <span class="jours">${x.jours.map((j) => `<span>${esc(j.court)}<i class="${j.initiales ? 'pris' : ''}" style="--c:${esc(j.couleur)}">${esc(j.initiales)}</i></span>`).join('')}</span>
     </span></button>`;
-  }).join('') : '<div class="vide">Aucune demande de soins à domicile en cours.</div>');
+  }).join('') : '<div class="vide">Aucun domicile à pourvoir.</div>');
   $$('[data-d]').forEach((b) => b.onclick = () => aller(ecranWhatsApp, b.dataset.d));
   if ($('#bResume')) $('#bResume').onclick = () => aller(ecranWhatsApp, '*');
 }
@@ -748,7 +754,6 @@ const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet
 const JOURS_FR = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const isoDe = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const P_ = { mois: null, jour: null, filtre: '' };
-try { P_.filtre = localStorage.getItem('lbk-plan-filtre') || ''; } catch {}
 
 function remplacantDuJour(p, iso) {
   const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
@@ -780,7 +785,8 @@ function ecranPlanning() {
   if (cle > max) [y, m] = max.split('-').map((v, i) => Number(v) - i);
   P_.mois = [y, m];
   if (P_.filtre && !S.etat.titulaires.some((t) => t.id === P_.filtre)) P_.filtre = '';
-  const periodes = pl.periodes.filter((p) => !P_.filtre || p.t === P_.filtre);
+  const moi = monKine(); // ses absences d'abord, puis celles des autres titulaires
+  const periodes = pl.periodes.filter((p) => !P_.filtre || p.t === P_.filtre).sort((a, b) => (b.t === moi) - (a.t === moi));
   const d1 = isoDe(y, m, 1), nbJ = new Date(y, m + 1, 0).getDate(), dN = isoDe(y, m, nbJ);
   const vac = (iso) => pl.vacances.find((v) => iso >= v.debut && iso <= v.fin);
   if (P_.jour && P_.jour.slice(0, 7) !== d1.slice(0, 7)) P_.jour = null;
@@ -803,7 +809,9 @@ function ecranPlanning() {
       ${evs.length > montres.length ? `<span class="pm-plus">+${evs.length - montres.length}</span>` : ''}
     </button>`;
   }
-  const duMois = periodes.filter((p) => p.debut <= dN && p.fin >= d1);
+  const ceMois = (p) => p.debut <= dN && p.fin >= d1;
+  const miennes = periodes.filter((p) => p.t === moi && (p.fin >= pl.today || ceMois(p))), avecMoi = !!moi && (!P_.filtre || P_.filtre === moi);
+  const duMois = periodes.filter((p) => ceMois(p) && p.t !== moi);
   const titus = S.etat.titulaires;
   $('#ecran').innerHTML = `
     <div class="pm-nav"><button class="btn" id="pmPrec" aria-label="Mois précédent">‹</button>
@@ -813,14 +821,15 @@ function ecranPlanning() {
     <div class="pm-grille">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((j, i) => `<div class="pm-h${i >= 5 ? ' pm-we' : ''}">${j}</div>`).join('')}${cells}</div>
     <div class="pm-leg"><span><i></i>remplacé</span><span><i class="pm-nr"></i>non remplacé</span><span><i class="pm-sans"></i>pas de remplacement</span><span><i class="pm-vacleg"></i>vacances scolaires</span></div>
     <div id="pmJour"></div>
-    <h2>Absences de ${MOIS_FR[m]}${duMois.length ? ' (' + duMois.length + ')' : ''}</h2>
-    ${duMois.length ? duMois.map((p) => carteAbsence(p, d1)).join('') : '<div class="vide">Aucune absence ce mois-ci.</div>'}`;
+    ${avecMoi ? `<h2>Mes absences${miennes.length ? ' (' + miennes.length + ')' : ''}</h2>${miennes.map((p) => carteAbsence(p, p.debut)).join('') || '<div class="vide">Aucune absence à venir.</div>'}` : ''}
+    ${avecMoi && P_.filtre ? '' : `<h2>${avecMoi ? 'Autres titulaires, ' + MOIS_FR[m] : 'Absences de ' + MOIS_FR[m]}${duMois.length ? ' (' + duMois.length + ')' : ''}</h2>
+    ${duMois.length ? duMois.map((p) => carteAbsence(p, d1)).join('') : '<div class="vide">Aucune absence ce mois-ci.</div>'}`}`;
   const changer = (n) => { const d = new Date(y, m + n, 1); P_.mois = [d.getFullYear(), d.getMonth()]; P_.jour = null; ecranPlanning(); window.scrollTo(0, 0); };
   const k = (v) => v.slice(0, 7);
   $('#pmPrec').disabled = k(d1) <= min; $('#pmSuiv').disabled = k(d1) >= max;
   $('#pmPrec').onclick = () => changer(-1);
   $('#pmSuiv').onclick = () => changer(1);
-  if ($('#pmFiltre')) $('#pmFiltre').onchange = (e) => { P_.filtre = e.target.value; try { localStorage.setItem('lbk-plan-filtre', P_.filtre); } catch {} ecranPlanning(); };
+  if ($('#pmFiltre')) $('#pmFiltre').onchange = (e) => { P_.filtre = e.target.value; ecranPlanning(); };
   $$('[data-j]').forEach((b) => b.onclick = () => { P_.jour = P_.jour === b.dataset.j ? null : b.dataset.j; ecranPlanning(); if (P_.jour) $('#pmJour').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
   // Balayage horizontal sur la grille : mois précédent / suivant
   const g = $('.pm-grille');
@@ -1445,30 +1454,32 @@ async function majTuileMessages() {
 // ---------------- Rappels SMS (téléphone du cabinet) ----------------
 // Les SMS sont préparés par le PC, par paquets (premiers rendez-vous d'abord), libérés à heure fixe.
 // Chaque appui ouvre l'appli SMS du téléphone avec le message prêt : il reste à appuyer sur « Envoyer ».
-async function ecranRappelsSms() {
+const SMS_ = { vue: 'attente' };
+async function ecranRappelsSms(vue) {
+  if (vue) { SMS_.vue = vue; S.pile[S.pile.length - 1][1] = []; }
+  if (SMS_.vue === 'histo') return ecranSmsHisto();
   entete('Rappels SMS', '', true, true);
   let d;
   try { d = await agApi({ action: 'rappelsSms' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
-  if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms) return;
-  if (!d.actif) { $('#ecran').innerHTML = '<div class="notice">Les rappels par SMS ne sont pas activés (agenda du PC → Rappels → Réglages).</div>'; return; }
-  const prets = d.liste.filter((x) => x.libere && !x.fait);
+  if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms || SMS_.vue !== 'attente') return;
+  if (!d.actif) { $('#ecran').innerHTML = smsOnglets(0) + '<div class="notice">Les rappels par SMS ne sont pas activés (agenda du PC → Rappels → Réglages).</div>'; brancherSmsOnglets(); return; }
+  const attente = d.liste.filter((x) => !x.fait), prets = attente.filter((x) => x.libere);
   entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Prochain paquet à ' + d.prochain : 'Tout est envoyé', true, true);
-  const paquets = [...new Set(d.liste.map((x) => x.paquet))];
+  const paquets = [...new Set(attente.map((x) => x.paquet))];
   // Téléphone Android : appli « LBK Rappels SMS » pour l'envoi automatique (téléchargée depuis le PC, connectée en un appui)
   const nomLocal = /\.local(:|$)/i.test(location.host);
   const hotes = [...new Set([...(nomLocal ? [] : [location.host]), ...String(d.adresses || '').split(',').filter(Boolean), location.host])].join(',');
-  const blocAuto = /Android/i.test(navigator.userAgent) ? `<div class="sms-auto"><b>Envoi automatique</b>
-      <p class="muted small">Avec l’appli Android « LBK Rappels SMS », ce téléphone envoie les rappels tout seul, à l’heure de chaque paquet.</p>
+  const blocAuto = /Android/i.test(navigator.userAgent) ? `<details class="sms-auto"><summary>Envoi automatique par ce téléphone</summary>
       <a class="btn" target="_blank" href="sms.html">1. Télécharger et installer l’appli</a>
-      <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></div>` : '';
-  $('#ecran').innerHTML = blocAuto + (d.liste.length ? paquets.map((k) => {
-    const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length;
-    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>${k ? 'Paquet ' + k : 'Envois demandés'}</b> <span class="muted small">${lib ? (nbFait === l.length ? 'envoyé' : `${nbFait}/${l.length} envoyés`) : 'à partir de ' + esc(l[0].heurePaquet)}</span></div>
-      ${l.map((x) => `<div class="sms-l ${x.fait ? 'fait' : ''}"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.jour)} à ${esc(x.heure)} · ${esc(x.kine)}</span></div>
-        ${x.fait ? '<span class="sms-ok">✓</span>' : lib ? `<button class="btn sm" data-sms="${esc(x.id)}">Envoyer</button>` : ''}</div>`).join('')}</div>`;
-  }).join('') : '<div class="vide">Aucun rendez-vous à rappeler.</div>')
-    + (prets.length ? `<div class="pied"><button class="btn primary" id="smsSuivant" style="width:100%">Envoyer le suivant (${prets.length} restant${prets.length > 1 ? 's' : ''})</button></div>` : '')
-    + '<p class="muted small" style="margin-top:12px">Chaque appui ouvre vos SMS avec le message prêt : appuyez sur « Envoyer », puis revenez ici. Les premiers rendez-vous partent en premier.</p>';
+      <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></details>` : '';
+  $('#ecran').innerHTML = smsOnglets(attente.length) + (attente.length ? paquets.map((k) => {
+    const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length, reste = l.filter((x) => !x.fait);
+    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>${k ? 'Paquet ' + k : 'Envois demandés'}</b> <span class="muted small">${reste.length} SMS · ${lib ? (nbFait ? `${nbFait}/${l.length} envoyés` : 'à envoyer') : 'à ' + esc(l[0].heurePaquet)}</span></div>
+      ${reste.map((x) => `<div class="sms-l"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(capitale(x.jour))} à ${esc(x.heure)}${x.kine ? ' · ' + esc(x.kine) : ''}</span></div>
+        ${lib ? `<button class="btn sm" data-sms="${esc(x.id)}">Envoyer</button>` : ''}</div>`).join('')}</div>`;
+  }).join('') : '<div class="vide">Aucun SMS en attente.</div>') + blocAuto
+    + (prets.length ? `<div class="pied"><button class="btn primary" id="smsSuivant" style="width:100%">Envoyer le suivant (${prets.length} restant${prets.length > 1 ? 's' : ''})</button></div>` : '');
+  brancherSmsOnglets();
   const envoyer = async (x) => {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     let r;
@@ -1486,6 +1497,23 @@ async function ecranRappelsSms() {
     if (document.visibilityState !== 'visible') return;
     try { const n = await agApi({ action: 'rappelsSms' }); if (n.aEnvoyer > prets.length) { try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {} ecranRappelsSms(); } } catch {}
   }, 60000);
+}
+
+// Onglets « En attente » et « Historique »
+const smsOnglets = (n) => `<div class="onglets"><button data-sv="attente" class="${SMS_.vue === 'attente' ? 'on' : ''}">En attente${n == null ? '' : ' (' + n + ')'}</button><button data-sv="histo" class="${SMS_.vue === 'histo' ? 'on' : ''}">Historique</button></div>`;
+function brancherSmsOnglets() { $$('[data-sv]').forEach((b) => b.onclick = () => { ecranRappelsSms(b.dataset.sv); window.scrollTo(0, 0); }); }
+// SMS partis ou en échec, par jour d'envoi
+async function ecranSmsHisto() {
+  let d;
+  try { d = await agApi({ action: 'rappelsHistorique' }); } catch (e) { $('#ecran').innerHTML = smsOnglets() + `<div class="notice err">${esc(e.message)}</div>`; brancherSmsOnglets(); return; }
+  if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms || SMS_.vue !== 'histo') return;
+  entete('Rappels SMS', d.jours + ' derniers jours', true, true);
+  $('#ecran').innerHTML = smsOnglets() + ([...new Set(d.liste.map((x) => x.date))].map((j) => {
+    const l = d.liste.filter((x) => x.date === j), ko = l.filter((x) => x.echec).length, ok = l.length - ko;
+    return `<div class="sms-paquet"><div class="sms-pq-t"><b>${j === isoAuj() ? 'Aujourd’hui' : esc(l[0].jour)}</b> <span class="muted small">${ok} envoyé${ok > 1 ? 's' : ''}${ko ? ` · <b class="rouge">${ko} échec${ko > 1 ? 's' : ''}</b>` : ''}</span></div>
+      ${l.map((x) => `<div class="sms-l"><span class="sms-h">${esc(x.heure)}</span><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.detail)}</span></div><span class="tag ${x.echec ? 'postop' : 'ok'}">${esc(capitale(x.etat))}</span></div>`).join('')}</div>`;
+  }).join('') || '<div class="vide">Aucun SMS envoyé.</div>');
+  brancherSmsOnglets();
 }
 
 demarrer();

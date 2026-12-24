@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 2.6.2
+
+**Application mobile**
+- **Soins à domicile** : la liste n’affiche plus que les domiciles à pourvoir, comme le nombre indiqué à l’accueil.
+- **Rappels SMS** en deux onglets : « En attente » (SMS à envoyer et paquets à venir) et « Historique » (7 derniers jours, par jour d’envoi, avec l’état de chaque SMS). L’accueil indique le nombre de SMS en attente.
+- **Absences** : l’accueil compte seulement celles du titulaire à qui est le téléphone. À l’ouverture, ses absences viennent en premier, puis celles des autres titulaires. Le secrétariat voit tout le cabinet.
+
+**Corrections**
+- Un rappel déjà envoyé à la main n’est plus proposé une seconde fois au téléphone du cabinet.
+- L’historique des rappels du PC affiche l’heure d’envoi à l’heure locale.
+
 ## 2.6.1
 
 **Application mobile : nouvel affichage**

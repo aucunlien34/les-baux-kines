@@ -373,8 +373,9 @@ function rappelsMobile(d) {
     if (!rg.sms && !demandes.length) return { actif: false, liste: [], adresses: String(d.pcAdresses || '') };
     const pk = rg.sms ? rpPaquetsSms() : { items: [], aEnvoyer: [], prochain: '', nbPaquets: 0 };
     return { actif: true, prochain: pk.prochain, nbPaquets: pk.nbPaquets, aEnvoyer: pk.aEnvoyer.length + demandes.length, adresses: String(d.pcAdresses || ''),
-      liste: demandes.concat(pk.items.map((x) => ({ id: x.r.id, date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: agNomPatient(x.p), tel: x.contact, kine: nomCourt(P.get(x.r.praticienId)), texte: rpTexte(rg.modeleSms, x.r), fait: x.r.rappelSms || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))) };
+      liste: demandes.concat(pk.items.map((x) => ({ id: x.r.id, date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: agNomPatient(x.p), tel: x.contact, kine: nomCourt(P.get(x.r.praticienId)), texte: rpTexte(rg.modeleSms, x.r), fait: x.fait || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))) };
   }
+  if (d.action === 'rappelsHistorique') return { jours: RP_HJ, liste: rpHistoSms(RP_HJ) };
   if (d.action === 'rappelSmsFait') return rpMarquer([d.id], 'sms').then((n) => ({ ok: true, n }));
   if (d.action === 'rappelSmsStatut') {
     // Suivi de l'appli Android : « envoye » (accepté par le réseau), « recu » (accusé de réception), « nonrecu »
@@ -429,7 +430,7 @@ function rpDemander(titre, libelle, valeur) {
 // Une ligne par rappel de rendez-vous et par message envoyé à la main : { tri, r?, p, nom, genre 'non'|'envoye'|'echec'|'cours', etat, detail }
 function rpHistorique(jours) {
   const rg = rpReglages(), actifs = rg.mail || rg.sms, auj = D.today(), debut = D.addDays(auj, -jours), delai = Math.max(1, Number(rg.delai) || 1), out = [];
-  const le = (s) => `${D.fr(s.slice(0, 10)).slice(0, 5)} à ${s.slice(11, 16)}`;
+  const le = (s0) => { const s = agLocal(s0); return `${D.fr(s.slice(0, 10)).slice(0, 5)} à ${s.slice(11, 16)}`; };
   for (let d = debut; d <= D.addDays(auj, delai); d = D.addDays(d, 1)) for (const r of agRdvDuJour(d)) {
     if (r.type === 'perso' || !agActif(r)) continue;
     const p = agPatient(r.patientId);
@@ -457,6 +458,16 @@ function rpHistorique(jours) {
   for (const o of aiOperations()) if (o.le.slice(0, 10) >= debut) for (const g of o.patients) if (g.etat.genre === 'non' || g.etat.main)
     out.push({ tri: o.le.slice(0, 16), p: g.p, nom: agNomPatient(g.p), genre: g.etat.genre, etat: g.etat.texte, detail: `annulation de ${g.rdvs.length} rendez-vous (${agNomPrat(o.prat)})` });
   return out.sort((a, b) => b.tri.localeCompare(a.tri));
+}
+// SMS partis ou en échec, du plus récent au plus ancien, à l'heure de l'envoi (appli mobile)
+const RP_HJ = 7;
+function rpHistoSms(jours) {
+  const debut = D.addDays(D.today(), -jours);
+  return rpHistorique(jours).filter((x) => /^SMS/.test(x.etat) && (x.r || x.envoi) && (x.genre === 'envoye' || x.genre === 'echec')).map((x) => {
+    const o = x.r || x.envoi, l = agLocal(o.rappelSms || (x.r ? o.maj : o.le) || '');
+    return { date: l.slice(0, 10), jour: l ? capitaliser(D.dayShort(l.slice(0, 10))) : '', heure: l.slice(11, 16), patient: x.nom, echec: x.genre === 'echec', etat: x.etat.replace(/^SMS (en )?/, ''),
+      detail: x.r ? `Rendez-vous ${D.dayShort(o.date)} ${o.heure} · ${nomCourt(P.get(o.praticienId))}${x.genre === 'echec' && o.rappelSmsErreur ? ' · ' + o.rappelSmsErreur : ''}` : capitaliser(x.detail) };
+  }).filter((x) => x.date >= debut).sort((a, b) => (b.date + b.heure).localeCompare(a.date + a.heure)).slice(0, 400);
 }
 const RPH = { genre: 'non', jours: 7, q: '' };
 function rpRenderHisto(box) {
