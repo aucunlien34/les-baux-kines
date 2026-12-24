@@ -10,6 +10,7 @@
 //   notes    : { id 'no|date|idKiné ou *' (puis '…|xxxx' pour les notes suivantes), date, praticienId ('' = tout le cabinet), texte, par, cree, maj } — notes en tête de journée (plusieurs possibles)
 //   messages : { id, conv ('tous' ou 'a~b'), de ('secretariat' ou idKiné), texte, le, maj } ; lus : { id 'conv|qui', conv, qui, le, maj }
 //   Rendez-vous personnel (réunion, pause, indisponibilité…) : type 'perso', libelle, sans patient.
+//   chroniques : rendez-vous reportés chaque semaine (chroniques.js) ; un rdv reporté porte chroniqueId et chDate
 //   supprimes: { id: date de suppression }
 //
 // Usage intensif : les rendez-vous et messages de plus de 12 mois (réglable) sont déplacés automatiquement dans des archives
@@ -26,7 +27,7 @@
 const AG_DEF = { debut: '08:00', fin: '20:00', pas: 15, duree: 30, jours: [1, 2, 3, 4, 5], masques: [], horaires: {}, materiels: [] };
 const AG_DUREES = [10, 15, 20, 30, 40, 45, 60, 90, 120];
 const AG_STATUTS = { '': 'Prévu', venu: 'Venu', excuse: 'Absent excusé', absent: 'Absent non excusé', annule: 'Annulé' };
-const AG_COLL = ['patients', 'rdv', 'notes', 'messages', 'lus', 'envois']; // collections synchronisées (envois : SMS / e-mails demandés)
+const AG_COLL = ['patients', 'rdv', 'notes', 'messages', 'lus', 'envois', 'chroniques']; // collections synchronisées (envois : SMS / e-mails demandés)
 const AG_PX_BASE = 1.4; // pixels par minute dans la grille (1 h = 84 px)
 let AG_PX = AG_PX_BASE; // plein écran : calculé pour que toute la journée tienne à l'écran
 // Couleur d'un matériel sur les cartes de rendez-vous : celle des réglages, sinon une couleur proposée
@@ -97,7 +98,7 @@ const agFin = (r) => agHm(agMin(r.heure) + (Number(r.duree) || 0));
 // ---------------- Chargement, index, enregistrement ----------------
 function agNormaliser(a) {
   a = a && typeof a === 'object' ? a : {};
-  return { format: 'lbk-agenda', version: 1, patients: a.patients || [], rdv: a.rdv || [], notes: a.notes || [], messages: a.messages || [], lus: a.lus || [], envois: a.envois || [], supprimes: a.supprimes || {} };
+  return { format: 'lbk-agenda', version: 1, patients: a.patients || [], rdv: a.rdv || [], notes: a.notes || [], messages: a.messages || [], lus: a.lus || [], envois: a.envois || [], chroniques: a.chroniques || [], supprimes: a.supprimes || {} };
 }
 async function agCharger() {
   let s = null;
@@ -490,7 +491,7 @@ function renderAgenda(main) {
   main.innerHTML = `
     <div class="page ag-page">
       <div class="ag-barre">
-        <div class="tabs"><button class="${AGV.onglet === 'agenda' ? 'on' : ''}" data-onglet="agenda">Agenda</button><button class="${AGV.onglet === 'patients' ? 'on' : ''}" data-onglet="patients">Patients <span class="muted small">${AG.patients.length}</span></button></div>
+        <div class="tabs"><button class="${AGV.onglet === 'agenda' ? 'on' : ''}" data-onglet="agenda">Agenda</button><button class="${AGV.onglet === 'patients' ? 'on' : ''}" data-onglet="patients">Patients <span class="muted small">${AG.patients.length}</span></button><button class="${AGV.onglet === 'chroniques' ? 'on' : ''}" data-onglet="chroniques" title="Patients qui reviennent chaque semaine">Chroniques <span class="muted small">${new Set(chListe().filter(chEnCours).map((c) => c.patientId)).size || ''}</span></button></div>
         <div class="ag-cherche">
           <input type="search" id="agCherche" placeholder="Rechercher un patient : nom, prénom ou téléphone" autocomplete="off" value="${esc(AGV.recherche)}">
           <div class="ag-resultats" id="agResultats" hidden></div>
@@ -510,6 +511,7 @@ function renderAgenda(main) {
   $('[data-rappels]', main).onclick = () => ouvrirRappels();
   bindRecherchePatient($('#agCherche', main), $('#agResultats', main), (p) => ouvrirPatient(p));
   if (AGV.onglet === 'patients') renderListePatients($('#agContenu', main));
+  else if (AGV.onglet === 'chroniques') renderChroniques($('#agContenu', main));
   else renderGrille($('#agContenu', main));
 }
 
@@ -651,7 +653,7 @@ function renderGrille(box) {
                 const mats = (r.materiels || []).map(agMateriel).filter(Boolean);
                 if (r.type === 'perso') return `<div class="ag-ev st-perso ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" style="top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)"><span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(r.libelle || 'Personnel')}</b>${!court && r.note ? `<div class="ag-ev-m">${esc(r.note)}</div>` : ''}</div>`;
                 return `<div class="ag-ev st-${r.statut || 'prevu'} ${mats.length ? 'avec-mat' : ''} ${n > 2 ? 'etroit' : ''} ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" style="${mats.length ? `--m:${agCouleurMat(mats[0])};` : ''}top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)">
-                  <span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(agNomPatient(p))}</b>${r.domicile ? ' 🏠' : ''}${(() => { const na = typeof rpNonAverti === 'function' ? rpNonAverti(r) : ''; return na ? ` <span class="ag-nonav" title="Patient non averti : ${esc(na)}">⚠</span>` : ''; })()}${r.statut === 'venu' ? ' ✓' : ''}${mats.map((x) => ` <span class="ag-mat" style="background:${agCouleurMat(x)}">${esc(x.nom)}</span>`).join('')}
+                  <span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(agNomPatient(p))}</b>${r.domicile ? ' 🏠' : ''}${r.chroniqueId ? ' <span class="ag-chro" title="Patient chronique : reporté chaque semaine">↻</span>' : ''}${(() => { const na = typeof rpNonAverti === 'function' ? rpNonAverti(r) : ''; return na ? ` <span class="ag-nonav" title="Patient non averti : ${esc(na)}">⚠</span>` : ''; })()}${r.statut === 'venu' ? ' ✓' : ''}${mats.map((x) => ` <span class="ag-mat" style="background:${agCouleurMat(x)}">${esc(x.nom)}</span>`).join('')}
                   ${!court && (r.motif || r.statut) ? `<div class="ag-ev-m">${esc([r.statut && r.statut !== 'venu' ? AG_STATUTS[r.statut] : '', r.motif].filter(Boolean).join(' · '))}</div>` : ''}</div>`;
               }).join('')}
               ${AGV.selection ? AGV.selection.slots.map((sl, k) => sl.date === c.date && sl.prat === c.prat ? `<div class="ag-sel ${agSlotDouble(sl) ? 'double' : ''}" data-slot="${k}" style="top:${(agMin(sl.heure) - d0) * AG_PX}px;height:${Math.max(16, (Number(AGV.selection.duree) || rg.duree) * AG_PX - 2)}px" title="${agSlotDouble(sl) ? 'Le patient a déjà un rendez-vous ce jour-là. ' : ''}Cliquer pour retirer"><b>${k + 1}</b> ${esc(sl.heure)}${agSlotDouble(sl) ? ' ⚠' : ''}</div>` : '').join('') : ''}
@@ -833,9 +835,9 @@ async function deplacerRdv(r0, c) {
   agRappelAZero(r, avant);
   await agEnregistrer();
   if (S.view === 'agenda') render();
-  const mj = agMemeJour(r.patientId, r.date, r.id);
+  const mj = agMemeJour(r.patientId, r.date, r.id), chro = chTrouver(r.chroniqueId);
   if (mj.length) agSon();
-  toast(`${agLibelleRdv(r)} déplacé : ${quand}.${mj.length ? ' ⚠ Déjà un autre rendez-vous ce jour-là : ' + agTexteMemeJour(mj) + '.' : ''}`, mj.length ? 'alerte' : 'ok', [['Annuler', async () => { Object.assign(r, ancien, rappels, { maj: agNow() }); AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; await agEnregistrer(); if (S.view === 'agenda') render(); }]]);
+  toast(`${agLibelleRdv(r)} déplacé : ${quand}${chro ? ' (cette semaine seulement)' : ''}.${mj.length ? ' ⚠ Déjà un autre rendez-vous ce jour-là : ' + agTexteMemeJour(mj) + '.' : ''}`, mj.length ? 'alerte' : 'ok', [...(chro && chEnCours(chro) ? [['Chaque semaine…', () => ouvrirChronique(chro, { praticienId: r.praticienId, jour: D.parse(r.date).getDay(), heure: r.heure, duree: r.duree, materiels: r.materiels, debut: r.date })]] : []), ['Annuler', async () => { Object.assign(r, ancien, rappels, { maj: agNow() }); AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; await agEnregistrer(); if (S.view === 'agenda') render(); }]]);
 }
 async function annulerRdv(r) {
   const suite = r.serieId ? AG.rdv.filter((x) => x.serieId === r.serieId && agActif(x) && (x.date + x.heure) > (r.date + r.heure)) : [];
@@ -844,7 +846,7 @@ async function annulerRdv(r) {
     quoi = await choice({ title: 'Annuler le rendez-vous', message: `Ce rendez-vous fait partie d’une série : ${suite.length} autre${suite.length > 1 ? 's' : ''} séance${suite.length > 1 ? 's' : ''} suivent.`,
       options: [['un', 'Celui-ci seulement', true], ['suite', `Celui-ci et les ${suite.length} suivant${suite.length > 1 ? 's' : ''}`], ['', 'Ne rien annuler']] });
     if (!quoi) return false;
-  } else if (!await ask({ title: 'Annuler ce rendez-vous ?', message: `${esc(agLibelleRdv(r))}, ${esc(D.long(r.date))} à ${esc(r.heure)}.<br>${r.type === 'perso' ? '' : 'Il reste visible dans la fiche du patient (rendez-vous annulés).'}`, ok: 'Annuler le rendez-vous', cancel: 'Ne pas annuler', danger: true })) return false;
+  } else if (!await ask({ title: 'Annuler ce rendez-vous ?', message: `${esc(agLibelleRdv(r))}, ${esc(D.long(r.date))} à ${esc(r.heure)}.<br>${chTrouver(r.chroniqueId) ? 'Seul ce rendez-vous est concerné : les autres semaines continuent.<br>' : ''}${r.type === 'perso' ? '' : 'Il reste visible dans la fiche du patient (rendez-vous annulés).'}`, ok: 'Annuler le rendez-vous', cancel: 'Ne pas annuler', danger: true })) return false;
   const now = agNow();
   for (const x of [AG.rdv.find((y) => y.id === r.id), ...(quoi === 'suite' ? suite : [])]) { if (!x) continue; x.statut = 'annule'; x.annuleLe = now; x.modifiePar = 'Secrétariat'; x.maj = now; }
   await agEnregistrer();
@@ -852,7 +854,7 @@ async function annulerRdv(r) {
   return true;
 }
 async function supprimerRdv(r) {
-  if (!await ask({ title: 'Supprimer ce rendez-vous ?', message: `${esc(agLibelleRdv(r))}, ${esc(D.long(r.date))} à ${esc(r.heure)}.<br>Il disparaît complètement (y compris de la fiche du patient). Pour garder une trace, utilisez plutôt « Annuler le rendez-vous ».`, ok: 'Supprimer', danger: true })) return false;
+  if (!await ask({ title: 'Supprimer ce rendez-vous ?', message: `${esc(agLibelleRdv(r))}, ${esc(D.long(r.date))} à ${esc(r.heure)}.${chTrouver(r.chroniqueId) ? '<br>Seul ce rendez-vous est concerné : les autres semaines continuent.' : ''}<br>Il disparaît complètement (y compris de la fiche du patient). Pour garder une trace, utilisez plutôt « Annuler le rendez-vous ».`, ok: 'Supprimer', danger: true })) return false;
   AG.rdv = AG.rdv.filter((x) => x.id !== r.id);
   AG.supprimes[r.id] = agNow();
   await agEnregistrer();
@@ -863,7 +865,7 @@ const prendreRdvPatient = (r, grp) => ouvrirRdv(grp ? { ...r, heure: agHm(grp.a)
 
 // ---------------- Clic droit sur un rendez-vous ----------------
 function menuRdv(e, r) {
-  const p = r.type === 'perso' ? null : agPatient(r.patientId), avenir = r.date >= D.today();
+  const chro = chTrouver(r.chroniqueId), p = r.type === 'perso' ? null : agPatient(r.patientId), avenir = r.date >= D.today();
   const tel = p ? [p.tel2, p.tel].filter(Boolean).sort((a, b) => !!rpMobileNum(a) - !!rpMobileNum(b)).pop() || '' : '', mob = p ? rpMobile(p) : '', nb = p ? rpListeRdv(p).length : 0;
   const b = (k, ic, lib, info = '', off = false, cl = '') => `<button type="button" role="menuitem" class="${cl}" data-mr="${k}" ${off ? 'disabled' : ''}>${ico(ic, 17)}<b>${esc(lib)}</b>${info ? `<span>${esc(info)}</span>` : ''}</button>`;
   const contact = p && (mob || rpMailOk(p.email)), creneau = agCreneauxIci(r.praticienId, r.date, r.heure).find((c) => c.genre !== 'travail' && (c.mat || c.places > 1));
@@ -877,6 +879,7 @@ function menuRdv(e, r) {
     ${b('copie', 'copie', 'Copier le numéro', '', !tel)}<hr>` : ''}
     ${b('creneau', 'people', creneau ? 'Modifier le créneau…' : 'Plusieurs patients à cet horaire…', creneau ? agNomCreneau(creneau).split(', ').slice(0, 2).join(', ') : '')}
     ${b('deplacer', 'calplus', 'Déplacer ailleurs…', 'cherche un créneau libre')}
+    ${p ? (chro ? b('chmodif', 'repeter', 'Modifier chaque semaine…', chro.fin ? 'jusqu’au ' + D.fr(chro.fin) : '') + b('charret', 'repeter', 'Arrêter le report après celui-ci…') : b('chronique', 'repeter', 'Reporter chaque semaine…', 'patient chronique')) : ''}
     ${b('annuler', 'calx', 'Annuler le rendez-vous…')}
     ${b('supprimer', 'corbeille', 'Supprimer…', '', false, 'danger')}`, async (k) => {
     if (k.startsWith('st-')) {
@@ -893,6 +896,9 @@ function menuRdv(e, r) {
     if (k === 'libre') return ouvrirSmsLibre(p, mob);
     if (k === 'copie') { try { await api.copyText(agTel(tel)); toast('Numéro copié : ' + agTel(tel), 'ok'); } catch { toast(agTel(tel)); } return; }
     if (k === 'creneau') return ouvrirAjoutCreneau({ praticienId: r.praticienId, date: r.date, heure: r.heure, duree: r.duree }, creneau || null);
+    if (k === 'chmodif') return ouvrirChronique(chro, { debut: r.date });
+    if (k === 'charret') return chOuvrirArret(chro, r);
+    if (k === 'chronique') return ouvrirChronique(null, chDepuisRdv(r));
     if (k === 'deplacer') return ouvrirCreneauLibre({ deplacer: r });
     AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
     const fait = await (k === 'annuler' ? annulerRdv(r) : supprimerRdv(r));
@@ -1065,7 +1071,7 @@ async function retirerCreneau(c) {
 
 // ---------------- Survol d'un rendez-vous : fiche du patient ----------------
 function afficherSurvol(id, e) {
-  const r = AG.rdv.find((x) => x.id === id);
+  const ch = chTrouver(id), r = ch ? { ...chRdv(ch, chProchainJour(ch.jour, ch.debut > D.today() ? ch.debut : D.today())) } : AG.rdv.find((x) => x.id === id);
   if (!r) return;
   const p = agPatient(r.patientId);
   let el = $('#agSurvol');
@@ -1112,6 +1118,7 @@ function ouvrirRdv(r0, { apres } = {}) {
   if (!r.heure) r.heure = premierLibreDuJour(r.praticienId, r.date, r.duree) || rg.debut;
   let patient = agPatient(r.patientId), nouveauPatient = null;
   let type = r.type === 'perso' ? 'perso' : 'patient';
+  const chro = existe ? chTrouver(r.chroniqueId) : null;
   const heures = [];
   const [g0, g1] = agBornes();
   for (let m = g0; m < g1; m += rg.pas) heures.push(agHm(m));
@@ -1152,6 +1159,8 @@ function ouvrirRdv(r0, { apres } = {}) {
         ${r.statut === 'annule' ? `<div class="notice warn">Rendez-vous annulé${r.annuleLe ? ' le ' + esc(D.fr(r.annuleLe.slice(0, 10))) : ''}${r.modifiePar ? ' (' + esc(r.modifiePar) + ')' : ''}. « Enregistrer » le rétablit.</div>` : ''}
         <p class="muted small">Pris le ${esc(r.creeLe ? D.fr(r.creeLe.slice(0, 10)) + ' à ' + r.creeLe.slice(11, 16) : '—')}${r.creePar ? ' (' + esc(r.creePar) + ')' : ''}${r.importe ? ' · importé' : ''}${r.serieId ? ' · fait partie d’une série' : ''}</p>`
       : ''}
+      ${chro ? `<div class="rdv-sms rdv-chro" id="rdvChro"><b>${ico('repeter', 18)} Patient chronique</b><span class="small">${esc(chTexte(chro))}${chro.fin ? ', jusqu’au ' + esc(D.fr(chro.fin)) : ''}</span><button type="button" class="btn sm" data-chro="arret">Arrêter après ce rendez-vous…</button><button type="button" class="btn sm" data-chro="modif">Modifier chaque semaine…</button><span class="muted small">« Enregistrer » ne change que ce rendez-vous.</span></div>`
+        : `<label class="check rdv-chro-case" id="rdvChroCase" ${type === 'perso' ? 'hidden' : ''}><input type="checkbox" id="rdvChaque"> <span><b>Reporter chaque semaine, sans fin</b> (patient chronique)</span></label>`}
       <details class="ag-serie" id="rdvSerieBox"><summary><b>${existe ? 'Reporter sur d’autres dates' : 'Plusieurs dates (série, report sur plusieurs semaines)'}</b> <span class="muted small" id="rdvSerieRes"></span></summary>
         <div class="row" style="margin-top:8px;align-items:flex-end;flex-wrap:wrap">
           <label class="field" style="width:150px"><span>Nombre de séances${existe ? ' (celle-ci comprise)' : ''}</span><input type="number" id="rdvNb" min="1" max="100" value="1"></label>
@@ -1208,9 +1217,17 @@ function ouvrirRdv(r0, { apres } = {}) {
     $('#rdvBlocPatient', el).hidden = type === 'perso';
     $('#rdvBlocPerso', el).hidden = type !== 'perso';
     if ($('#rdvSms', el)) $('#rdvSms', el).hidden = type === 'perso';
+    if ($('#rdvChroCase', el)) $('#rdvChroCase', el).hidden = type === 'perso';
+    if ($('#rdvChaque', el)) { $('#rdvChaque', el).checked = false; $('#rdvSerieBox', el).hidden = false; }
     if (type === 'perso') setTimeout(() => $('#rdvLibelle', el).focus(), 20);
     verifier();
   });
+  // Patient chronique : arrêter ou modifier le report ; ou reporter ce rendez-vous chaque semaine
+  $$('[data-chro]', el).forEach((b) => b.onclick = () => {
+    if (b.dataset.chro === 'arret') chOuvrirArret(chro, AG.rdv.find((y) => y.id === r.id) || r, () => { m.close(); if (apres) apres(); });
+    else { m.close(); ouvrirChronique(chro, { debut: r.date }, { apres }); }
+  });
+  if ($('#rdvChaque', el)) $('#rdvChaque', el).onchange = () => { $('#rdvSerieBox', el).hidden = $('#rdvChaque', el).checked; };
   // SMS de rappel : ce rendez-vous, ou plusieurs à cocher (par kiné, par matériel, un par un)
   $$('[data-sms]', el).forEach((b) => b.onclick = () => {
     const x = lire(), cur = AG.rdv.find((y) => y.id === r.id);
@@ -1435,7 +1452,8 @@ function ouvrirRdv(r0, { apres } = {}) {
       }
     }
     // Contrôles : créneau déjà pris, kiné absent non remplacé
-    const dates = existe ? [x.date] : datesChoisies();
+    const chaque = type !== 'perso' && !!$('#rdvChaque', el) && $('#rdvChaque', el).checked;
+    const dates = existe || chaque ? [x.date] : datesChoisies();
     if (!dates.length || dates.some((d) => !d)) return toast('Choisissez au moins une date.', 'err');
     let garder = dates;
     if (dates.length === 1) {
@@ -1451,7 +1469,7 @@ function ouvrirRdv(r0, { apres } = {}) {
       garder = dates.filter((d) => !refuse.has(d) || !pbDate(x, d).length);
       if (!garder.length) return toast('Toutes les dates sont marquées « non prises ».', 'err');
     }
-    const extra = existe ? datesChoisies().filter((d) => d !== x.date) : [];
+    const extra = existe && !chaque ? datesChoisies().filter((d) => d !== x.date) : [];
     const extraGarder = extra.filter((d) => !refuse.has(d) || !pbDate(x, d).length);
     const refus = (dates.length - garder.length) + (extra.length - extraGarder.length);
     const prisConflit = (dates.length > 1 ? garder : []).concat(extraGarder).filter((d) => pbDate(x, d).length).length;
@@ -1479,6 +1497,16 @@ function ouvrirRdv(r0, { apres } = {}) {
     } else {
       const serieId = garder.length > 1 ? 'se' + uid() : undefined;
       for (const d of garder) AG.rdv.push({ id: 'rv' + uid(), ...champs, date: d, statut: '', ...(serieId ? { serieId } : {}), creePar: 'Secrétariat', creeLe: now, maj: now });
+    }
+    if (chaque) {
+      // Ce rendez-vous devient le premier d'un report chaque semaine
+      agIndex();
+      const av = chAvant(), res = chCreer(chDepuisRdv({ ...champs, date: x.date }));
+      await agEnregistrer();
+      const ns = Object.values(res.sautes).filter((y) => !y.startsWith(CH_FERIE)).length;
+      toast(`${agNomPatient(patient)} : ${chTexte(res.c)}, jusqu’à l’arrêt du report.${ns ? ` ${ns} semaine${ns > 1 ? 's' : ''} à placer à la main (onglet Chroniques).` : ''}`, 'ok', [['Annuler le report', () => chRestaurer(av, patient.id)]]);
+      if (!existe) AGV.date = x.date;
+      return fini();
     }
     await agEnregistrer();
     toast(existe ? (extraGarder.length ? `Rendez-vous enregistré, et ${extraGarder.length} copie${extraGarder.length > 1 ? 's' : ''} à ${x.heure}.` : 'Rendez-vous enregistré.') : garder.length > 1 ? `${garder.length} rendez-vous pris (${D.range(garder[0], garder[garder.length - 1])}).` : `Rendez-vous pris : ${D.dayShort(x.date)} à ${x.heure}.`, 'ok');
@@ -1520,7 +1548,7 @@ function renderListePatients(box) {
       <span class="muted small">${AG.patients.length} patient${AG.patients.length > 1 ? 's' : ''} enregistré${AG.patients.length > 1 ? 's' : ''}. ${q.trim() ? `${liste.length} trouvé${liste.length > 1 ? 's' : ''} pour « ${esc(q)} ».` : 'Derniers patients créés (utilisez la recherche en haut pour les autres).'}</span>
     </div>
     ${liste.length ? `<div class="table-wrap"><table class="list"><thead><tr><th>Patient</th><th>Naissance</th><th>Téléphone</th><th>Kiné habituel</th><th>Prochain rendez-vous</th></tr></thead><tbody>
-      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic" data-pat="${esc(p.id)}"><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}</td><td>${esc(p.naissance ? D.fr(p.naissance) : '')}</td><td>${agTelLien(p, p.tel)}</td>
+      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic" data-pat="${esc(p.id)}"><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}${p.chronique ? ' <span class="tag" title="Rendez-vous reportés chaque semaine">↻ chronique</span>' : ''}</td><td>${esc(p.naissance ? D.fr(p.naissance) : '')}</td><td>${agTelLien(p, p.tel)}</td>
         <td>${p.kineId ? esc(agNomPrat(p.kineId)) : ''}</td><td>${pro ? esc(`${D.dayShort(pro.date)} ${pro.heure} · ${nomCourt(P.get(pro.praticienId))}`) : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
     </tbody></table></div>` : `<div class="empty-state">${AG.patients.length ? 'Aucun patient trouvé.' : 'Aucun patient pour l’instant. Ils sont créés au fil des rendez-vous, ou repris de votre ancien logiciel avec « Importer des données… ».'}</div>`}`;
   $('[data-np]', box).onclick = () => ouvrirPatient(null);
@@ -1556,7 +1584,9 @@ function ouvrirPatient(p0, { apres } = {}) {
         <label class="field full"><span>Note</span><textarea id="ptNote" rows="2" placeholder="Informations utiles à la prise de rendez-vous">${esc(p.note)}</textarea></label>
       </div>
       <label class="check" style="margin-top:6px"><input type="checkbox" id="ptSansRappel" ${p.sansRappel ? 'checked' : ''}> <span>Ne pas envoyer de rappels (SMS, e-mail) à ce patient</span></label>
+      <label class="check" style="margin-top:4px"><input type="checkbox" id="ptChronique" ${p.chronique ? 'checked' : ''}> <span><b>Patient chronique</b> : ses rendez-vous se reportent chaque semaine</span></label>
       ${existe ? `<div class="ag-fiche-rdv">
+        <div id="ptChro" ${p.chronique || chDuPatient(p.id).length ? '' : 'hidden'}>${chFicheHTML(p)}</div>
         ${doms.length ? `<h4>Soins à domicile (${doms.length})</h4><div class="ag-doms">${doms.map((x) => `<button class="ag-dom" data-dom="${esc(x.id)}"><b>🏠 ${esc(x.motif || 'Soins à domicile')}</b><span class="muted small">${x.dateDebut ? 'début ' + esc(D.fr(x.dateDebut)) + ' · ' : ''}${domFreq(x)} j/sem. · ${x.termine ? 'terminés le ' + esc(D.fr(x.termine)) : domPris(x) < domFreq(x) ? '<b style="color:var(--danger)">à pourvoir</b>' : 'en cours'}</span></button>`).join('')}</div>` : ''}
         <h4>À venir (${avenir.length})</h4>
         <div class="ag-actions-ck" id="ptActions" hidden><span id="ptNbCk"></span><button class="btn sm" data-ga="kine">Changer de kiné</button><button class="btn sm" data-ga="heure">Changer l’heure</button><button class="btn sm" data-ga="duree">Changer la durée</button><button class="btn sm" data-ga="annuler">Annuler</button><button class="btn sm danger" data-ga="supprimer">Supprimer</button></div>
@@ -1589,7 +1619,13 @@ function ouvrirPatient(p0, { apres } = {}) {
   $$('[data-ga]', el).forEach((b) => b.onclick = () => agActionGroupee(cochés(), b.dataset.ga, () => { m.close(); ouvrirPatient(agPatient(p.id)); if (S.view === 'agenda') render(); }));
   $$('[data-r]', el).forEach((tr) => tr.onclick = () => { const r = AG.rdv.find((x) => x.id === tr.dataset.r); if (r) { m.close(); ouvrirRdv(r, { apres: () => ouvrirPatient(agPatient(p.id)) }); } });
   const lire = () => ({ civilite: $('#ptCiv', el).value, nom: $('#ptNom', el).value.trim(), prenom: $('#ptPrenom', el).value.trim(), naissance: $('#ptNaiss', el).value,
-    tel: $('#ptTel', el).value.trim(), tel2: $('#ptTel2', el).value.trim(), email: $('#ptMail', el).value.trim(), kineId: $('#ptKine', el).value, adresse: $('#ptAdr', el).value.trim(), note: $('#ptNote', el).value.trim(), sansRappel: $('#ptSansRappel', el).checked });
+    tel: $('#ptTel', el).value.trim(), tel2: $('#ptTel2', el).value.trim(), email: $('#ptMail', el).value.trim(), kineId: $('#ptKine', el).value, adresse: $('#ptAdr', el).value.trim(), note: $('#ptNote', el).value.trim(), sansRappel: $('#ptSansRappel', el).checked, chronique: $('#ptChronique', el).checked });
+  if (existe) {
+    $('#ptChronique', el).onchange = () => { $('#ptChro', el).hidden = !$('#ptChronique', el).checked && !chDuPatient(p.id).length; };
+    const revenir = { apres: () => { m.close(); ouvrirPatient(agPatient(p.id), { apres }); } };
+    $$('[data-chc]', el).forEach((b) => b.onclick = () => ouvrirChronique(chTrouver(b.dataset.chc), {}, revenir));
+    $('[data-chplus]', el).onclick = () => ouvrirChronique(null, { patientId: p.id, praticienId: $('#ptKine', el).value || p.kineId || AGV.prat }, revenir);
+  }
   const enregistrer = async () => {
     const v = lire();
     if (!v.nom) { toast('Indiquez le nom du patient.', 'err'); return null; }
@@ -1600,6 +1636,8 @@ function ouvrirPatient(p0, { apres } = {}) {
     return fiche;
   };
   $('[data-ok]', el).onclick = async () => {
+    // Plus chronique alors que des rendez-vous se reportent encore : demander quand arrêter
+    if (existe && !$('#ptChronique', el).checked && chDuPatient(p.id).some((c) => !c.fin)) return chOuvrirArret(chDuPatient(p.id).find((c) => !c.fin), null, () => { m.close(); ouvrirPatient(agPatient(p.id), { apres }); });
     const f = await enregistrer();
     if (!f) return;
     toast('Fiche du patient enregistrée.', 'ok');
@@ -1619,6 +1657,7 @@ function ouvrirPatient(p0, { apres } = {}) {
     AG.patients = AG.patients.filter((x) => x.id !== p.id); AG.supprimes[p.id] = now;
     const ids = new Set(rdv.map((r) => r.id));
     AG.rdv = AG.rdv.filter((r) => !ids.has(r.id)); ids.forEach((id) => { AG.supprimes[id] = now; });
+    AG.chroniques.filter((c) => c.patientId === p.id).forEach((c) => chOublier(c, now));
     await agEnregistrer();
     toast('Patient supprimé.', 'ok');
     m.close();
@@ -1827,7 +1866,7 @@ function agRdvMobile(r) {
   const p = agPatient(r.patientId);
   return { id: r.id, type: r.type || '', libelle: r.libelle || '', materiels: (r.materiels || []).map(agMateriel).filter(Boolean).map((x) => x.nom),
     heure: r.heure, fin: agFin(r), duree: Number(r.duree) || 0, date: r.date, praticienId: r.praticienId, statut: r.statut || '', motif: r.motif || '', note: r.note || '', domicile: !!r.domicile,
-    serie: !!r.serieId, creePar: r.creePar || '', patient: p ? { id: p.id, nom: agNomPatient(p), tel: p.tel || '', tel2: p.tel2 || '', naissance: p.naissance ? D.fr(p.naissance) : '', age: agAge(p.naissance), note: p.note || '' } : null };
+    serie: !!r.serieId || !!r.chroniqueId, creePar: r.creePar || '', patient: p ? { id: p.id, nom: agNomPatient(p), tel: p.tel || '', tel2: p.tel2 || '', naissance: p.naissance ? D.fr(p.naissance) : '', age: agAge(p.naissance), note: p.note || '' } : null };
 }
 function agPatientMobile(p) {
   const pro = agProchain(p.id);

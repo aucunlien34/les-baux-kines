@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.3.0
+
+- **Patients chroniques** (nouvel onglet « Chroniques » de l’agenda) : pour chaque kiné, une semaine type qui ne contient que ses patients chroniques. Tout rendez-vous ajouté ou déplacé sur ce planning se reporte chaque semaine dans l’agenda, à partir de la date choisie, jusqu’à ce que vous l’arrêtiez.
+  - **Arrêter le report** : cliquez sur un rendez-vous de l’agenda, puis « Arrêter après ce rendez-vous » (par exemple un déménagement). Pour ce créneau seulement, ou pour tous ceux du patient. Annulable.
+  - **Autres accès** : case « Reporter chaque semaine, sans fin » dans la fiche rendez-vous, clic droit sur un rendez-vous, case « Patient chronique » dans la fiche patient.
+  - Kiné, durée, matériel, motif et domicile se règlent comme pour un autre rendez-vous. Dans l’agenda, ces rendez-vous portent le signe ↻ ; en déplacer ou supprimer un seul ne change pas les autres semaines.
+  - Rien n’est reporté les jours fériés. Si le kiné est absent ou le créneau déjà pris, la semaine est signalée « à placer à la main ».
+- **Piscine** : les séances d’une heure déjà enregistrées passent à 30 minutes, une seule fois, au premier démarrage.
+
 ## 2.2.0
 
 - **Plusieurs patients en même temps** : clic droit sur le planning › Créneau, même là où un créneau existe déjà, puis 1 à 6 patients à la fois, ce jour seulement ou chaque semaine. Le créneau est marqué « ×3 » et l’application prévient quand il est plein.

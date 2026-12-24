@@ -823,3 +823,19 @@ body.sombre .tel-qr { background: #fff; }
 body.sombre .ag-ev.du-patient, body.sombre .ag-autre { background: #7a4808; color: #fff1dc; border-color: #ffa53d; }
 body.sombre .ag-ev.du-patient .ag-ev-h, body.sombre .ag-ev.du-patient .ag-ev-m { color: #ffe3b8; }
 body.sombre .ag-sel.double b { background: #c25e00; }
+
+/* Patients chroniques */
+.ag-chro { color: var(--accent-2); font-weight: 700; }
+.ch-nav { margin-top: 2px; }
+.ch-quand { font-size: 11px; font-weight: 700; background: var(--warn-soft); color: #7a4a00; border-radius: 5px; padding: 0 5px; }
+.ag-ev.ch-fin { opacity: .72; border-style: dashed; }
+.ch-sans .btn { margin: 2px 2px; }
+.ch-placer summary { cursor: pointer; }
+.ch-saut { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.ch-saut > span { flex: 1; }
+.ch-placer[open] { max-height: 220px; overflow-y: auto; }
+.rdv-chro-case { margin: 10px 0; }
+.ag-ch-choix { display: grid; gap: 8px; }
+.ag-dom b svg { vertical-align: -2px; }
+body.sombre .ch-quand { color: #f0cf94; }
+.ch-grille { user-select: none; }

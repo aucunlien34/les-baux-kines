@@ -444,10 +444,12 @@ function rpListeRdv(p) {
   const n = new Date(), hm = agHm(n.getHours() * 60 + n.getMinutes()), auj = D.today();
   return agRdvPatient(p.id).filter((r) => agActif(r) && r.type !== 'perso' && (r.date > auj || (r.date === auj && r.heure >= hm)));
 }
+// Rendez-vous reportés chaque semaine sans fin (patients chroniques) : la liste s'arrête à 5 semaines, sauf choix contraire
+const rpProche = (r) => !r.chroniqueId || r.date <= D.addDays(D.today(), 35);
 function rpTexteListe(p, { prat = true, mat = false, ids = null } = {}, canal = 'sms') {
   const rp = rpReglages(), rg = agReglages();
   const h = (x) => (Number(x.slice(0, 2)) + ' h ' + x.slice(3, 5)).replace(/ h 00$/, ' h');
-  const lignes = rpListeRdv(p).filter((r) => !ids || ids.includes(r.id)).map((r) => {
+  const lignes = rpListeRdv(p).filter((r) => (ids ? ids.includes(r.id) : rpProche(r))).map((r) => {
     const t = P.get(r.praticienId), mats = mat ? (r.materiels || []).map((id) => (rg.materiels.find((m) => m.id === id) || {}).nom).filter(Boolean) : [];
     return (canal === 'mail' ? '    ' : '- ') + capitaliser(D.dayShort(r.date)) + ' à ' + h(r.heure) + (prat && t ? ' avec ' + P.display(t) : '') + (mats.length ? ' (' + mats.join(', ') + ')' : '');
   });
@@ -496,7 +498,7 @@ async function rpEnvoyerListe(p, canal, texte, par, telChoisi, rdv, liste) {
 // Fenêtre « Envoyer ses rendez-vous » (fiche patient, PC) ; opts.rdv : rappel de ce seul rendez-vous ;
 // sinon : rendez-vous à cocher, par kiné, par matériel ou un par un
 function ouvrirEnvoiRdv(p, opts = {}) {
-  const tousRdv = rpListeRdv(p), choisis = new Set(tousRdv.map((r) => r.id));
+  const tousRdv = rpListeRdv(p), choisis = new Set(tousRdv.filter(rpProche).map((r) => r.id));
   const nb = rpListeRdv(p).length, rdv = opts.rdv || null;
   if (!nb && !rdv) return toast('Aucun rendez-vous à venir pour ce patient.', 'err');
   const tel = rpMobileNum(opts.tel) || rpMobile(p), mail = rpMailOk(p.email) ? p.email.trim() : '', compte = rpCompte();
