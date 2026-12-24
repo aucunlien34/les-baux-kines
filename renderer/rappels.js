@@ -164,6 +164,7 @@ async function ouvrirRappels() {
       </div>`,
     footer: '<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok hidden>Enregistrer</button>',
   });
+  m.el.addEventListener('click', (e) => { if (e.target.closest('[data-qrsms]')) rpQrAppliSms(); });
   const el = m.el;
   const onglet = (o) => {
     $$('#rpOnglets [data-o]', el).forEach((b) => b.classList.toggle('on', b.dataset.o === o));
@@ -198,7 +199,7 @@ async function ouvrirRappels() {
       ${r0.mail ? `<div class="notice ${c0.actif ? 'info' : 'warn'}">${c0.actif ? `E-mails envoyés automatiquement par ce PC chaque jour à partir de ${esc(r0.heure)}.` : 'Les e-mails sont envoyés par le PC du cabinet choisi dans les réglages (pas par celui-ci).'}
         ${RPX.derniereErreur ? `<br><b style="color:var(--danger)">Dernière erreur : ${esc(RPX.derniereErreur)}</b>` : ''}
         ${c0.actif && nbMail ? ` <button class="btn sm primary" data-envoyer>Envoyer les ${nbMail} e-mail${nbMail > 1 ? 's' : ''} maintenant</button>` : ''}</div>` : ''}
-      ${r0.sms ? (() => { const pk = rpPaquetsSms(); return `<div class="notice info">SMS : ${pk.nbPaquets ? `${pk.nbPaquets} paquet${pk.nbPaquets > 1 ? 's' : ''} (premiers rendez-vous d’abord), à partir de ${esc(r0.smsHeure)}. ` : ''}${pk.aEnvoyer.length ? `<b>${pk.aEnvoyer.length} SMS prêt${pk.aEnvoyer.length > 1 ? 's' : ''}</b> à envoyer depuis <b>Rappels SMS</b> sur le téléphone du cabinet.` : `${nbSms} à envoyer.`}${pk.prochain ? ` Prochain paquet à ${esc(pk.prochain)}.` : ''}<br>${RPX.smsApp ? `<b>Appli Android du cabinet</b> : envoi automatique, dernier contact à ${esc(RPX.smsApp.vu.slice(11, 16))}${RPX.smsApp.telephone ? ' (' + esc(RPX.smsApp.telephone) + ')' : ''}.` : 'Appli Android du cabinet pas encore connectée à ce PC : à installer depuis l’écran « Rappels SMS » du téléphone.'}</div>`; })() : ''}
+      ${r0.sms ? (() => { const pk = rpPaquetsSms(); return `<div class="notice info">SMS : ${pk.nbPaquets ? `${pk.nbPaquets} paquet${pk.nbPaquets > 1 ? 's' : ''} (premiers rendez-vous d’abord), à partir de ${esc(r0.smsHeure)}. ` : ''}${pk.aEnvoyer.length ? `<b>${pk.aEnvoyer.length} SMS prêt${pk.aEnvoyer.length > 1 ? 's' : ''}</b> à envoyer depuis <b>Rappels SMS</b> sur le téléphone du cabinet.` : `${nbSms} à envoyer.`}${pk.prochain ? ` Prochain paquet à ${esc(pk.prochain)}.` : ''}<br>${RPX.smsApp ? `<b>Appli Android du cabinet</b> : envoi automatique, dernier contact à ${esc(RPX.smsApp.vu.slice(11, 16))}${RPX.smsApp.telephone ? ' (' + esc(RPX.smsApp.telephone) + ')' : ''}.` : 'Appli Android du cabinet pas encore connectée à ce PC : à installer depuis l’écran « Rappels SMS » du téléphone.'} <button type="button" class="btn sm" data-qrsms>Connecter l’appli SMS (QR code)</button></div>`; })() : ''}
       ${(() => { const na = rpNonAvertis(); return na.length ? `<div class="notice alerte"><b>${na.length} patient${na.length > 1 ? 's' : ''} non averti${na.length > 1 ? 's' : ''}</b> — à appeler :<br>${na.map((x) => `${esc(capitaliser(D.dayShort(x.r.date)))} ${esc(x.r.heure)} · <b>${esc(agNomPatient(x.p))}</b> ${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => '📞 ' + esc(agTel(t))).join(' ')} <span class="muted">(${esc(x.raison)})</span>`).join('<br>')}</div>` : ''; })()}
       ${lignes.length ? `<table class="list"><thead><tr><th>Rendez-vous</th><th>Patient</th>${r0.mail ? '<th>E-mail</th>' : ''}${r0.sms ? '<th>SMS</th>' : ''}</tr></thead><tbody>
         ${lignes.map((x) => `<tr><td>${esc(capitaliser(D.dayShort(x.r.date)))} ${esc(x.r.heure)} <span class="muted small">${esc(nomCourt(P.get(x.r.praticienId)))}</span></td><td>${esc(agNomPatient(x.p))}</td>${r0.mail ? `<td>${etat(x, 'mail')}</td>` : ''}${r0.sms ? `<td>${etat(x, 'sms')}</td>` : ''}</tr>`).join('')}
@@ -427,4 +428,33 @@ function ouvrirEnvoiRdv(p) {
     try { const r = await rpEnvoyerListe(p, c, txt, agMoiNom()); toast(r.message, 'ok'); m.close(); }
     catch (e) { toast(e.message, 'err'); b.disabled = false; }
   };
+}
+
+// QR code de connexion de l'appli Android « LBK Rappels SMS » : adresses du PC + code d'association à usage unique
+async function rpQrAppliSms() {
+  let r;
+  try { r = await api.mobileStartPairing(); } catch (e) { return toast('Association impossible : ' + e.message, 'err'); }
+  let hotes = (r.hotes || []).filter((h) => !r.nom || !h.startsWith(r.nom)); // adresses IP : le nom .local n'est pas résolu par Android
+  try { const ts = await api.tailscale(); if (ts && ts.connecte && ts.ip) hotes.push(ts.ip + ':' + r.port); } catch {}
+  if (!hotes.length) hotes = r.hotes || [];
+  const lien = `lbksms://config?pc=${encodeURIComponent(hotes.join(','))}&code=${r.code}`;
+  const q = qrcode(0, 'M'); q.addData(lien); q.make();
+  let fini = false;
+  const onPaired = (e) => { if (fini) return; mm.close(); toast(`Appli SMS connectée (${(e.detail && e.detail.name) || 'téléphone'}).`, 'ok'); };
+  const mm = modal({
+    title: 'Connecter l’appli SMS du cabinet',
+    body: hotes.length ? `<div class="row" style="gap:20px;align-items:flex-start;flex-wrap:wrap">
+        <div class="tel-qr" style="width:230px;height:230px;margin:0">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+        <ol class="tel-etapes" style="flex:1;min-width:220px;margin:0">
+          <li>Sur le téléphone du cabinet, connecté au <b>Wi-Fi du cabinet</b>, ouvrez l’appli <b>LBK Rappels SMS</b>.</li>
+          <li>Touchez <b>« Scanner le QR code du PC »</b> et visez ce QR code.</li>
+          <li>C’est tout : l’appli est connectée et envoie les rappels toute seule.</li>
+        </ol></div>
+      <p class="hint" style="margin-top:12px">Code valable 10 minutes, utilisable une seule fois. Pas encore l’appli ? Sur le téléphone : appli « Les Baux Kinés » → <b>Rappels SMS</b> → Télécharger.<br>Code à saisir à la main si besoin : <b>${esc(r.code)}</b> — adresse : <code>${esc(hotes[0])}</code></p>`
+      : '<div class="notice warn">Ce PC n’est connecté à aucun réseau.</div>',
+    footer: '<span style="flex:1"></span><button class="btn" data-c>Fermer</button>',
+    onClose: () => { fini = true; window.removeEventListener('lbk:mobile:paired', onPaired); api.mobileStopPairing().catch(() => {}); },
+  });
+  window.addEventListener('lbk:mobile:paired', onPaired);
+  $('[data-c]', mm.el).onclick = () => mm.close();
 }

@@ -17,6 +17,8 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Module de lecture de QR code téléchargé à l'installation -->
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
 
         <activity
             android:name=".MainActivity"
@@ -26,7 +28,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Lien de connexion envoyé par l'appli web du PC : lbksms://config?pc=…&k=… -->
+            <!-- Lien de connexion : lbksms://config?pc=…&k=jeton (appli web du PC) ou ?pc=…&code=12345 (QR code du PC) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

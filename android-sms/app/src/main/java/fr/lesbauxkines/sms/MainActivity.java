@@ -24,6 +24,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -57,7 +62,8 @@ public class MainActivity extends Activity {
     private void lireLien(Intent i) {
         Uri u = i == null ? null : i.getData();
         if (u == null || !"lbksms".equals(u.getScheme())) return;
-        String pc = u.getQueryParameter("pc"), k = u.getQueryParameter("k");
+        String pc = u.getQueryParameter("pc"), k = u.getQueryParameter("k"), code = u.getQueryParameter("code");
+        if (pc != null && !pc.isEmpty() && code != null && code.length() == 5) { associerAvec(pc, code); return; }
         if (pc == null || pc.isEmpty() || k == null || k.isEmpty()) { toast("Lien de connexion incomplet."); return; }
         Config.setAdresses(this, pc);
         Config.setToken(this, k);
@@ -108,7 +114,11 @@ public class MainActivity extends Activity {
         l.addView(maint, marge());
 
         l.addView(texte("Connexion au PC", 18, TEXTE, true), marge());
-        l.addView(texte("Le plus simple : dans l'appli « Les Baux Kinés » de ce téléphone (navigateur), écran Rappels SMS → « Connecter l'appli SMS ». Sinon : sur le PC, Paramètres → Application mobile → Associer un téléphone, puis saisissez ici l'adresse et le code.", 13, GRIS, false));
+        l.addView(texte("Sur le PC : Agenda → Rappels → « Connecter l'appli SMS (QR code) », puis scannez le QR code affiché.", 13, GRIS, false));
+        Button scan = bouton("Scanner le QR code du PC", true);
+        scan.setOnClickListener(v -> scanner());
+        l.addView(scan, marge());
+        l.addView(texte("Autres façons : dans l'appli « Les Baux Kinés » de ce téléphone (navigateur), écran Rappels SMS → « Connecter l'appli SMS » ; ou bien sur le PC, Paramètres → Application mobile → Associer un téléphone, puis saisissez ici l'adresse et le code.", 13, GRIS, false), marge());
         champPc = champ("Adresse du PC, ex. 192.168.1.20:47812", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         champPc.setText(Config.adresses(this));
         l.addView(champPc, marge());
@@ -162,19 +172,54 @@ public class MainActivity extends Activity {
         final String pc = champPc.getText().toString().trim().replace("http://", "").replaceAll("/+$", "");
         final String code = champCode.getText().toString().trim();
         if (pc.isEmpty() || code.length() != 5) { toast("Indiquez l'adresse du PC et le code à 5 chiffres."); return; }
-        final String hote = pc.contains(":") ? pc : pc + ":47812";
+        associerAvec(pc, code);
+    }
+
+    /** Association avec le code (saisi ou lu dans le QR code) : essaie chaque adresse du PC jusqu'à ce que l'une réponde. */
+    private void associerAvec(String adresses, String code) {
+        toast("Connexion au PC…");
         new Thread(() -> {
-            try {
-                JSONObject r = Api.postA(hote, "/api/pair", new JSONObject().put("code", code).put("name", "Téléphone du cabinet (SMS) " + Build.MODEL), null);
-                Config.setAdresses(this, hote);
-                Config.setToken(this, r.getString("token"));
-                Config.setActif(this, true);
-                Config.journal(this, "Associé au PC " + r.optString("pc") + " (" + hote + ")");
-                ui.post(() -> { toast("Associé au PC."); champCode.setText(""); verifier(false); AlarmReceiver.planifier(this, 5000); });
-            } catch (Exception e) {
-                ui.post(() -> toast("Échec : " + e.getMessage()));
+            String erreur = "PC injoignable";
+            for (String a : adresses.split(",")) {
+                String hote = a.trim().replace("http://", "").replaceAll("/+$", "");
+                if (hote.isEmpty()) continue;
+                if (!hote.contains(":")) hote += ":47812";
+                try {
+                    JSONObject r = Api.postA(hote, "/api/pair", new JSONObject().put("code", code).put("name", "Téléphone du cabinet (SMS) " + Build.MODEL), null);
+                    final String h = hote;
+                    Config.setAdresses(this, adresses.contains(",") ? h + "," + adresses.replace(h, "").replaceAll(",,+", ",").replaceAll("^,|,$", "") : h);
+                    Config.setToken(this, r.getString("token"));
+                    Config.setActif(this, true);
+                    Config.journal(this, "Associé au PC " + r.optString("pc") + " (" + h + ")");
+                    ui.post(() -> { toast("Appli connectée au PC du cabinet."); champPc.setText(Config.adresses(this)); champCode.setText(""); verifier(false); AlarmReceiver.planifier(this, 5000); });
+                    return;
+                } catch (Api.Refus e) {
+                    erreur = e.getMessage(); break; // code refusé (expiré, déjà utilisé) : inutile d'essayer les autres adresses
+                } catch (Exception e) {
+                    erreur = "PC injoignable (" + hote + ")";
+                }
             }
+            final String msg = erreur;
+            Config.journal(this, "Échec de l'association : " + msg);
+            ui.post(() -> { toast("Échec : " + msg); rafraichir(); });
         }).start();
+    }
+
+    /** Lecture du QR code affiché par le PC (lecteur des services Google, sans autorisation appareil photo). */
+    private void scanner() {
+        try {
+            GmsBarcodeScannerOptions o = new GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build();
+            GmsBarcodeScanner s = GmsBarcodeScanning.getClient(this, o);
+            s.startScan()
+                .addOnSuccessListener(b -> {
+                    String v = b.getRawValue();
+                    if (v != null && v.startsWith("lbksms:")) lireLien(new Intent(Intent.ACTION_VIEW, Uri.parse(v)));
+                    else toast("Ce QR code n'est pas celui de l'appli SMS (Agenda → Rappels sur le PC).");
+                })
+                .addOnFailureListener(e -> toast("Lecture impossible : " + e.getMessage() + ". Visez le QR code avec l'appareil photo du téléphone."));
+        } catch (Throwable t) {
+            toast("Lecteur de QR code indisponible : visez le QR code avec l'appareil photo du téléphone.");
+        }
     }
 
     @Override

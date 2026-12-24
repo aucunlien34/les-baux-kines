@@ -45,7 +45,10 @@ final class Api {
                 derniere = e;
             }
         }
-        throw new Exception("PC injoignable (" + derniere.getMessage() + ")");
+        // Message court et utile : adresses essayées (le détail technique de la dernière erreur reste dans le journal)
+        StringBuilder essais = new StringBuilder();
+        for (String h : liste) if (!h.trim().isEmpty()) essais.append(essais.length() > 0 ? ", " : "").append(h.trim());
+        throw new Exception("PC injoignable (" + (essais.length() > 0 ? essais : derniere.getMessage()) + "). Vérifiez que le PC est allumé, l’application ouverte, et que ce téléphone est sur le Wi-Fi du cabinet.");
     }
 
     static JSONObject postA(String hote, String chemin, JSONObject corps, String jeton) throws Exception {

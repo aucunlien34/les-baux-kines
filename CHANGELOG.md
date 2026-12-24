@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 2.0.4
+
+- **Connexion de l’appli SMS par QR code** : sur le PC, Agenda → Rappels → « Connecter l’appli SMS (QR code) ». Sur le téléphone du cabinet, l’appli **LBK Rappels SMS** (version 1.1) → « Scanner le QR code du PC » : elle est connectée et envoie les rappels toute seule. Le code est valable 10 minutes, utilisable une seule fois ; l’appli essaie chaque adresse du PC.
+- Appli SMS : message plus clair quand le PC ne répond pas (adresses essayées et vérifications à faire).
+- L’appli SMS à télécharger depuis l’écran « Rappels SMS » du téléphone passe en version 1.1 (pour une appli déjà installée : la télécharger à nouveau et l’installer par-dessus).
+
 ## 2.0.3
 
 - **Accueil : tuiles regroupées par thème** (Rendez-vous, Remplacements, Cabinet). **Clic maintenu** sur une tuile pour la déplacer, dans son thème ou vers un autre. La disposition est gardée sur ce PC (« Rétablir la disposition d’origine » pour revenir en arrière).
