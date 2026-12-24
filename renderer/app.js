@@ -378,6 +378,7 @@ function choice({ title, message, options }) {
 // ACCUEIL
 // ====================================================================
 function renderHome(main) {
+  setTimeout(async () => { try { const h = avertEcouteHTML(await majLanStatus()); const z = $('#avertEcoute'); if (z) z.innerHTML = h ? `<div style="margin-bottom:14px">${h}</div>` : ''; } catch {} }, 0);
   const today = D.today();
   const nbT = P.list('titulaire').length, nbR = P.list('remplacant').length;
   const aVenir = S.data.contrats.filter((c) => c.fin >= today).sort((a, b) => a.debut.localeCompare(b.debut)).slice(0, 5);
@@ -393,6 +394,7 @@ function renderHome(main) {
         </div>
       </div>
       ${bandeauConflitsHTML()}
+      <div id="avertEcoute"></div>
       <div id="tuiles">
         ${(() => { const disp = dispositionTuiles(); return THEMES.map((t) => `<section class="theme ${disp[t.id].length ? '' : 'vide'}" data-theme="${t.id}">
           <div class="section-title theme-titre">${esc(t.titre)}</div>

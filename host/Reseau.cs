@@ -72,6 +72,7 @@ namespace LesBauxKines
 
         public readonly string Name = Environment.MachineName;
         public string ListenError;
+        public bool ListenBusy;                                         // port déjà occupé (reste d'une ancienne instance)
         public Action<string, object> Emit = delegate { };              // évènement vers l'interface
         public Func<string, Task<string>> OnIncoming;                   // données reçues → données fusionnées
         public Func<string, string> OnFichier;                           // fichier reçu d'un PC associé → réponse
@@ -204,13 +205,16 @@ namespace LesBauxKines
                     l.Start();
                     tcp = l;
                     ListenError = null;
+                    ListenBusy = false;
                     Task.Run(() => AcceptLoop());
                     return true;
                 }
                 catch (Exception ex)
                 {
                     try { if (l != null) l.Stop(); } catch { }
-                    ListenError = "Écoute impossible sur le port " + tcpPort + " : " + ex.Message;
+                    var se = ex as SocketException;
+                    ListenBusy = se != null && (se.SocketErrorCode == SocketError.AddressAlreadyInUse || se.SocketErrorCode == SocketError.AccessDenied);
+                    ListenError = ListenBusy ? "Le port " + tcpPort + " est déjà occupé" : "Écoute impossible sur le port " + tcpPort + " : " + ex.Message;
                     return false;
                 }
             }
@@ -332,7 +336,7 @@ namespace LesBauxKines
             bool pairing = pin != null && DateTime.UtcNow < pinUntil;
             return new Dictionary<string, object> {
                 { "id", cfg.Id }, { "name", Name }, { "port", tcpPort }, { "addresses", LocalAddresses() },
-                { "listenError", ListenError ?? "" }, { "tcpPort", tcpPort }, { "udpPort", udpPort }, { "peers", peers }, { "others", others },
+                { "listenError", ListenError ?? "" }, { "listenBusy", ListenBusy }, { "tcpPort", tcpPort }, { "udpPort", udpPort }, { "peers", peers }, { "others", others },
                 { "pin", pairing ? pin : "" },
             };
         }

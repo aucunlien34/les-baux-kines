@@ -183,6 +183,13 @@ async function fusionner(remote) {
 const lanPeers = () => (S.lan && S.lan.peers) || [];
 const syncActive = () => !!(S.data && (S.data.settings.syncDir || lanPeers().length));
 
+// Avertissement quand ce PC ne peut pas recevoir (téléphones, appli SMS, autres PC). '' si tout va bien.
+function avertEcouteHTML(st) {
+  if (!st || !st.listenError) return '';
+  if (st.listenBusy) return `<div class="notice warn" data-avert-ecoute>Les téléphones et l’appli SMS ne peuvent pas joindre ce PC : le port ${esc(String(st.tcpPort))} est encore occupé, souvent par un reste de l’ancienne version après une mise à jour. <b>Fermez complètement l’application puis rouvrez-la</b> ; si le message revient, redémarrez le PC.</div>`;
+  return `<div class="notice warn" data-avert-ecoute>${esc(st.listenError)}. Les téléphones et les autres PC ne peuvent pas joindre ce PC : autorisez « Les Baux Kinés » dans le pare-feu.</div>`;
+}
+
 async function majLanStatus() {
   try { S.lan = await api.lanStatus(); } catch (e) { S.lan = null; }
   return S.lan;
@@ -318,7 +325,7 @@ async function renderSyncSection() {
   if (!$('#lanBox')) return;
   if (!st) { box.innerHTML = '<div class="notice warn">Module réseau indisponible.</div>'; return; }
   const ici = `<div class="muted small" style="margin-bottom:8px">Ce PC : <b>${esc(st.name)}</b>${st.addresses.length ? ` (${esc(st.addresses.join(', '))})` : ''}</div>`;
-  const err = st.listenError ? `<div class="notice warn" style="margin-bottom:8px">${esc(st.listenError)}. Ce PC peut envoyer ses données mais pas en recevoir : autorisez « Les Baux Kinés » dans le pare-feu.</div>` : '';
+  const err = st.listenError ? `<div style="margin-bottom:8px">${avertEcouteHTML(st)}</div>` : '';
   const sp = S.syncPeers || {};
   box.innerHTML = ici + err + (st.peers.length ? `<div class="table-wrap"><table class="list" style="min-width:0"><tbody>
       ${st.peers.map((p) => {

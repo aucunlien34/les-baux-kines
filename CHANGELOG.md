@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2.0.5
+
+- **Alerte quand les téléphones ne peuvent pas joindre le PC** : si le port réseau de l’application est encore occupé (souvent par un reste de l’ancienne version après une mise à jour), un avertissement s’affiche sur l’accueil, dans la fenêtre du QR code de l’appli SMS et dans « Associer un téléphone ». Il indique quoi faire : fermer complètement l’application puis la rouvrir, ou redémarrer le PC. L’avertissement disparaît de lui-même dès que le port est libéré.
+- Synchronisation entre PC : le message ne parle plus à tort du pare-feu quand le port est simplement occupé.
+
 ## 2.0.4
 
 - **Connexion de l’appli SMS par QR code** : sur le PC, Agenda → Rappels → « Connecter l’appli SMS (QR code) ». Sur le téléphone du cabinet, l’appli **LBK Rappels SMS** (version 1.1) → « Scanner le QR code du PC » : elle est connectée et envoie les rappels toute seule. Le code est valable 10 minutes, utilisable une seule fois ; l’appli essaie chaque adresse du PC.

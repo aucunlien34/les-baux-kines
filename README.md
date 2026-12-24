@@ -13,6 +13,8 @@ Application Windows de création de contrats de remplacement de masseur-kinésit
 
 Données (annuaire, historique, conditions mémorisées, paramètres) : `%APPDATA%\Les Baux Kinés\les-baux-kines-data.json` (+ `.bak`).
 Export et restauration depuis **Paramètres**.
+**Port des téléphones occupé (2.0.5)** : `Lan.StartTcp` (Reseau.cs) met `ListenBusy` quand le port 47812 est déjà pris (AddressAlreadyInUse) ; `lan:status` renvoie `listenBusy`. `avertEcouteHTML(st)` (sync.js) affiche l’avertissement sur l’accueil (`#avertEcoute`), la fenêtre QR de l’appli SMS, « Associer un téléphone » et la synchronisation. Le nouvel essai d’écoute toutes les 5 s le fait disparaître dès que le port se libère.
+
 **Sauvegarde journalière tournante (2.0.2)** : `SauvegardeJour` (Program.cs) copie au premier `data:load`, `data:save` ou `agenda:save` du jour les données, `agenda.json` et `Archives\*.json` dans `Sauvegardes\Journalières\AAAA-MM-JJ` (dossier `.tmp` puis renommé) ; 5 gardées (`NbSauvegardes`). Commandes `backup:list`, `backup:now`, `backup:restore` (copie préalable dans `Sauvegardes\avant restauration …`). Les anciennes copies `agenda AAAA-MM-JJ.json` ne sont plus créées (celles qui existent restent).
 
 Conditions (rétrocession, délai de versement, rayon, clause pénale, conciliation, lieu, signatures) mémorisées à chaque PDF généré, par binôme titulaire/remplaçant puis par titulaire, et reprises au contrat suivant.

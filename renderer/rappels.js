@@ -441,9 +441,11 @@ async function rpQrAppliSms() {
   const q = qrcode(0, 'M'); q.addData(lien); q.make();
   let fini = false;
   const onPaired = (e) => { if (fini) return; mm.close(); toast(`Appli SMS connectée (${(e.detail && e.detail.name) || 'téléphone'}).`, 'ok'); };
+  let avert = '';
+  try { avert = avertEcouteHTML(await majLanStatus()); } catch {}
   const mm = modal({
     title: 'Connecter l’appli SMS du cabinet',
-    body: hotes.length ? `<div class="row" style="gap:20px;align-items:flex-start;flex-wrap:wrap">
+    body: (avert ? `<div style="margin-bottom:12px">${avert}</div>` : '') + (hotes.length ? `<div class="row" style="gap:20px;align-items:flex-start;flex-wrap:wrap">
         <div class="tel-qr" style="width:230px;height:230px;margin:0">${q.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
         <ol class="tel-etapes" style="flex:1;min-width:220px;margin:0">
           <li>Sur le téléphone du cabinet, connecté au <b>Wi-Fi du cabinet</b>, ouvrez l’appli <b>LBK Rappels SMS</b>.</li>
@@ -451,7 +453,7 @@ async function rpQrAppliSms() {
           <li>C’est tout : l’appli est connectée et envoie les rappels toute seule.</li>
         </ol></div>
       <p class="hint" style="margin-top:12px">Code valable 10 minutes, utilisable une seule fois. Pas encore l’appli ? Sur le téléphone : appli « Les Baux Kinés » → <b>Rappels SMS</b> → Télécharger.<br>Code à saisir à la main si besoin : <b>${esc(r.code)}</b> — adresse : <code>${esc(hotes[0])}</code></p>`
-      : '<div class="notice warn">Ce PC n’est connecté à aucun réseau.</div>',
+      : '<div class="notice warn">Ce PC n’est connecté à aucun réseau.</div>'),
     footer: '<span style="flex:1"></span><button class="btn" data-c>Fermer</button>',
     onClose: () => { fini = true; window.removeEventListener('lbk:mobile:paired', onPaired); api.mobileStopPairing().catch(() => {}); },
   });

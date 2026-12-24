@@ -277,10 +277,12 @@ async function associerTelephone() {
   const adresse = hotes[0] || '';
   const ips = hotes.filter((h) => !r.nom || !h.startsWith(r.nom));
   let fini = false;
+  let avert = '';
+  try { avert = avertEcouteHTML(await majLanStatus()); } catch {}
   const m = modal({
     title: 'Associer un téléphone',
     wide: true,
-    body: hotes.length ? `
+    body: (avert ? `<div style="margin-bottom:12px">${avert}</div>` : '') + (hotes.length ? `
       <div class="tel-code-bloc">
         <div class="muted small">Code à taper dans l’application du téléphone</div>
         <div class="tel-code">${esc(r.code.slice(0, 3))} ${esc(r.code.slice(3))}</div>
@@ -299,7 +301,7 @@ async function associerTelephone() {
         ${urls.length > 1 ? `<select id="telUrl" style="width:auto;margin-top:8px">${urls.map((u, i) => `<option value="${i}">${esc(hotes[i])}</option>`).join('')}</select>` : ''}
       </details>
       <p class="hint" style="margin-top:12px">Une fois associé, le téléphone se reconnecte tout seul, même si l’adresse du PC change ou si c’est l’autre PC du cabinet qui est allumé.</p>`
-      : '<div class="notice warn">Ce PC n’est connecté à aucun réseau : branchez-le au réseau du cabinet (ou au Wi-Fi), puis réessayez.</div>',
+      : '<div class="notice warn">Ce PC n’est connecté à aucun réseau : branchez-le au réseau du cabinet (ou au Wi-Fi), puis réessayez.</div>'),
     footer: '<button class="btn" data-c>Fermer</button>',
     onClose: () => { fini = true; window.removeEventListener('lbk:mobile:paired', onPaired); api.mobileStopPairing().catch(() => {}); },
   });
