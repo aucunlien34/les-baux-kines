@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 2.11.2
+
+**Fiabilité**
+- **Agenda très chargé** : plusieurs enregistrements demandés presque en même temps (téléphones, autre PC) sont regroupés. Auparavant, une longue rafale pouvait saturer la mémoire et bloquer la fenêtre.
+- Si l’affichage s’arrête malgré tout, il **se recharge tout seul** à partir des données enregistrées.
+- **Recherche d’un patient** : la liste de noms pouvait rester vide juste après un enregistrement. Corrigé.
+
 ## 2.11.1
 
 **Prise de rendez-vous**

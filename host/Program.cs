@@ -296,6 +296,15 @@ namespace LesBauxKines
                 }
             };
             cw.DocumentTitleChanged += (s, e) => { Text = AppName; };
+            // Page arrêtée (mémoire saturée…) : rechargée depuis les fichiers, trois fois par heure au plus
+            cw.ProcessFailed += (s, e) =>
+            {
+                if (e.ProcessFailedKind != CoreWebView2ProcessFailedKind.RenderProcessExited) return;
+                pannes.RemoveAll(d => d < DateTime.UtcNow.AddHours(-1));
+                if (pannes.Count >= 3) return;
+                pannes.Add(DateTime.UtcNow);
+                BeginInvoke((Action)(() => { try { web.CoreWebView2.Reload(); } catch { } }));
+            };
             StartLan();
             web.Source = new Uri("https://" + AppHost + "/index.html");
         }
@@ -814,6 +823,7 @@ namespace LesBauxKines
             return null;
         }
 
+        readonly List<DateTime> pannes = new List<DateTime>();
         // Enregistrement de l'agenda (la sauvegarde journalière est faite avant le premier enregistrement du jour)
         void SaveAgenda(string s)
         {

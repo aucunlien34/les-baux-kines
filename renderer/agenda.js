@@ -140,8 +140,11 @@ function agPurgerSupprimes() {
 }
 function agEnregistrer({ sync = true } = {}) {
   agIndex();
-  const txt = JSON.stringify(AG);
-  AGX.ecriture = AGX.ecriture.then(() => api.agendaSave(txt)).catch((e) => toast('Erreur d’enregistrement de l’agenda : ' + e.message, 'err'));
+  // Une écriture à la fois ; les demandes arrivées pendant ce temps partagent la suivante, qui prend l'état le plus récent
+  if (!AGX.suivante) {
+    AGX.suivante = AGX.ecriture.then(() => { AGX.suivante = null; return api.agendaSave(JSON.stringify(AG)); }).catch((e) => toast('Erreur d’enregistrement de l’agenda : ' + e.message, 'err'));
+    AGX.ecriture = AGX.suivante;
+  }
   if (sync) planSync();
   if (typeof rpReveil === 'function') rpReveil();
   return AGX.ecriture;
@@ -609,7 +612,7 @@ function agProblemes(x) {
 }
 
 // ---------------- Recherche de patients ----------------
-const agAVenir = (pId) => { const auj = D.today(); return (AGX.parPatient.get(pId) || []).some((r) => r.date >= auj && agActif(r)); };
+const agAVenir = (pId) => { const auj = D.today(); return agRdvPatient(pId).some((r) => r.date >= auj && agActif(r)); };
 const agParNom = (a, b) => norm(a.nom || '').localeCompare(norm(b.nom || '')) || norm(a.prenom || '').localeCompare(norm(b.prenom || ''));
 function agChercher(q, max = 30) {
   const t = norm(q).replace(/[^a-z0-9 ]+/g, ' ').trim();
