@@ -321,3 +321,21 @@ input.champ, select.champ { padding: 10px; margin: 3px 0 10px; }
 .sms-auto { display: block; }
 .sms-auto summary { font-weight: 700; padding: 4px 0; }
 .sms-auto .btn { margin-top: 8px; }
+
+/* 2.6.4 : verrouillage */
+body.verrouille { overflow: hidden; }
+body.verrouille > :not(#verrou) { visibility: hidden !important; }
+#verrou { position: fixed; inset: 0; z-index: 200; background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 20px; }
+#verrou .btn { max-width: 320px; width: 100%; }
+.v-ic { color: var(--accent); }
+.v-ic svg { width: 44px; height: 44px; }
+.v-t { font-size: 20px; text-align: center; }
+.v-pts { display: flex; gap: 16px; }
+.v-pts i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); }
+.v-pts i.on { background: var(--accent); }
+.v-msg { min-height: 22px; color: var(--danger); font-weight: 700; text-align: center; }
+.v-pave { display: grid; grid-template-columns: repeat(3, 76px); gap: 12px 20px; }
+.v-pave button { height: 68px; border: 2px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); font-size: 27px; font-weight: 700; touch-action: manipulation; }
+.v-pave button:active { background: var(--accent-soft); }
+.v-bas { display: flex; gap: 18px; min-height: 44px; }
+.v-bas button { border: 0; background: none; color: var(--accent); font-size: 16px; font-weight: 700; padding: 10px; }

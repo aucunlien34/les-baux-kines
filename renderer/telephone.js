@@ -71,6 +71,17 @@ async function telDefinirMoi(id, moi) {
   return { ok: true, moi };
 }
 
+// Verrouillage du téléphone : 5 codes faux ou code oublié, le téléphone perd son accès (il ne peut retirer que lui-même)
+async function telSeRetirer(d) {
+  const t = telFiche(d.telephoneId);
+  if (!t) return { ok: true };
+  S.data.telephones = S.data.telephones.filter((x) => x.id !== t.id);
+  await persist();
+  if (S.view === 'parametres') renderTelephones();
+  toast(`Téléphone « ${t.name} » retiré : ${d.raison === 'oubli' ? 'code de verrouillage oublié' : '5 codes de verrouillage faux'}.`, 'err');
+  return { ok: true };
+}
+
 // Données envoyées au téléphone
 async function etatMobile(d = {}) {
   const today = D.today();
@@ -161,6 +172,7 @@ window.addEventListener('lbk:mobile:request', async (e) => {
     let r;
     if (route === 'etat') r = await etatMobile(d);
     else if (route === 'scan') r = await recevoirScan(d);
+    else if (route === 'agenda' && d.action === 'telRetirer') r = await telSeRetirer(d);
     else if (route === 'agenda' && d.action === 'telMoi') r = await telDefinirMoi(d.telephoneId, String(d.moi || ''));
     else if (route === 'agenda') r = await agendaMobile(d);
     else throw new Error('Requête inconnue.');

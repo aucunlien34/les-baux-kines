@@ -133,6 +133,164 @@ function envoyer(chemin, corps, progres) {
   });
 }
 
+// ---------------- Verrouillage ----------------
+// Code à 4 chiffres (et empreinte ou visage, appli hébergée) à chaque ouverture et après 5 minutes d'absence.
+// 5 codes faux ou code oublié : le PC retire ce téléphone, il faut l'associer à nouveau.
+const PIN = 'lbk-pin', ACTIF = 'lbk-actif', RETRAIT = 'lbk-retrait', ABSENCE = 5 * 60000, ESSAIS = 5;
+const V_ = { attente: null, fin: null };
+const lirePin = () => { try { return JSON.parse(localStorage.getItem(PIN) || 'null'); } catch { return null; } };
+const ecrirePin = (p) => { if (p) localStorage.setItem(PIN, JSON.stringify(p)); else localStorage.removeItem(PIN); };
+const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))), deB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const recent = () => { try { const d = Date.now() - Number(sessionStorage.getItem(ACTIF) || 0); return d >= 0 && d < ABSENCE; } catch { return false; } };
+const marquerActif = () => { try { sessionStorage.setItem(ACTIF, String(Date.now())); } catch {} };
+async function empreintePin(code, sel) {
+  if (window.crypto && crypto.subtle) {
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
+    return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: deB64(sel), iterations: 200000 }, k, 256));
+  }
+  // Appli fournie par le PC (http) : pas de chiffrement du navigateur ; la vraie protection est le retrait après 5 essais
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let t = 0; t < 3000; t++) for (const c of sel + code) { const n = c.charCodeAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677); a ^= b >>> 15; }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
+async function poserPin(code) {
+  const s = b64(crypto.getRandomValues(new Uint8Array(16)));
+  ecrirePin({ ...(lirePin() || {}), s, h: await empreintePin(code, s), n: 0 });
+}
+function verrou() {
+  if (V_.attente) return V_.attente;
+  if (lirePin() && recent()) { marquerActif(); return Promise.resolve(); }
+  V_.attente = new Promise((ok) => { V_.fin = ok; });
+  if (lirePin()) ecranVerrou(); else choisirPin();
+  return V_.attente;
+}
+function ouvrirVerrou() {
+  marquerActif();
+  fermerClavier();
+  const f = V_.fin; V_.attente = null; V_.fin = null;
+  if (f) f();
+}
+function fermerClavier() { const v = $('#verrou'); if (v) v.remove(); document.body.classList.remove('verrouille'); }
+// Pavé de chiffres plein écran ; au 4e chiffre, surCode(code) renvoie un message d'erreur ou rien
+function clavier(titre, surCode, boutons = []) {
+  fermerClavier();
+  const v = document.createElement('div');
+  v.id = 'verrou';
+  v.innerHTML = `<div class="v-ic">${IC.verrou}</div><b class="v-t">${esc(titre)}</b><div class="v-pts">${'<i></i>'.repeat(4)}</div><div class="v-msg" role="alert"></div>
+    <div class="v-pave">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map((c) => (c === '' ? '<span></span>' : `<button data-v="${c}" ${c === '⌫' ? 'aria-label="Effacer"' : ''}>${c}</button>`)).join('')}</div>
+    <div class="v-bas">${boutons.map(([t], i) => `<button data-vb="${i}">${esc(t)}</button>`).join('')}</div>`;
+  document.body.appendChild(v);
+  document.body.classList.add('verrouille');
+  let code = '', occupe = false;
+  const pts = () => $$('.v-pts i', v).forEach((x, i) => x.classList.toggle('on', i < code.length));
+  v.onclick = async (e) => {
+    const bb = e.target.closest('[data-vb]'), b = e.target.closest('[data-v]');
+    if (bb && !occupe) return boutons[Number(bb.dataset.vb)][1]();
+    if (!b || occupe) return;
+    $('.v-msg', v).textContent = '';
+    code = b.dataset.v === '⌫' ? code.slice(0, -1) : code + b.dataset.v;
+    pts();
+    if (code.length < 4) return;
+    occupe = true;
+    const m = await surCode(code);
+    code = ''; occupe = false; pts();
+    if (m) { $('.v-msg', v).textContent = m; try { navigator.vibrate && navigator.vibrate(120); } catch {} }
+  };
+}
+// Vérifie le code ; l'essai est compté avant la vérification (fermer l'appli ne remet pas à zéro)
+async function essayerPin(code) {
+  const p = lirePin();
+  p.n = (p.n || 0) + 1; ecrirePin(p);
+  if (await empreintePin(code, p.s) === p.h) { p.n = 0; ecrirePin(p); return ''; }
+  const reste = ESSAIS - p.n;
+  if (reste <= 0) { await retirerTelephone('essais'); return ''; }
+  return `Code faux : encore ${reste} essai${reste > 1 ? 's' : ''}.`;
+}
+function ecranVerrou() {
+  const p = lirePin();
+  if ((p.n || 0) >= ESSAIS) return retirerTelephone('essais');
+  clavier('Tapez votre code', async (c) => { const m = await essayerPin(c); if (!m && lirePin()) ouvrirVerrou(); return m; }, [
+    ...(p.cle && bioPossible() ? [['Empreinte', () => bioOuvrir()]] : []),
+    ['Code oublié', () => { if (confirm('Retirer ce téléphone du cabinet ?\n\nIl faudra l’associer à nouveau depuis le PC, puis choisir un nouveau code.')) retirerTelephone('oubli'); }]]);
+  if (p.cle && bioPossible()) bioOuvrir(true);
+}
+function choisirPin(annuler) {
+  const b = annuler ? [['Annuler', fermerClavier]] : [];
+  clavier(annuler ? 'Nouveau code' : 'Choisissez un code à 4 chiffres', async (c) => {
+    if (/^(\d)\1{3}$/.test(c) || '0123456789 9876543210'.includes(c)) return 'Code trop simple.';
+    setTimeout(() => clavier('Tapez-le à nouveau', async (c2) => {
+      if (c2 !== c) { setTimeout(() => { choisirPin(annuler); $('#verrou .v-msg').textContent = 'Les deux codes sont différents.'; }); return ''; }
+      await poserPin(c);
+      if (annuler) { fermerClavier(); toast('Code modifié.'); return ''; }
+      if (!lirePin().cle && await bioDisponible()) proposerBio(); else ouvrirVerrou();
+      return '';
+    }, b));
+    return '';
+  }, b);
+}
+// Empreinte ou visage, par le verrouillage du téléphone (WebAuthn : page sécurisée seulement)
+const bioPossible = () => HEB && !!window.PublicKeyCredential;
+async function bioDisponible() { try { return bioPossible() && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } }
+async function bioActiver() {
+  const alea = (n) => crypto.getRandomValues(new Uint8Array(n));
+  const c = await navigator.credentials.create({ publicKey: { challenge: alea(32), rp: { name: 'Les Baux Kinés' }, user: { id: alea(16), name: 'Les Baux Kinés', displayName: 'Les Baux Kinés' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 60000,
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' } } });
+  ecrirePin({ ...lirePin(), cle: b64(c.rawId) });
+}
+async function bioOuvrir(auto) {
+  if (V_.bio) return;
+  V_.bio = true;
+  try {
+    const r = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: deB64(lirePin().cle), transports: ['internal'] }], userVerification: 'required', timeout: 60000 } });
+    if (!(new Uint8Array(r.response.authenticatorData)[32] & 4)) throw new Error();
+    if (V_.attente) { ecrirePin({ ...lirePin(), n: 0 }); ouvrirVerrou(); }
+  } catch { if (!auto && $('#verrou .v-msg')) $('#verrou .v-msg').textContent = 'Empreinte non reconnue : tapez votre code.'; } finally { V_.bio = false; }
+}
+function proposerBio() {
+  fermerClavier();
+  const v = document.createElement('div');
+  v.id = 'verrou';
+  v.innerHTML = `<div class="v-ic">${IC.verrou}</div><b class="v-t">Ouvrir avec l’empreinte ?</b><div class="v-msg" role="alert"></div><button class="btn primary large" id="vOui">Activer l’empreinte</button><button class="btn large" id="vNon">Garder le code seul</button>`;
+  document.body.appendChild(v); document.body.classList.add('verrouille');
+  $('#vNon').onclick = ouvrirVerrou;
+  $('#vOui').onclick = async () => { try { await bioActiver(); ouvrirVerrou(); } catch { $('.v-msg', v).textContent = 'Empreinte non activée.'; } };
+}
+async function menuVerrou() {
+  const p = lirePin() || {}, dispo = await bioDisponible();
+  feuilleMenu('Verrouillage', [
+    ['Verrouiller maintenant', () => { try { sessionStorage.removeItem(ACTIF); } catch {} verrou(); }],
+    ['Changer le code', () => clavier('Code actuel', async (c) => { const m = await essayerPin(c); if (!m && lirePin()) setTimeout(() => choisirPin(true)); return m; }, [['Annuler', fermerClavier]])],
+    ...(p.cle ? [['Désactiver l’empreinte', () => { const x = lirePin(); delete x.cle; ecrirePin(x); toast('Empreinte désactivée.'); }]]
+      : dispo ? [['Activer l’empreinte', () => bioActiver().then(() => toast('Empreinte activée.')).catch(() => toast('Empreinte non activée.'))]] : [])]);
+}
+// Le PC retire le téléphone ; s'il est injoignable, la demande est refaite à la prochaine ouverture (accès bloqué d'ici là)
+async function retirerTelephone(raison) {
+  try { localStorage.setItem(RETRAIT, JSON.stringify({ k: jeton(), raison })); } catch {}
+  ecrirePin(null); try { sessionStorage.removeItem(ACTIF); } catch {}
+  clearTimeout(S.relance); viderPages(); sauverScan();
+  S.etat = null; S.pile = []; V_.attente = null; V_.fin = null;
+  $('#ecran').innerHTML = '';
+  oublierJeton();
+  fermerClavier();
+  ecranAssociation('', raison === 'oubli' ? 'Ce téléphone a été retiré : associez-le à nouveau.' : '5 codes faux : ce téléphone a été retiré. Associez-le à nouveau.');
+  await reprendreRetrait();
+}
+async function reprendreRetrait() {
+  let r = null;
+  try { r = JSON.parse(localStorage.getItem(RETRAIT) || 'null'); } catch {}
+  if (!r) return;
+  if (jeton() === r.k) oublierJeton();
+  const envoi = api('/api/agenda', { method: 'POST', headers: { 'X-LBK-Token': r.k }, body: JSON.stringify({ action: 'telRetirer', raison: r.raison }) })
+    .then(() => localStorage.removeItem(RETRAIT)).catch((e) => { if (e.nonAssocie) localStorage.removeItem(RETRAIT); });
+  await Promise.race([envoi, new Promise((ok) => setTimeout(ok, 1500))]);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!jeton() || !lirePin() || V_.attente) return;
+  if (document.visibilityState !== 'visible') { if (recent()) marquerActif(); } else if (!recent()) verrou();
+});
+setInterval(() => { if (document.visibilityState === 'visible' && !V_.attente && jeton() && lirePin() && S.etat) { if (recent()) marquerActif(); else verrou(); } }, 20000);
+
 // ---------------- Navigation ----------------
 function toast(msg, ms = 2600) {
   const t = $('#toast');
@@ -207,7 +365,10 @@ async function demarrer() {
   if (S.code) { const c = S.code; S.code = ''; return ecranAssociation(c); }
   const m = /^#pair=(\d{5})/.exec(location.hash);
   if (m) return ecranAssociation(m[1]);
+  await reprendreRetrait();
   if (!jeton()) return ecranAssociation('');
+  await verrou();
+  if (!jeton()) return;
   if (await charger()) {
     S.pile = []; aller(accueil);
     const ctx = await restaurerScan();
@@ -374,7 +535,8 @@ function accueil() {
     <h2 class="acc-theme">Remplacements</h2><div class="tuiles">
     ${tuile('tPlan', 'absences', 'Absences', !e.planning ? 'PC à mettre à jour' : infoAbsences(e.planning))}
     ${tuile('tScan', 'contrat', 'Contrats signés', aSigner ? aSigner + ' en attente' : '')}</div>
-    <h2 class="acc-theme">Cabinet</h2><div class="tuiles">${tuile('tBureau', 'scan', 'Scanner vers le PC')}</div>`;
+    <h2 class="acc-theme">Cabinet</h2><div class="tuiles">${tuile('tBureau', 'scan', 'Scanner vers le PC')}${tuile('tVerrou', 'verrou', 'Verrouillage')}</div>`;
+  $('#tVerrou').onclick = menuVerrou;
   $('#tScan').onclick = () => aller(ecranContrats);
   if ($('#insOk')) $('#insOk').onclick = installerAppli;
   if ($('#tAgenda')) { $('#tAgenda').onclick = monAgenda; if ($('#tMoi')) $('#tMoi').onclick = () => aller(ecranQuiSuisJe, 'accueil'); $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); }
@@ -969,6 +1131,7 @@ function capitale(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 // ---------------- Icônes, menu en bas d'écran ----------------
 const IC = {
   calendrier: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+  verrou: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2"/></svg>',
   absences: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M10 13.5l4 4M14 13.5l-4 4"/></svg>',
   patient: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>',
   maison: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg>',

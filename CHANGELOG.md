@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 2.6.4
+
+**Application mobile verrouillée**
+- **Code à 4 chiffres** à chaque ouverture et après 5 minutes d’absence. Chaque téléphone choisit le sien à la première ouverture.
+- **Empreinte ou visage** en plus du code, avec l’application Android installée depuis GitHub.
+- **5 codes faux, ou code oublié** : le PC retire le téléphone. Il faut l’associer à nouveau.
+- Tuile **« Verrouillage »** à l’accueil : verrouiller tout de suite, changer le code, activer ou désactiver l’empreinte.
+
 ## 2.6.3
 
 **Application mobile Android**
