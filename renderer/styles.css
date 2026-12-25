@@ -903,6 +903,9 @@ body.sombre .ch-quand { color: #f0cf94; }
 .tel-moi select { width: 210px; }
 .ts-qr { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 14px; }
 .ts-qr figure { margin: 0; }
+.tel-deux figure { width: 230px; }
+.ts-qr.tel-deux .tel-qr { width: 220px; height: 220px; }
+.tel-deux + .tel-etapes { margin-top: 18px; }
 .ts-qr .tel-qr { width: 160px; height: 160px; margin: 0 0 6px; }
 .ts-qr figcaption span { display: block; }
 /* Textes d'aide : Paramètres › Ce PC › Afficher les textes d'aide */

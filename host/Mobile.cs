@@ -206,6 +206,9 @@ namespace LesBauxKines
                 if (methode == "OPTIONS" || methode == "HEAD") { await Repondre(s, 204, "text/plain", new byte[0]); return; }
                 if (!chemin.StartsWith("/api/")) { await Fichier(s, chemin); return; }
 
+                // Appli hébergée sur GitHub : cherche laquelle des adresses du PC répond
+                if (chemin == "/api/bonjour") { await Repondre(s, 200, "application/json", Json(new Dictionary<string, object> { { "lbk", true } })); return; }
+
                 if (chemin == "/api/pair" && methode == "POST")
                 {
                     var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(corps));
@@ -262,7 +265,9 @@ namespace LesBauxKines
                 }
                 if (chemin == "/api/etat")
                 {
-                    string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name }, { "telephoneId", tel.Id } }));
+                    var hotes = Adresses();
+                    if (!string.IsNullOrEmpty(NomReseau)) hotes.Add(NomReseau);
+                    string r = await OnApi("etat", json.Serialize(new Dictionary<string, object> { { "telephone", tel.Name }, { "telephoneId", tel.Id }, { "hotes", hotes.Select(h => h + ":" + port).ToArray() } }));
                     await Repondre(s, 200, "application/json", Encoding.UTF8.GetBytes(r));
                     return;
                 }
@@ -327,11 +332,13 @@ namespace LesBauxKines
             await Repondre(s, 200, Types[ext], File.ReadAllBytes(f));
         }
 
+        // Appli mobile hébergée sur GitHub Pages : seul site autorisé à appeler ce PC (le jeton du téléphone reste exigé)
+        const string Site = "https://aucunlien34.github.io";
         static async Task Repondre(Stream s, int status, string type, byte[] body)
         {
             string txt = status == 200 ? "OK" : status == 204 ? "No Content" : status == 401 ? "Unauthorized" : status == 403 ? "Forbidden" : status == 404 ? "Not Found" : status == 413 ? "Payload Too Large" : "Error";
             var h = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + " " + txt + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length +
-                "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+                "\r\nAccess-Control-Allow-Origin: " + Site + "\r\nAccess-Control-Allow-Headers: Content-Type, X-LBK-Token\r\nAccess-Control-Allow-Methods: GET, POST\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 7200\r\nVary: Origin\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
             await s.WriteAsync(h, 0, h.Length);
             if (body.Length > 0) await s.WriteAsync(body, 0, body.Length);
             await s.FlushAsync();

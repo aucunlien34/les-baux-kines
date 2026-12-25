@@ -49,7 +49,7 @@ function rpTexte(modele, r) {
 // Un rappel envoyé à la main (clic droit sur le rendez-vous) dans la période des rappels vaut le rappel automatique
 function rpEnvoiManuel(r, canal) {
   const debut = D.addDays(r.date, -Math.max(1, Number(rpReglages().delai) || 1));
-  const e = AG.envois.find((x) => ((x.rdvId === r.id && x.rdvQuand === r.date + r.heure) || (x.rdvs || []).includes(r.id + '|' + r.date + r.heure)) && x.type === canal && (x.le || '') >= debut && !x.erreur && x.rappelSmsEtat !== 'nonrecu' && (Number(x.rappelSmsEssais) || 0) < 3);
+  const e = AG.envois.find((x) => ((x.rdvId === r.id && x.rdvQuand === r.date + r.heure) || (x.rdvs || []).includes(r.id + '|' + r.date + r.heure)) && x.type === canal && agLocal(x.le) >= debut && !x.erreur && x.rappelSmsEtat !== 'nonrecu' && (Number(x.rappelSmsEssais) || 0) < 3);
   return e ? e.rappelSms || e.rappelMail || e.le : '';
 }
 // Rattrapage du soir (20 h 30 par défaut, heure vide = aucun) : les rendez-vous du lendemain dont le SMS n'est pas parti

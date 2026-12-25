@@ -100,7 +100,9 @@ async function etatMobile(d = {}) {
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
   const agenda = AG ? { aujourdhui: agRdvDuJour(D.today()).length, ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length } : {}) } : null;
   const tel = telFiche(d.telephoneId);
-  return { tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
+  // Toutes les adresses où joindre un PC du cabinet (l'appli hébergée essaie chacune)
+  const hotes = [...new Set([...(d.hotes || []), ...pairs.map((p) => p.addr && (/:\d+$/.test(p.addr) ? p.addr : p.addr + ':' + ((S.lan && S.lan.port) || 47812)))].filter(Boolean))];
+  return { hotes, tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
 }
 
 // Planning des absences pour le téléphone (lecture seule) : de 3 mois en arrière à 18 mois en avant.
@@ -304,7 +306,7 @@ async function renderTailscale() {
     box.innerHTML = `<div class="notice ok-notice">✓ Tailscale est actif sur ce PC. Adresse pour les téléphones, de partout : <code class="tel-adresse">${esc(t.ip)}:${port}</code>${t.nom ? ` <span class="muted small">(ou ${esc(t.nom)}:${port})</span>` : ''}</div>
       <ol class="small" style="margin:8px 0 0;padding-left:20px;line-height:1.6">
         <li>Sur chaque téléphone : installez l’appli <b>Tailscale</b> (QR code ci-dessous) et connectez-vous avec <b>le même compte</b> que sur ce PC ; laissez-la activée.</li>
-        <li>Puis « Associer un téléphone… » ci-dessus : le QR code et l’adresse proposés sont ceux de Tailscale, valables au cabinet comme à l’extérieur. <b>Une icône installée auparavant avec l’adresse du cabinet ne marche pas en 4G/5G</b> : ouvrez-la une fois au cabinet et touchez « Utiliser aussi hors du cabinet », ou associez à nouveau le téléphone.</li>
+        <li>Puis « Associer un téléphone… » ci-dessus. <b>Android</b> : l’application trouve le PC toute seule, au cabinet sans Tailscale et ailleurs avec. <b>iPhone</b> : l’icône garde l’adresse choisie ; avec celle de Tailscale, il doit rester activé.</li>
         <li>Ce PC doit rester allumé avec Les Baux Kinés ouvert (réglages dans « Ce PC »).</li></ol>`;
   } else if (t && t.installe) {
     box.innerHTML = `<div class="notice warn">Tailscale est installé sur ce PC mais n’est pas connecté${t.etat ? ' (' + esc(t.etat) + ')' : ''} : ouvrez Tailscale (icône près de l’horloge) et connectez-vous. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></div>`;
@@ -333,6 +335,8 @@ async function associerTelephone() {
     urls = ['http://' + h + '/#pair=' + r.code, ...urls.filter((u) => !u.includes('//' + h + '/'))];
   }
   const adresse = hotes[0] || '';
+  // Android : appli hébergée sur GitHub, qui trouve le PC au cabinet comme par Tailscale
+  const urlAndroid = `https://aucunlien34.github.io/les-baux-kines/#pair=${r.code}&h=${hotes.slice(0, 5).join(',')}`;
   const ips = hotes.filter((h) => !r.nom || !h.startsWith(r.nom));
   let fini = false;
   let avert = '';
@@ -346,17 +350,18 @@ async function associerTelephone() {
         <div class="tel-code">${esc(r.code.slice(0, 3))} ${esc(r.code.slice(3))}</div>
         <div class="muted small">valable 10 minutes</div>
       </div>
+      <div class="ts-qr tel-deux">
+        <figure><div class="tel-qr" id="telQrA">${qrTel(urlAndroid)}</div><figcaption><b>Android</b><span class="muted small">Avec Chrome. Partout : Wi-Fi du cabinet ou Tailscale</span></figcaption></figure>
+        <figure><div class="tel-qr" id="telQr">${qrTel(urls[0])}</div><figcaption><b>iPhone</b>
+          ${urls.length > 1 ? `<select id="telUrl" aria-label="Adresse pour l’iPhone">${urls.map((u, i) => `<option value="${i}">${viaTs && !i ? 'Partout, avec Tailscale' : 'Au cabinet : ' + esc(hotes[i])}</option>`).join('')}</select>` : ''}</figcaption></figure>
+      </div>
       <ol class="tel-etapes">
-        <li>${viaTs ? 'Sur le téléphone, avec l’appli <b>Tailscale</b> activée (même compte que ce PC), ouvrez' : 'Sur le téléphone connecté au <b>Wi-Fi du cabinet</b>, ouvrez'} <b>Safari</b> (iPhone) ou <b>Chrome</b> (Android) et tapez l’adresse :<br>
-          <code class="tel-adresse">${esc(adresse)}</code>
-          ${viaTs ? '<div class="small muted">Adresse Tailscale : elle marche au cabinet comme à l’extérieur.</div>' : r.nom && ips.length ? `<div class="small muted">Si la page ne s’ouvre pas (Android notamment) : <code>${esc(ips[0])}</code></div>` : ''}</li>
-        <li>Tapez le <b>code ci-dessus</b> et touchez « Associer ».</li>
-        <li><b>iPhone</b> : touchez <b>Partager</b> <span class="muted">(carré avec une flèche)</span> puis <b>« Sur l’écran d’accueil »</b>.
-          <b>Android</b> : menu <b>⋮</b> puis <b>« Ajouter à l’écran d’accueil »</b>.</li>
+        <li>Visez le QR code avec l’appareil photo, puis touchez <b>« Associer »</b>.</li>
+        <li><b>Android</b> : <b>« Autoriser »</b> l’accès au réseau local, puis <b>« Installer »</b>.
+          <b>iPhone</b> : <b>Partager</b>, puis <b>« Sur l’écran d’accueil »</b>.</li>
       </ol>
-      <details class="tel-qr-details"><summary class="muted small">Ou bien : viser un QR code avec l’appareil photo (adresse et code déjà remplis)</summary>
-        <div class="tel-qr" id="telQr">${qrTel(urls[0])}</div>
-        ${urls.length > 1 ? `<select id="telUrl" style="width:auto;margin-top:8px">${urls.map((u, i) => `<option value="${i}">${esc(hotes[i])}</option>`).join('')}</select>` : ''}
+      <details class="tel-qr-details"><summary class="muted small">Sans QR code</summary>
+        <div style="margin-top:6px">Tapez cette adresse dans le navigateur, puis le code : <code class="tel-adresse">${esc(adresse)}</code>${ips.length && ips[0] !== adresse ? ` <span class="muted small">ou <code>${esc(ips[0])}</code></span>` : ''}</div>
       </details>
       <p class="hint" style="margin-top:12px">Une fois associé, le téléphone se reconnecte tout seul, même si l’adresse du PC change ou si c’est l’autre PC du cabinet qui est allumé.</p>`
       : '<div class="notice warn">Ce PC n’est connecté à aucun réseau : branchez-le au réseau du cabinet (ou au Wi-Fi), puis réessayez.</div>'),

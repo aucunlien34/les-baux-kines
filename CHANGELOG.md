@@ -1,5 +1,19 @@
 # Nouveautés
 
+## 2.6.3
+
+**Application mobile Android**
+- **Installation depuis GitHub**, par le QR code « Android » de **Paramètres › Téléphones › Associer un téléphone**. L’application se met à jour toute seule, sans attendre celle du PC.
+- **Connexion directe au PC par le Wi-Fi du cabinet, sans Tailscale.** Si le PC ne répond pas en direct, l’application passe par Tailscale. L’accueil indique la connexion utilisée.
+- Aucune donnée ne passe par GitHub : le téléphone parle directement au PC.
+- Un téléphone déjà associé passe à la nouvelle application depuis son accueil, sans nouveau code.
+- Chrome demande une fois l’accès au réseau local : touchez « Autoriser ».
+
+**iPhone** : l’application reste fournie par le PC, avec l’adresse du cabinet ou celle de Tailscale, au choix.
+
+**Correction**
+- Entre minuit et 1 h (2 h en été), un rappel envoyé à la main pouvait être envoyé une seconde fois.
+
 ## 2.6.2
 
 **Application mobile**

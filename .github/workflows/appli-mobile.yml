@@ -1,0 +1,31 @@
+# Appli mobile pour Android : dossier mobile/ publié sur GitHub Pages à chaque modification
+# (https://aucunlien34.github.io/les-baux-kines/). Aucune donnée : l'appli joint directement le PC du cabinet.
+name: Publier l'appli mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/appli-mobile.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile
+      - id: deploiement
+        uses: actions/deploy-pages@v4

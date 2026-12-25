@@ -14,6 +14,63 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 
 const S = { etat: null, pile: [], pages: [], doc: true };
 
+// ---------------- Appli hébergée sur GitHub (Android) ----------------
+// Même appli, ouverte depuis GitHub Pages : elle démarre toujours, puis cherche le PC à toutes ses adresses connues
+// (réseau du cabinet et Tailscale). Chrome demande une fois l'accès au « réseau local ». Aucune donnée ne passe par GitHub.
+const HEB = location.protocol === 'https:', SITE = 'https://aucunlien34.github.io/les-baux-kines/';
+const HOTES = 'lbk-hotes', IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const installee = () => !!navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+// Seulement des adresses privées : un lien piégé ne peut pas diriger l'appli vers un serveur d'Internet
+const hoteOk = (h) => /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|[a-z0-9-]+\.local):\d{2,5}$/i.test(h);
+const lireHotes = () => { try { return JSON.parse(localStorage.getItem(HOTES) || '[]').filter(hoteOk); } catch { return []; } };
+const garderHotes = (l) => { const x = [...new Set(l)].filter(hoteOk).slice(0, 12); if (x.length) try { localStorage.setItem(HOTES, JSON.stringify(x)); } catch {} };
+const hotePc = () => (HEB ? (S.base || '').replace('http://', '') : location.host);
+const lienWeb = () => `${SITE}#k=${encodeURIComponent(jeton())}&h=${lireHotes().slice(0, 6).join(',')}`;
+if (HEB) {
+  // Venu du QR code (#pair=code&h=adresses) ou de l'appli fournie par le PC (#k=jeton&h=adresses)
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get('h')) garderHotes(p.get('h').split(','));
+  if (p.get('k')) try { localStorage.setItem('lbk-jeton', p.get('k')); } catch {}
+  if (/^\d{5}$/.test(p.get('pair') || '')) S.code = p.get('pair');
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  const oublier = () => { S.base = ''; };
+  addEventListener('online', oublier); addEventListener('offline', oublier);
+  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', oublier);
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); S.invite = e; });
+// Autorisation « réseau local » de Chrome : granted, denied, prompt, ou inconnu (navigateur non compatible)
+async function accesLocal() {
+  for (const name of ['local-network', 'local-network-access']) try { return (await navigator.permissions.query({ name })).state; } catch {}
+  return 'inconnu';
+}
+const parQuoi = () => (!HEB || !S.base ? '' : /^http:\/\/100\./.test(S.base) ? ' · Tailscale' : ' · Wi-Fi du cabinet');
+// Première adresse du PC qui répond (revérifiée après 15 s, ou quand le réseau change)
+function trouverPc() {
+  if (S.base && Date.now() - S.baseLe < 15000) return Promise.resolve(S.base);
+  if (!S.recherche) S.recherche = chercherPc().finally(() => { S.recherche = null; });
+  return S.recherche;
+}
+async function chercherPc() {
+  const hotes = lireHotes(), acces = await accesLocal(), stop = new AbortController();
+  // Tant que Chrome attend la réponse à sa question, ne pas couper
+  if (acces === 'denied') throw Object.assign(new Error('PC injoignable'), { reseau: true, acces });
+  const delai = setTimeout(() => stop.abort(), acces === 'prompt' ? 120000 : acces === 'granted' ? 6000 : 20000);
+  try {
+    S.base = await Promise.any(hotes.map(async (h) => {
+      const r = await fetch(`http://${h}/api/bonjour`, { targetAddressSpace: 'local', cache: 'no-store', signal: stop.signal });
+      if (!(await r.json()).lbk) throw new Error();
+      if (/^100\./.test(h)) await new Promise((ok) => setTimeout(ok, 800)); // le direct (Wi-Fi du cabinet) passe avant Tailscale
+      return 'http://' + h;
+    }));
+    S.baseLe = Date.now();
+    return S.base;
+  } catch {
+    S.base = '';
+    throw Object.assign(new Error('PC injoignable'), { reseau: true, acces: await accesLocal() });
+  } finally { clearTimeout(delai); stop.abort(); }
+}
+
 // ---------------- Jeton d'association ----------------
 // Gardé dans le stockage local ET dans l'adresse (?k=…) : sur iPhone, l'appli ajoutée à l'écran d'accueil
 // a son propre stockage, séparé de Safari ; l'adresse enregistrée sur l'écran d'accueil contient le jeton.
@@ -21,9 +78,9 @@ const JETON = 'lbk-jeton';
 // Adresse Tailscale du PC : la seule qui marche aussi hors du cabinet (l'adresse locale ne répond pas en 4G/5G)
 const TS_ADR = 'lbk-tailscale';
 const parTailscale = () => /^100\./.test(location.hostname) || /\.ts\.net$/.test(location.hostname);
-const lienTailscale = () => { let a = ''; try { a = localStorage.getItem(TS_ADR) || ''; } catch {} return a && !parTailscale() ? `http://${a}/?k=${encodeURIComponent(jeton())}` : ''; };
+const lienTailscale = () => { let a = ''; try { a = localStorage.getItem(TS_ADR) || ''; } catch {} return a && !HEB && !parTailscale() ? `http://${a}/?k=${encodeURIComponent(jeton())}` : ''; };
 function jeton() {
-  const k = new URLSearchParams(location.search).get('k');
+  const k = !HEB && new URLSearchParams(location.search).get('k');
   if (k) { try { localStorage.setItem(JETON, k); } catch {} return k; }
   try { return localStorage.getItem(JETON) || ''; } catch { return ''; }
 }
@@ -35,20 +92,27 @@ function oublierJeton() {
 // ---------------- Réseau ----------------
 async function api(chemin, opts = {}) {
   let r;
+  const base = HEB ? await trouverPc() : '';
   try {
-    r = await fetch(chemin, { ...opts, headers: { 'Content-Type': 'application/json', 'X-LBK-Token': jeton(), ...(opts.headers || {}) } });
+    r = await fetch(base + chemin, { ...opts, ...(HEB ? { targetAddressSpace: 'local', cache: 'no-store' } : {}), headers: { 'Content-Type': 'application/json', 'X-LBK-Token': jeton(), ...(opts.headers || {}) } });
+    if (HEB) S.baseLe = Date.now();
   } catch {
+    S.base = '';
+    // Lecture seule : nouvel essai par une autre adresse. Un enregistrement n'est jamais renvoyé tout seul (il a pu arriver).
+    if (HEB && !opts.method && !opts.essai) return api(chemin, { ...opts, essai: 1 });
     throw Object.assign(new Error('PC injoignable'), { reseau: true });
   }
   let d = {};
   try { d = await r.json(); } catch {}
   if (r.status === 401) throw Object.assign(new Error(d.err || 'Téléphone non associé'), { nonAssocie: true });
+  if (HEB && /inconnue\.$/.test(d.err || '')) throw new Error('Mettez à jour Les Baux Kinés sur le PC.');
   if (!r.ok || d.err) throw new Error(d.err || 'Erreur ' + r.status);
   return d;
 }
 
 // Envoi avec progression (les photos peuvent peser plusieurs Mo)
 function envoyer(chemin, corps, progres) {
+  if (HEB) { progres(0); return api(chemin, { method: 'POST', body: JSON.stringify(corps) }); }
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('POST', chemin);
@@ -139,6 +203,8 @@ $('#rafraichir').onclick = async () => {
 // ---------------- Démarrage ----------------
 async function demarrer() {
   clearTimeout(S.relance);
+  if (HEB && IOS) return ecranAutreNavigateur();
+  if (S.code) { const c = S.code; S.code = ''; return ecranAssociation(c); }
   const m = /^#pair=(\d{5})/.exec(location.hash);
   if (m) return ecranAssociation(m[1]);
   if (!jeton()) return ecranAssociation('');
@@ -158,12 +224,14 @@ async function demarrer() {
 // toujours à jour. Si le PC a été mis à jour pendant qu'elle était ouverte, elle se recharge.
 async function charger() {
   const ecran = $('#ecran');
-  if (!S.etat) ecran.innerHTML = '<div class="centre muted">Connexion au PC…</div>';
+  if (!S.etat) ecran.innerHTML = '<div class="centre muted">Connexion au PC…<p id="cnxAcces"></p></div>';
+  if (HEB && !S.etat) accesLocal().then((a) => { if (a === 'prompt' && $('#cnxAcces')) $('#cnxAcces').innerHTML = '<b>Touchez « Autoriser »</b> pour l’accès au réseau local.'; });
   try {
     const e = await api('/api/etat');
     if (S.version && e.version && e.version !== S.version && !S.pages.length) { location.reload(); return false; }
     S.version = e.version || S.version;
     S.etat = e;
+    if (e.hotes) garderHotes([...(S.base ? [hotePc()] : []), ...e.hotes]);
     if (e.tailscale) try { localStorage.setItem(TS_ADR, e.tailscale); } catch {}
     // À qui est ce téléphone : le PC fait foi ; un choix fait ici avant la 2.5.0 lui est transmis
     if (e.tel) {
@@ -173,9 +241,26 @@ async function charger() {
     return true;
   } catch (e) {
     if (e.nonAssocie) { oublierJeton(); ecranAssociation('', 'Ce téléphone n’est plus associé : tapez un nouveau code.'); return false; }
+    if (HEB && e.acces === 'inconnu') { ecranAutreNavigateur(); return false; }
     ecranInjoignable(e);
     return false;
   }
+}
+
+// Navigateur qui ne laisse pas une page de GitHub joindre le PC (iPhone, Firefox…) : appli fournie par le PC
+function ecranAutreNavigateur() {
+  entete('Les Baux Kinés');
+  const l = lireHotes(), ts = l.find((h) => /^100\./.test(h)), loc = l.find((h) => /^(192\.168|10|172)\./.test(h)), fin = S.code ? '#pair=' + S.code : jeton() ? '?k=' + encodeURIComponent(jeton()) : '';
+  $('#ecran').innerHTML = `<div class="notice">${IOS ? '<b>Sur iPhone</b>, l’application s’ouvre depuis le PC du cabinet.' : '<b>Ouvrez cette page avec Chrome</b>, à jour, ou passez par le PC du cabinet.'}</div>
+    ${loc ? `<a class="btn primary large" href="http://${esc(loc)}/${fin}">Au cabinet (Wi-Fi)</a>` : ''}
+    ${ts ? `<a class="btn primary large" style="margin-top:10px" href="http://${esc(ts)}/${fin}">Partout (avec Tailscale)</a>` : ''}
+    ${loc || ts ? '' : '<p>Sur le PC : <b>Paramètres › Téléphones › Associer un téléphone</b>, puis visez le QR code.</p>'}`;
+}
+// Bouton d'installation de l'appli hébergée (Chrome propose sa fenêtre, sinon marche à suivre)
+async function installerAppli() {
+  if (!S.invite) return toast('Menu ⋮ de Chrome, puis « Ajouter à l’écran d’accueil ».', 5000);
+  const i = S.invite; S.invite = null; i.prompt();
+  try { if ((await i.userChoice).outcome === 'accepted' && $('#insBloc')) $('#insBloc').remove(); } catch {}
 }
 
 // PC injoignable : nouvel essai automatique toutes les 5 secondes
@@ -184,6 +269,7 @@ function ecranInjoignable(e) {
   $('#ecran').innerHTML = `<div class="centre"><div class="gros">📡</div>
       <p><b>${e.reseau ? 'Recherche du PC du cabinet…' : esc(e.message)}</b></p>
       <p class="muted small" id="relance"></p></div>
+    ${e.acces === 'denied' ? '<div class="notice err"><b>Accès au réseau local refusé.</b><br>Dans Chrome : ⋮ › Paramètres › Paramètres des sites › Réseau local, autorisez <b>aucunlien34.github.io</b>.</div>' : ''}
     ${e.reseau ? `<div class="notice warn"><ul class="etapes" style="margin:0">
       <li>Au cabinet : le téléphone doit être connecté au <b>Wi-Fi du cabinet</b>.</li>
       <li>Ailleurs (4G/5G, domicile) : l’appli <b>Tailscale</b> doit être activée sur le téléphone.</li>
@@ -208,6 +294,7 @@ function ecranAssociation(code, msg) {
   const defaut = ios ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Téléphone Android' : 'Téléphone';
   $('#ecran').innerHTML = `
     ${msg ? `<div class="notice warn">${esc(msg)}</div>` : ''}
+    ${HEB && !lireHotes().length ? '<div class="notice"><b>Visez le QR code « Android »</b> affiché par le PC (Paramètres › Téléphones › Associer un téléphone), ou tapez son adresse :<input class="champ" id="adrPc" placeholder="192.168.1.20:47812" autocomplete="off" inputmode="url" style="margin-top:8px"></div>' : ''}
     <p>Sur un PC du cabinet : <b>Paramètres › Téléphones › Associer un téléphone</b>. Tapez ici le <b>code à 5 chiffres</b> affiché :</p>
     <input class="champ code" id="code" value="${esc(code)}" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="one-time-code" placeholder="•••••">
     <p class="small muted" style="margin-bottom:0">Nom de ce téléphone (affiché sur le PC) :</p>
@@ -220,15 +307,22 @@ function ecranAssociation(code, msg) {
   $('#associer').onclick = async () => {
     const c = champ.value;
     if (c.length !== 5) { $('#msg').innerHTML = '<div class="notice err">Le code comporte 5 chiffres.</div>'; return; }
+    if ($('#adrPc')) {
+      const a = $('#adrPc').value.trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), h = /:\d+$/.test(a) ? a : a + ':47812';
+      if (!hoteOk(h)) { $('#msg').innerHTML = '<div class="notice err">Adresse du PC incorrecte.</div>'; return; }
+      garderHotes([h]);
+    }
     const b = $('#associer'); b.disabled = true; b.textContent = 'Association…';
+    if (HEB && await accesLocal() === 'prompt') $('#msg').innerHTML = '<div class="notice"><b>Touchez « Autoriser »</b> pour l’accès au réseau local.</div>';
     try {
       const r = await api('/api/pair', { method: 'POST', body: JSON.stringify({ code: c, name: $('#nomTel').value.trim() }) });
       try { localStorage.setItem(JETON, r.token); } catch {}
-      history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(r.token));
+      if (!HEB) history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(r.token));
       ecranInstaller(r.pc);
     } catch (e) {
       b.disabled = false; b.textContent = 'Associer';
-      $('#msg').innerHTML = `<div class="notice err">${esc(e.reseau ? 'Le PC ne répond pas : vérifiez que le téléphone est sur le Wi-Fi du cabinet.' : e.message)}</div>`;
+      if (HEB && e.acces === 'inconnu') { S.code = c; return ecranAutreNavigateur(); }
+      $('#msg').innerHTML = `<div class="notice err">${esc(e.acces === 'denied' ? 'Accès au réseau local refusé : autorisez-le dans Chrome (⋮ › Paramètres › Paramètres des sites › Réseau local).' : e.reseau ? 'Le PC ne répond pas : vérifiez que le téléphone est sur le Wi-Fi du cabinet, ou que Tailscale est activé.' : e.message)}</div>`;
     }
   };
 }
@@ -241,6 +335,7 @@ document.addEventListener('visibilitychange', async () => {
   const haut = S.pile[S.pile.length - 1];
   // Rouverte après un moment : agenda du jour du kiné, comme au lancement
   if (haut && monKine() && cacheeLe && Date.now() - cacheeLe > 900000 && [accueil, ecranAgenda].includes(haut[0])) {
+    if (HEB) return location.reload(); // dernière version de l'appli
     if (await charger()) { S.pile = []; aller(accueil); if (monKine()) monAgenda(); }
     return;
   }
@@ -252,23 +347,24 @@ document.addEventListener('visibilitychange', async () => {
 function ecranInstaller(pc) {
   entete('Téléphone associé');
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
-  const installee = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>Ce téléphone est associé${pc ? ' au PC « ' + esc(pc) + ' »' : ''}.</b></p></div>
-    ${installee ? '' : `<div class="notice"><b>Installer l’application :</b>
+    ${installee() ? '' : HEB ? '<button class="btn primary large" id="insOk" style="margin-bottom:10px">Installer l’application</button>' : `<div class="notice"><b>Installer l’application :</b>
       ${ios ? '<ol class="etapes" style="margin:8px 0 0"><li>Touchez <b>Partager</b> (carré avec une flèche, en bas de Safari).</li><li>Choisissez <b>« Sur l’écran d’accueil »</b>, puis <b>Ajouter</b>.</li><li>Ouvrez ensuite <b>Baux Kinés</b> depuis l’icône.</li></ol>'
         : '<ol class="etapes" style="margin:8px 0 0"><li>Menu <b>⋮</b> de Chrome.</li><li><b>« Ajouter à l’écran d’accueil »</b>.</li></ol>'}</div>`}
     <button class="btn primary large" id="continuer">Continuer</button>`;
   $('#continuer').onclick = demarrer;
+  if ($('#insOk')) $('#insOk').onclick = installerAppli;
 }
 
 // ---------------- Accueil ----------------
 function accueil() {
   const e = S.etat;
-  entete('Les Baux Kinés', e.pc ? 'PC : ' + e.pc : '', false, true);
+  entete('Les Baux Kinés', e.pc ? 'PC : ' + e.pc + parQuoi() : '', false, true);
   const aSigner = e.contrats.filter((c) => !c.signe).length;
   const aPourvoir = e.domiciles.filter((x) => x.aPourvoir > 0).length;
   $('#ecran').innerHTML = `
-    ${lienTailscale() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Tailscale activé, ouvrez cette adresse et ajoutez-la à l’écran d’accueil.<br><a class="btn" id="versTs" style="margin-top:8px" target="_blank" href="${esc(lienTailscale())}">Ouvrir l’adresse valable partout</a></div>` : ''}
+    ${HEB && !installee() ? '<div class="notice" id="insBloc"><b>Installer l’application</b><br><button class="btn primary" id="insOk" style="margin-top:8px">Installer</button></div>' : ''}
+    ${!HEB && !IOS && /Android/.test(navigator.userAgent) && e.hotes ? `<div class="notice"><b>Nouvelle application Android</b><br>S’ouvre au cabinet sans Tailscale, et ailleurs avec. Installez-la avec Chrome, puis supprimez cette icône.<br><a class="btn primary" id="versWeb" style="margin-top:8px" target="_blank" href="${esc(lienWeb())}">Ouvrir la nouvelle application</a></div>` : lienTailscale() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Tailscale activé, ouvrez cette adresse et ajoutez-la à l’écran d’accueil.<br><a class="btn" id="versTs" style="margin-top:8px" target="_blank" href="${esc(lienTailscale())}">Ouvrir l’adresse valable partout</a></div>` : ''}
     ${e.agenda && e.tel ? `<button class="moi-tel" id="tMoi" style="--c:${esc((monIdentite() || {}).couleur || '')}"><i></i><span>${monIdentite() ? esc(monIdentite().nom) : 'Qui utilise ce téléphone ?'}</span><b>${monIdentite() ? 'Changer' : 'Choisir'}</b></button>` : ''}
     <h2 class="acc-theme">Patients et rendez-vous</h2><div class="tuiles">
     ${e.agenda ? tuile('tAgenda', 'calendrier', 'Agenda', e.agenda.aujourdhui + ' rendez-vous aujourd’hui') + tuile('tPat', 'patient', 'Patients') : ''}
@@ -280,6 +376,7 @@ function accueil() {
     ${tuile('tScan', 'contrat', 'Contrats signés', aSigner ? aSigner + ' en attente' : '')}</div>
     <h2 class="acc-theme">Cabinet</h2><div class="tuiles">${tuile('tBureau', 'scan', 'Scanner vers le PC')}</div>`;
   $('#tScan').onclick = () => aller(ecranContrats);
+  if ($('#insOk')) $('#insOk').onclick = installerAppli;
   if ($('#tAgenda')) { $('#tAgenda').onclick = monAgenda; if ($('#tMoi')) $('#tMoi').onclick = () => aller(ecranQuiSuisJe, 'accueil'); $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); }
   $('#tDom').onclick = () => aller(ecranDomiciles);
   $('#tPlan').onclick = () => { if (e.planning) { P_.filtre = ''; P_.mois = null; P_.jour = null; aller(ecranPlanning); } else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };
@@ -1467,8 +1564,8 @@ async function ecranRappelsSms(vue) {
   entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Prochain paquet à ' + d.prochain : 'Tout est envoyé', true, true);
   const paquets = [...new Set(attente.map((x) => x.paquet))];
   // Téléphone Android : appli « LBK Rappels SMS » pour l'envoi automatique (téléchargée depuis le PC, connectée en un appui)
-  const nomLocal = /\.local(:|$)/i.test(location.host);
-  const hotes = [...new Set([...(nomLocal ? [] : [location.host]), ...String(d.adresses || '').split(',').filter(Boolean), location.host])].join(',');
+  const nomLocal = /\.local(:|$)/i.test(hotePc());
+  const hotes = [...new Set([...(nomLocal ? [] : [hotePc()]), ...String(d.adresses || '').split(',').filter(Boolean), hotePc()].filter(Boolean))].join(',');
   const blocAuto = /Android/i.test(navigator.userAgent) ? `<details class="sms-auto"><summary>Envoi automatique par ce téléphone</summary>
       <a class="btn" target="_blank" href="sms.html">1. Télécharger et installer l’appli</a>
       <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></details>` : '';
