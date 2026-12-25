@@ -23,7 +23,7 @@ import java.util.Map;
 final class Envoi {
     private Envoi() {}
 
-    /** Au plus N SMS par tournée (Android demande une confirmation au-delà de 30 SMS en 30 minutes). */
+    /** Au plus N SMS par tournée. Le PC ne libère que 30 SMS par 30 minutes, sauf « Envoyer maintenant ». */
     static final int MAX_PAR_TOURNEE = 15;
     static volatile boolean reste = false;
 
@@ -60,6 +60,8 @@ final class Envoi {
             Config.setEtat(c, "erreur", "Autorisation d'envoyer des SMS non accordée.");
             return "Autorisation d'envoyer des SMS non accordée.";
         }
+        // Android attend une réponse pour un SMS au-delà de sa limite : rien d'autre ne part en attendant
+        if (Alerte.confirmationAttendue()) { reste = true; return "Un SMS attend votre confirmation sur ce téléphone."; }
         try {
             Rapport.rattraper(c);
             JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)));
@@ -75,7 +77,7 @@ final class Envoi {
                 JSONObject x = l.getJSONObject(i);
                 if (!x.optBoolean("libere") || !x.optString("fait").isEmpty()) continue;
                 prets++;
-                if (envoyes >= MAX_PAR_TOURNEE) { reste = true; continue; }
+                if (envoyes >= MAX_PAR_TOURNEE || Alerte.confirmationAttendue()) { reste = true; continue; }
                 String id = x.getString("id"), tel = x.getString("tel"), texte = x.getString("texte"), patient = x.optString("patient");
                 // 1. Réservation sur le PC : si quelqu'un l'a déjà envoyé (appli web), on passe
                 JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id));
@@ -96,11 +98,15 @@ final class Envoi {
                             accuses.add(PendingIntent.getBroadcast(c, ("r" + id).hashCode(), ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
                         } else accuses.add(null);
                     }
+                    // Au-delà de la limite d'Android : un message à la fois, le suivant part après la réponse
+                    Alerte.noter(c, id, Compteur.pris(c) + nb > Compteur.LIMITE);
                     sm.sendMultipartTextMessage(tel, null, parts, envois, accuses);
+                    Compteur.ajouter(c, nb);
                     partis.add(id);
                     Config.journal(c, "→ " + patient + " (" + x.optString("jour") + " " + x.optString("heure") + ") " + tel);
                     envoyes++;
                 } catch (Exception e) {
+                    Alerte.oublier(id);
                     Config.journal(c, "ÉCHEC " + patient + " : " + e.getMessage());
                     try { Api.agenda(c, new JSONObject().put("action", "rappelSmsEchec").put("id", id).put("erreur", String.valueOf(e.getMessage()))); } catch (Exception ignore) { }
                 }

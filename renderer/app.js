@@ -40,6 +40,11 @@ const ICONS = {
   disquette: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5h11l4.5 4.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V5A1.5 1.5 0 0 1 5 3.5z"/><path d="M7.5 3.5V9h8V3.5M7 20.5V13.5h10v7"/></svg>',
   croix: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="#d0342c" stroke-width="2.8"/></svg>',
   imprimer: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3.5h10V9M7 17.5H5a2 2 0 0 1-2-2V11a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v6.5H7z"/></svg>',
+  loupe: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>',
+  eclair: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>',
+  oeil: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  masquer: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.2-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  retour: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   agrandir: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   reduire: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
   lune: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg>',
@@ -367,20 +372,141 @@ function annoncerAnniversaires() {
   m.el.querySelector('[data-ok]').focus();
 }
 
-function modal({ title, body, footer = '', wide = false, onClose }) {
+// ---------------- Fenêtres ----------------
+// Pile des fenêtres ouvertes, la dernière au-dessus. Options d'une fenêtre :
+//   boite : question courte (confirmation, choix) ; saisie : prévenir avant de perdre ce qui a été saisi ;
+//   nav : fenêtre qu'on peut masquer et où l'on peut revenir { cle, nom(), patient(), vide(), signature(), rouvrir(), rafraichir(), masquer(), afficher() }
+//     signature : ce que la fenêtre affiche ; si elle a changé au retour, la fenêtre est rouverte à jour (null : n'existe plus)
+// Un groupe = une suite de fenêtres ouvertes l'une depuis l'autre : elles se masquent et s'affichent ensemble.
+const FEN = [], FEN_MAX = 3;
+let fenNo = 0, fenClic = null;
+const fenVisibles = () => FEN.filter((f) => !f.masque);
+const fenHaut = () => { const l = fenVisibles(); return l[l.length - 1] || null; };
+const fenMasquees = () => [...new Set(FEN.filter((f) => f.masque).map((f) => f.groupe))].map((g) => { const l = FEN.filter((f) => f.groupe === g); return { groupe: g, l, haut: l.filter((f) => f.nav).pop() || l[l.length - 1] }; });
+const fenBas = () => ($('#fenetres') ? 64 : 10); // place laissée sous le planning
+function fenMaj() {
+  const l = fenVisibles();
+  l.forEach((f, i) => {
+    f.ov.classList.toggle('dessous', !!f.nav && l.slice(i + 1).some((g) => g.nav));
+    f.ov.querySelector('[data-retour]').hidden = f.boite || i === 0;
+  });
+  let b = $('#fenetres');
+  const m = fenMasquees(), barre = !!b;
+  if (!m.length) { if (b) b.remove(); } else {
+    if (!b) { b = document.createElement('div'); b.id = 'fenetres'; b.className = 'fenetres'; document.body.appendChild(b); }
+    b.innerHTML = m.map((x) => `<div class="fen-m"><button type="button" class="fen-voir" data-fen="${x.groupe}" title="Afficher la fenêtre">${ico('oeil', 17)}<span>Afficher</span><b>${esc(x.haut.nav ? x.haut.nav.nom() : 'Fenêtre')}</b></button><button type="button" class="fen-x" data-fenx="${x.groupe}" title="Fermer" aria-label="Fermer">×</button></div>`).join('');
+    b.querySelectorAll('[data-fen]').forEach((x) => x.onclick = () => fenAfficher(Number(x.dataset.fen)));
+    b.querySelectorAll('[data-fenx]').forEach((x) => x.onclick = async () => {
+      const g = Number(x.dataset.fenx), l2 = FEN.filter((f) => f.groupe === g);
+      if (l2.some((f) => f.saisie && f.sale) && !await fenPerdre()) return;
+      l2.forEach(fenRetirer); fenMaj();
+    });
+  }
+  if (barre !== m.length > 0) window.dispatchEvent(new Event('resize'));
+  if (typeof agSurligner === 'function') agSurligner();
+}
+// Retirée sans rouvrir ni mettre à jour ce qu'il y a dessous
+function fenRetirer(f) { const i = FEN.indexOf(f); if (i < 0) return; FEN.splice(i, 1); f.ov.remove(); if (f.onClose) f.onClose(); }
+const fenPerdre = () => ask({ title: 'Fermer sans enregistrer ?', message: 'Les modifications seront perdues.', ok: 'Fermer sans enregistrer', cancel: 'Revenir', danger: true, focusCancel: true });
+// tout : ferme aussi les fenêtres du dessous (croix), sauf si une saisie y attend
+async function fenQuitter(f, tout = false) {
+  if (f.saisie && f.sale && !await fenPerdre()) return false;
+  if (tout) { const l = fenVisibles(), bas = []; for (let i = l.indexOf(f) - 1; i >= 0 && l[i].nav && !l[i].sale; i--) bas.push(l[i]); bas.forEach(fenRetirer); }
+  f.close();
+  return true;
+}
+function fenMasquer(f, force = false) {
+  if (!force && fenMasquees().length >= FEN_MAX) { toast('Trois fenêtres sont déjà masquées : fermez-en une.', 'err'); return false; }
+  FEN.filter((x) => x.groupe === f.groupe).forEach((x) => { x.defile = x.ov.querySelector('.body').scrollTop; x.masque = true; x.ov.hidden = true; if (x.nav && x.nav.masquer) x.nav.masquer(); });
+  fenMaj();
+  // Retour à l'agenda, si l'on est dans la liste des patients
+  if (S.view === 'agenda' && typeof AGV !== 'undefined' && AGV.onglet === 'patients') { AGV.onglet = 'agenda'; render(); }
+  return true;
+}
+function fenAfficher(groupe) {
+  const haut = fenHaut();
+  if (typeof AGX !== 'undefined' && AGX.deplacer) { AGX.deplacer = null; if (S.view === 'agenda') render(); }
+  FEN.filter((x) => x.groupe === groupe && x.masque).forEach((x) => { FEN.splice(FEN.indexOf(x), 1); FEN.push(x); x.masque = false; if (haut) x.groupe = haut.groupe; document.body.appendChild(x.ov); x.ov.hidden = false; x.ov.querySelector('.body').scrollTop = x.defile || 0; });
+  fenMaj();
+  fenVerifier();
+}
+// Fenêtre déjà ouverte et masquée pour ce rendez-vous ou ce patient : affichée au lieu d'en ouvrir une seconde
+function fenReprendre(cle, onglet = '') {
+  const f = FEN.find((x) => x.nav && x.nav.cle && x.nav.cle === cle);
+  if (!f) return false;
+  if (f.masque) { const n = FEN.filter((x) => x.groupe === f.groupe); if (n.slice(n.indexOf(f) + 1).some((x) => x.sale)) { fenAfficher(f.groupe); return true; } n.slice(n.indexOf(f) + 1).forEach(fenRetirer); fenAfficher(f.groupe); }
+  else { const l = fenVisibles(), haut = l.slice(l.indexOf(f) + 1); if (haut.some((x) => x.sale)) return false; haut.forEach(fenRetirer); fenMaj(); fenVerifier(f); }
+  const g = fenHaut();
+  if (onglet && g && g.nav && g.nav.aller) g.nav.aller(onglet);
+  return true;
+}
+// Au retour sur une fenêtre : remise à jour si ce qu'elle montre a changé
+function fenVerifier(f = fenHaut()) {
+  if (!f || f.masque || !f.nav) return;
+  const n = f.nav, sig = n.signature ? n.signature() : '';
+  if (sig === null) return f.close();
+  if (sig !== f.sig && n.rouvrir) {
+    f.sig = sig;
+    if (f.sale && !n.brouillon) toast('Modifié entre-temps : vérifiez avant d’enregistrer.', 'alerte');
+    else {
+      fenRetirer(f);
+      n.rouvrir();
+      f.suite = fenHaut();
+      return;
+    }
+  }
+  if (n.rafraichir) n.rafraichir();
+  if (n.afficher) n.afficher();
+}
+document.addEventListener('pointerdown', (e) => { fenClic = e.target.closest ? e.target.closest('button') : null; }, true);
+// Échap : ferme la fenêtre du dessus. Entrée : la valide (sauf dans une note, une recherche, ou sur un bouton atteint au clavier).
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') { fenClic = null; return; }
+  if ((e.key !== 'Escape' && e.key !== 'Enter') || e.defaultPrevented || e.isComposing || e.repeat || $('.menu-tel')) return;
+  const f = fenHaut(), c = e.target;
+  if (!f || (c && c.isConnected === false)) return;
+  if (e.key === 'Escape') { e.preventDefault(); fenQuitter(f); return; }
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const dedans = f.ov.contains(c);
+  if (dedans && c.matches('textarea, a, summary, [contenteditable], input[type=search], input[type=file]')) return;
+  if (dedans && c.matches('button') && c !== fenClic) return;
+  try { if (dedans && c.matches('select:open')) return; } catch {}
+  const ok = [...f.ov.querySelectorAll('footer [data-ok], footer .btn.primary')].find((b) => !b.disabled && b.offsetParent && !b.classList.contains('danger'));
+  if (!ok && dedans) return;
+  e.preventDefault();
+  if (!ok) return;
+  if (dedans && c.blur) c.blur(); // la dernière saisie est prise en compte
+  ok.click();
+});
+
+function modal({ title, body, footer = '', wide = false, onClose, nav = null, boite = false, saisie = false }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${wide === 'xl' ? 'xl' : ''}">
-    <header><h2>${esc(title)}</h2><button class="icon-btn" data-x title="Fermer">×</button></header>
+    <header><button class="icon-btn fen-retour" data-retour title="Retour" aria-label="Retour à la fenêtre précédente" hidden>${ico('retour', 18)}</button><h2>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
     <div class="body">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
   // Une seule croix : le bouton « Fermer » du bas est remplacé par celle du haut
   const bas = [...ov.querySelectorAll('footer [data-c]')].find((b) => b.textContent.trim() === 'Fermer');
   if (bas) { bas.remove(); ov.querySelector('[data-x]').setAttribute('data-c', ''); const f = ov.querySelector('footer'); if (!f.querySelector('button, a, input, select')) f.remove(); }
-  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', onKey);
-  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  const dessous = fenHaut(), f = { ov, nav, boite, saisie, onClose, sale: false, masque: false, groupe: dessous ? dessous.groupe : ++fenNo, suite: null, sig: nav && nav.signature ? nav.signature() : '' };
+  const close = () => {
+    if (f.suite) return f.suite.close(); // rouverte entre-temps
+    if (!FEN.includes(f)) return;
+    const haut = fenHaut() === f;
+    fenRetirer(f); fenMaj();
+    if (haut && !boite) fenVerifier();
+  };
+  f.close = close;
+  // À côté de la fenêtre : elle se masque (rendez-vous, patient…), ou se ferme
+  ov.addEventListener('mousedown', (e) => { if (e.target !== ov) return; if (nav && !(!f.sale && nav.vide && nav.vide())) fenMasquer(f); else fenQuitter(f); });
   ov.querySelector('[data-x]').onclick = close;
+  ov.querySelector('[data-retour]').onclick = () => fenQuitter(f);
+  if (nav) ov.querySelector('[data-masquer]').onclick = () => fenMasquer(f);
+  if (nav || saisie) ov.addEventListener('click', (e) => { if (e.target.closest('header [data-x]')) { e.stopPropagation(); fenQuitter(f, !!nav); } }, true);
+  // Saisie en cours (gestes de l'utilisateur seulement)
+  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout]')) f.sale = true; };
+  ov.addEventListener('input', sale); ov.addEventListener('change', sale);
+  ov.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('.body .seg button, [data-pas]')) f.sale = true; });
   ov.querySelectorAll('footer .btn').forEach((b) => {
     const x = !b.querySelector('svg') && ICO_BOUTONS.find(([re]) => re.test(b.textContent.trim()));
     if (!x) return;
@@ -389,14 +515,15 @@ function modal({ title, body, footer = '', wide = false, onClose }) {
     else b.insertAdjacentHTML('afterbegin', ico(x[1]));
   });
   document.body.appendChild(ov);
-  return { el: ov, close };
+  FEN.push(f); fenMaj();
+  return { el: ov, close, fen: f };
 }
 
 function ask({ title, message, ok = 'Confirmer', cancel = 'Annuler', danger = false, focusCancel = false }) {
   return new Promise((resolve) => {
     let done = false;
     const m = modal({
-      title,
+      title, boite: true,
       body: `<div style="line-height:1.55">${message}</div>`,
       footer: `<button class="btn" data-c>${esc(cancel)}</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(ok)}</button>`,
       onClose: () => { if (!done) resolve(false); },
@@ -412,7 +539,7 @@ function choice({ title, message, options }) {
   return new Promise((resolve) => {
     let val = '';
     const m = modal({
-      title,
+      title, boite: true,
       body: `<div style="line-height:1.55">${message}</div>`,
       footer: options.map(([v, l, p], i) => `<button class="btn ${p ? 'primary' : ''}" data-i="${i}">${esc(l)}</button>`).join(''),
       onClose: () => resolve(val),

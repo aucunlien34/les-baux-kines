@@ -26,6 +26,7 @@ public class SentReceiver extends BroadcastReceiver {
         final String id = i.getStringExtra("id");
         final int part = i.getIntExtra("part", 0), nb = i.getIntExtra("nb", 1);
         if (id == null) return;
+        Alerte.resultat(c, id);
         int code = getResultCode();
         final JSONObject corps = new JSONObject();
         try {

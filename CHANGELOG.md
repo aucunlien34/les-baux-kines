@@ -1,5 +1,36 @@
 # Nouveautés
 
+## 2.7.0
+
+**Fenêtres**
+- **Masquer** : la fenêtre se range en bas de l’écran, avec ce que vous avez saisi. « Afficher MARTIN Pierre » la remet. Trois fenêtres masquées au maximum.
+- **Clic à côté** d’un rendez-vous ou d’une fiche patient : la fenêtre se masque au lieu de se fermer.
+- **Flèche Retour** en haut à gauche pour revenir à la fenêtre précédente.
+- **Entrée** valide, **Échap** ferme la fenêtre du dessus. Une confirmation est demandée si une saisie serait perdue.
+
+**Rendez-vous**
+- **Fiche patient** dans la colonne de gauche : coordonnées, note et rendez-vous passés, modifiables sur place.
+- **Actions rapides** : déplacer (chercher un créneau, ou choisir sur le planning), autre rendez-vous, annuler, supprimer.
+- **À venir** : clic droit sur un rendez-vous pour le déplacer ou l’annuler, aussi dans la fiche patient.
+
+**Planning**
+- **Heures d’ouverture bien visibles** : clair quand le kiné reçoit, foncé et hachuré sinon, en mode clair comme en mode sombre.
+- **Patient survolé** (planning ou recherche) : ses rendez-vous ressortent. Ils restent en évidence quand sa fiche est masquée.
+- **En rouge** : deux rendez-vous du même patient au même moment.
+
+**Chroniques**
+- Réglages complets dans la fiche du rendez-vous, avec dates **« Du … au … »**. La fin est facultative et peut s’appliquer à toutes les chroniques du patient.
+- Les conflits s’affichent dès que la case est cochée, ou « Pas de conflit ». Le nombre de rendez-vous retirés est annoncé avant d’enregistrer.
+- Changement d’horaire d’un rendez-vous chronique : **« Seulement ce rendez-vous »** ou **« Ce rendez-vous et les suivants »**.
+
+**Horaires des kinés**
+- Trois plages par jour : matin, début et fin d’après-midi, réglables au quart d’heure avec − et +. Les horaires déjà saisis sont conservés.
+
+**SMS**
+- **Compteur** : 30 SMS par 30 minutes. Au-delà, choisissez « Attendre » jusqu’à l’heure indiquée, ou « Envoyer maintenant ».
+- **Le téléphone sonne et affiche une alerte** quand Android attend une confirmation pour envoyer (application SMS 1.5, à mettre à jour sur le téléphone).
+- Rappel par défaut raccourci, pour tenir dans moins de SMS. Un message que vous avez modifié n’est pas touché.
+
 ## 2.6.5
 
 **Rappels : patients à appeler**

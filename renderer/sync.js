@@ -176,7 +176,7 @@ async function fusionner(remote) {
   await api.saveData(S.data);
   pousserTelephones();
   // Affichage mis à jour, sauf si une fenêtre de saisie est ouverte
-  if (!document.querySelector('.overlay')) render();
+  if (!document.querySelector('.overlay:not([hidden])')) render();
   return true;
 }
 

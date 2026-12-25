@@ -271,7 +271,8 @@ function openDomicileEditor(item, pre) {
   const x = item ? structuredClone(item) : { id: uid(), patient: '', telephone: '', adresse: '', ville: '', dateAppel: D.today(), dateDebut: '', motif: '', postOp: false, frequence: 2, jours: {}, termine: '', notes: '', ...(pre || {}) };
   const adr0 = separerAdresse(x);
   const m = modal({
-    title: isNew ? 'Nouvelle demande de soins à domicile' : x.patient,
+    title: isNew ? 'Nouvelle demande de soins à domicile' : x.patient, saisie: true,
+    nav: { cle: isNew ? '' : 'dom:' + x.id, nom: () => 'Domicile · ' + (x.patient || 'nouveau'), vide: () => isNew },
     body: `
       <form class="grid2" id="df" autocomplete="off">
         <label class="field full"><span>Patient <span class="hint">(nom et prénom)</span></span><input type="text" name="patient" value="${esc(x.patient)}" required></label>

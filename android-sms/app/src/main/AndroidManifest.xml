@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Alerte sonore, écran allumé, quand Android attend une confirmation pour envoyer -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Liaison directe avec le PC : envoi immédiat -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -44,6 +47,8 @@
                 <data android:scheme="lbksms" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".AlerteActivity" android:exported="false" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity="" />
 
         <service android:name=".Liaison" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />

@@ -452,7 +452,7 @@ body.pp-drag::after { content: 'Déposez les fichiers ou dossiers pour les envoy
 .ag-heures span:first-child { transform: none; }
 .ag-col { position: relative; border-left: 1px solid var(--line); cursor: copy; min-width: 0; }
 .ag-col.absent { background: repeating-linear-gradient(-45deg, #f8e9e6, #f8e9e6 6px, var(--surface) 6px, var(--surface) 12px); }
-.ag-off { position: absolute; left: 0; right: 0; background: rgba(120, 105, 85, .10); }
+.ag-off { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(-45deg, #cfc6b8, #cfc6b8 7px, #c4baaa 7px, #c4baaa 14px); }
 .ag-maintenant { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid #d0342c; z-index: 4; pointer-events: none; }
 .ag-maintenant::before { content: ''; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #d0342c; }
 .ag-ev { position: absolute; z-index: 3; box-sizing: border-box; overflow: hidden; padding: 2px 6px; border-radius: 5px; font-size: 12px; line-height: 1.3; cursor: pointer;
@@ -784,18 +784,19 @@ body.sombre .ag-meme-jour.neuf { animation-name: memejour-s; }
 body.sombre .ag-mj-l { color: #ffb866; }
 body.sombre .update-bar, body.sombre .update-bar b { color: #f3bd9d; border-color: #5d422c; }
 body.sombre .ag-tete { border-bottom-color: #687377; }
-body.sombre .ag-l.q0 { border-top-color: #687377; }
-body.sombre .ag-l.q2 { border-top-color: #465155; }
-body.sombre .ag-l.q1, body.sombre .ag-l.q3 { border-top-color: #3f494d; }
-body.sombre .ag-off { background: rgba(0, 0, 0, .34); }
+body.sombre .ag-l.q0 { border-top-color: #7d8a8f; }
+body.sombre .ag-l.q2 { border-top-color: #5f6c71; }
+body.sombre .ag-l.q1, body.sombre .ag-l.q3 { border-top-color: #546166; }
+body.sombre .ag-off { background: repeating-linear-gradient(-45deg, #0c0f10, #0c0f10 7px, #15191b 7px, #15191b 14px); }
+body.sombre .ag-col { background: #3a474c; }
 body.sombre .ag-col.absent { background: repeating-linear-gradient(-45deg, #3a2523, #3a2523 6px, #1e2426 6px, #1e2426 12px); }
-body.sombre .ag-ev { background: #2d3639; border-color: #4a575b; border-left-color: color-mix(in srgb, var(--c) 72%, #fff); color: #f1eee8; }
+body.sombre .ag-ev { background: #1d2527; border-color: #93a1a6; border-left-color: color-mix(in srgb, var(--c) 72%, #fff); color: #f1eee8; }
 body.sombre .ag-ev-h, body.sombre .ag-ev.st-perso .ag-ev-h { color: color-mix(in srgb, var(--c) 35%, #fff); }
 body.sombre .ag-ev-m { color: #bcc2c0; }
 body.sombre .ag-ev.st-venu { background: #26402e; }
 body.sombre .ag-ev.st-absent { background: #4b2723; }
 body.sombre .ag-ev.st-excuse { background: #30363a; color: #a9afad; }
-body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 34%, #1e2426); border-color: color-mix(in srgb, var(--m) 65%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); }
+body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 42%, #1e2426); border-color: color-mix(in srgb, var(--m) 65%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); }
 body.sombre .ag-ev.avec-mat .ag-ev-m { color: #dfe2e0; }
 body.sombre .ag-ev.st-perso { background: repeating-linear-gradient(-45deg, #2a3134, #2a3134 5px, #343d40 5px, #343d40 10px); border-color: #4a575b; color: #c9cecb; }
 body.sombre .ag-grp { background: color-mix(in srgb, var(--m) 38%, var(--surface)); }
@@ -974,3 +975,71 @@ tr.ici { background: var(--accent-soft); }
 .rp-h-et.efface { background: var(--gris); color: var(--ink-2); }
 body.sombre .rp-appeler thead th, body.sombre .rp-x:hover { background: #46231f; color: #ffc9c1; }
 body.sombre .rp-h-et.efface { background: #2b3235; color: var(--ink-2); }
+
+/* ---------- Fenêtres : retour, masquer, afficher ---------- */
+.overlay.dessous { visibility: hidden; }
+.modal header { gap: 10px; }
+.modal header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal header .btn, .fen-retour { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; }
+.fenetres { position: fixed; left: 16px; bottom: 14px; z-index: 45; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 380px); }
+.fen-m { display: flex; align-items: stretch; background: var(--accent); color: #fff; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, .28); overflow: hidden; }
+.fen-m button { border: 0; background: none; color: #fff; cursor: pointer; padding: 9px 12px; }
+.fen-m button:hover { background: rgba(255, 255, 255, .16); }
+.fen-voir { display: flex; align-items: center; gap: 7px; }
+.fen-voir b { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fen-m .fen-x { border-left: 1px solid rgba(255, 255, 255, .35); font-size: 17px; }
+body.sombre .fen-m { background: #2c7579; }
+
+/* ---------- Planning : patient en évidence, doublons, déplacement ---------- */
+.ag-ev.surligne { z-index: 6; box-shadow: 0 0 0 3px #1673d1, 0 4px 14px rgba(22, 115, 209, .45); background: #d6e9ff; color: #0c2c50; }
+.ag-ev.doublon { background: #ffd2cc; color: #5c0f07; border-color: #cf2a1b; box-shadow: 0 0 0 2px #cf2a1b; }
+.ag-ev.doublon .ag-ev-h, .ag-ev.doublon .ag-ev-m { color: #7d170c; }
+.ag-ev.doublon.surligne { box-shadow: 0 0 0 2px #cf2a1b, 0 0 0 5px #1673d1; }
+body.sombre .ag-ev.surligne { background: #14508c; color: #fff; box-shadow: 0 0 0 3px #7cc0ff, 0 4px 14px rgba(0, 0, 0, .5); }
+body.sombre .ag-ev.surligne .ag-ev-h, body.sombre .ag-ev.surligne .ag-ev-m { color: #dcedff; }
+body.sombre .ag-ev.doublon { background: #7a1d14; color: #fff; border-color: #ff8d80; box-shadow: 0 0 0 2px #ff8d80; }
+body.sombre .ag-ev.doublon .ag-ev-h, body.sombre .ag-ev.doublon .ag-ev-m { color: #ffd9d4; }
+body.sombre .ag-ev.doublon.surligne { box-shadow: 0 0 0 2px #ff8d80, 0 0 0 5px #7cc0ff; }
+.ag-meme-jour.rouge { background: #ffd2cc; color: #5c0f07; border-color: #cf2a1b; }
+.ag-meme-jour.rouge svg { color: #cf2a1b; }
+body.sombre .ag-meme-jour.rouge { background: #6b1a12; color: #ffe1dd; border-color: #ff8d80; }
+body.sombre .ag-meme-jour.rouge svg { color: #ff8d80; }
+.ag-mj-l.rouge, .ag-meme-h { color: #b3200f; font-weight: 700; }
+body.sombre .ag-mj-l.rouge, body.sombre .ag-meme-h { color: #ff9d92; }
+.ag-meme-h { font-size: 12px; white-space: nowrap; }
+.ag-sel.double.meme { border-color: #cf2a1b; background: #ffb3a9; color: #5c0f07; }
+.ag-sel.double.meme b, body.sombre .ag-sel.double.meme b { background: #cf2a1b; }
+.ag-deplacer { display: flex; align-items: center; gap: 10px; }
+.ag-depot { position: absolute; left: 2px; right: 2px; z-index: 7; pointer-events: none; border: 2px solid var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--accent) 28%, var(--surface)); color: var(--ink); font-size: 12px; font-weight: 600; padding: 1px 6px; overflow: hidden; white-space: nowrap; }
+.ag-depot.conflit { border-color: #c2410c; background: color-mix(in srgb, #c2410c 30%, var(--surface)); }
+.ag-plus { width: 1%; text-align: right; }
+
+/* ---------- Fiche du rendez-vous : actions rapides ---------- */
+.rdv-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.rdv-actions .btn { display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-align: left; justify-content: flex-start; }
+.rdv-actions .btn span { display: flex; flex-direction: column; font-weight: 400; }
+.rdv-actions .btn svg { flex: none; }
+
+/* ---------- Horaires des kinés ---------- */
+.hr-opt { gap: 20px; margin: 12px 0; }
+.hr-table th { white-space: nowrap; }
+.hr-table td { white-space: nowrap; opacity: .55; }
+.hr-table td.on, .hr-table td:last-child, .hr-table td[colspan] { opacity: 1; }
+.hr-table i { font-style: normal; margin: 0 4px; }
+.hr-pl { margin-right: 3px; }
+.hr-pas { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.hr-pas b { min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; }
+.hr-table td, .hr-table th { padding: 8px 6px; }
+.hr-pas button { border: 0; background: var(--surface-2); width: 24px; height: 28px; cursor: pointer; font-size: 16px; line-height: 1; }
+.hr-pas button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.hr-pas button:disabled { cursor: default; }
+
+/* ---------- Compteur de SMS ---------- */
+.rp-compteur { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.rp-jauge { width: 130px; height: 8px; border-radius: 8px; background: var(--gris); overflow: hidden; }
+.rp-jauge i { display: block; height: 100%; background: var(--accent); }
+.rp-compteur.plein { background: var(--warn-soft); border-color: var(--warn); }
+.rp-compteur.plein .rp-jauge i { background: var(--warn); }
+
+/* Notifications : jamais sur les boutons d'une fenêtre ouverte */
+body:has(.overlay:not([hidden])) .toasts { bottom: 92px; }

@@ -106,7 +106,7 @@ function majBadgeMessages(notifier = false) {
     const m = AG.messages.filter((x) => x.de !== moi && msgConvs(moi).some((c) => c.id === x.conv)).sort((a, c) => c.le.localeCompare(a.le))[0];
     if (m) toast(`💬 ${msgNom(m.de)} : ${m.texte.slice(0, 80)}`, '', [['Lire', () => { MSGV.conv = m.conv; go('messages'); }]]);
   }
-  if (notifier && S.view === 'messages' && !document.querySelector('.overlay')) render();
+  if (notifier && S.view === 'messages' && !document.querySelector('.overlay:not([hidden])')) render();
   msgDernierTotal = n;
 }
 
@@ -134,7 +134,7 @@ function messagerieMobile(d) {
       if (!c) throw new Error('Conversation inconnue.');
       return msgEnvoyer(c.id, moi, d.texte).then(() => {
         majBadgeMessages(true);
-        if (S.view === 'messages' && !document.querySelector('.overlay')) render();
+        if (S.view === 'messages' && !document.querySelector('.overlay:not([hidden])')) render();
         return { ok: true, messages: msgDe(c.id).slice(-150).map(versMobile) };
       });
     }

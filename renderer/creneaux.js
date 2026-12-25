@@ -219,6 +219,7 @@ function ouvrirCreneauLibre(pre = {}) {
   const m = modal({
     title: dep ? 'Déplacer le rendez-vous' : 'Nouveau rendez-vous',
     wide: true,
+    nav: { cle: '', nom: () => { const p = agPatient(c.patientId); return dep ? 'Déplacer · ' + agLibelleRdv(dep) : 'Créneaux libres' + (p ? ' · ' + agNomPatient(p) : ''); }, patient: () => c.patientId, vide: () => !c.patientId && !m.fen.sale, signature: () => (dep && !AG.rdv.some((x) => x.id === dep.id) ? null : ''), rafraichir: () => relancer() },
     body: `
       ${dep ? `<div class="notice info" style="margin-top:0"><b>${esc(agLibelleRdv(dep))}</b> : actuellement ${esc(D.long(dep.date))} à ${esc(dep.heure)} avec ${esc(agNomPrat(dep.praticienId))}. Choisissez le nouveau créneau.</div>`
         : `<div class="cr-intro"><span class="aide">Les créneaux libres s’affichent en bas.</span><button type="button" class="btn" data-manuel>${ico('calplus', 16)}Série de rdv</button></div>
@@ -292,10 +293,12 @@ function ouvrirCreneauLibre(pre = {}) {
   };
   const prendre = (slots) => {
     const l = slots.sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
-    m.close();
+    // Un seul créneau : le rendez-vous s'ouvre par-dessus, « Retour » revient aux propositions
+    if (!dep && l.length === 1) return ouvrirRdv({ date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, patientId: c.patientId, materiels: [...c.materiels] }, { apres: () => m.close() });
+    if (dep) fenRetirer(m.fen); else m.close();
+    fenMaj();
     AGV.date = l[0].date;
     if (dep) return deplacerRdv(dep, { date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, materiels: [...c.materiels] });
-    if (l.length === 1) return ouvrirRdv({ date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, patientId: c.patientId, materiels: [...c.materiels] });
     AGV.onglet = 'agenda';
     AGV.selection = { slots: l, patientId: c.patientId, duree: c.duree, materiels: [...c.materiels] };
     render();

@@ -1153,6 +1153,14 @@ function feuilleMenu(titre, choix) {
   document.body.appendChild(f);
   f.onclick = (e) => { const b = e.target.closest('[data-fm]'); if (e.target !== f && !b) return; f.remove(); if (b && b.dataset.fm !== 'x') choix[Number(b.dataset.fm)][1](); };
 }
+// Limite de 30 SMS en 30 minutes du téléphone du cabinet : attendre (rien à faire), ou envoyer maintenant
+function limiteSms(l) {
+  if (!l || !l.ids) return;
+  feuilleMenu(`${l.pris} / ${l.max} SMS en 30 minutes : ${l.n > 1 ? l.n + ' SMS en attente' : 'SMS en attente'}`, [
+    ['Attendre ' + l.heure, () => {}],
+    ['Envoyer maintenant (à confirmer sur le téléphone du cabinet)', async () => { try { await agApi({ action: 'listeForcer', ids: l.ids }); toast('Envoi demandé : gardez le téléphone du cabinet à portée.', 4000); } catch (e) { toast(e.message, 4000); } }],
+  ]);
+}
 const heureMnt = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 // ---------------- Agenda des rendez-vous (consultation et modification) ----------------
@@ -1309,6 +1317,7 @@ async function ecranAbsencePatients() {
     try {
       const r = await agApi({ action: 'absValider', periode, ids: l.flatMap((p) => p.rdvs.map((x) => x.id)), canaux: Object.fromEntries(l.map((p) => [p.id, p.canal])), modele: f.modele });
       AB_.f = null; S.pile.pop(); S.pile.pop();
+      limiteSms(r.limite);
       if (r.rdv) aller(ecranAbsenceSuivi, r.op); else { toast('Absence notée.'); aller(ecranAgenda); S.pile.splice(-2, 1); }
     } catch (e) { toast(e.message, 4500); b.disabled = false; }
   };
@@ -1444,7 +1453,7 @@ async function ecranSmsLibre(patientId, nom, num) {
   $('#slCab').onclick = async () => {
     if (!complete()) return;
     const b = $('#slCab'); b.disabled = true;
-    try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal: 'cabinetSms', texte: ta.value, tel }); toast(r.message, 3500); retour(); }
+    try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal: 'cabinetSms', texte: ta.value, tel }); toast(r.message, 3500); retour(); limiteSms(r.limite); }
     catch (e) { toast(e.message, 4000); b.disabled = false; }
   };
 }
@@ -1518,7 +1527,7 @@ async function ecranEnvoiListe(patientId, nom, num) {
     if ($('#evMailMoi')) $('#evMailMoi').onclick = (e) => { e.preventDefault(); location.href = `mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(d.sujet)}&body=${encodeURIComponent(d.mail)}`; };
     const parCabinet = async (canal, texte, btn) => {
       btn.disabled = true;
-      try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal, texte, tel: d.tel }); toast(r.message, 3500); retour(); }
+      try { const r = await agApi({ action: 'listeEnvoyer', patientId, canal, texte, tel: d.tel }); toast(r.message, 3500); retour(); limiteSms(r.limite); }
       catch (e) { toast(e.message, 4000); btn.disabled = false; }
     };
     if ($('#evSmsCab')) $('#evSmsCab').onclick = () => parCabinet('cabinetSms', $('#evTxt').value, $('#evSmsCab'));

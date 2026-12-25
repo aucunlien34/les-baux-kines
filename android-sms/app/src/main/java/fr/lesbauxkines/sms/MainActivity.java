@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     private LinearLayout file;
     private EditText champPc, champCode;
     private CheckBox actif;
-    private Button btnSms, btnBatterie, btnMaj;
+    private Button btnSms, btnBatterie, btnMaj, btnAlerte;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -125,6 +125,14 @@ public class MainActivity extends Activity {
         });
         l.addView(btnBatterie, marge());
 
+        btnAlerte = bouton("Autoriser l'alerte sonore et plein écran", false);
+        btnAlerte.setOnClickListener(v -> {
+            boolean notifs = getSystemService(android.app.NotificationManager.class).areNotificationsEnabled();
+            try { startActivity(notifs && Build.VERSION.SDK_INT >= 34 ? new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())) : new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); }
+            catch (Exception e) { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+        });
+        l.addView(btnAlerte, marge());
+
         actif = new CheckBox(this);
         actif.setText("Envoi automatique activé");
         actif.setTextSize(16);
@@ -163,7 +171,10 @@ public class MainActivity extends Activity {
         journal = texte("", 12, GRIS, false);
         journal.setTypeface(Typeface.MONOSPACE);
         l.addView(journal, marge());
-        l.addView(texte("Android demande une confirmation si plus de 30 SMS partent en 30 minutes : cochez « Toujours autoriser ». Les paquets réglés sur le PC (20 SMS toutes les 30 min par défaut) évitent cette limite.", 12, GRIS, false), marge());
+        l.addView(texte("Android compte chaque partie d'un message long comme un SMS et demande une confirmation, message par message, au-delà de sa limite. Le PC attend donc de lui-même (30 SMS par 30 minutes). Avec « Envoyer maintenant », ce téléphone sonne si une confirmation est nécessaire.", 12, GRIS, false), marge());
+        Button essai = bouton("Tester l'alerte sonore", false);
+        essai.setOnClickListener(v -> Alerte.montrer(this, true));
+        l.addView(essai, marge());
         setContentView(sv);
     }
 
@@ -173,7 +184,10 @@ public class MainActivity extends Activity {
         boolean veille = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
         btnSms.setVisibility(sms ? View.GONE : View.VISIBLE);
         btnBatterie.setVisibility(veille ? View.GONE : View.VISIBLE);
-        autorisations.setText((sms ? "✓ Envoi de SMS autorisé" : "✗ Envoi de SMS non autorisé") + "\n" + (veille ? "✓ Jamais mise en veille" : "⚠ Peut être mise en veille par Android"));
+        android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+        boolean alerte = nm.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent());
+        btnAlerte.setVisibility(alerte ? View.GONE : View.VISIBLE);
+        autorisations.setText((sms ? "✓ Envoi de SMS autorisé" : "✗ Envoi de SMS non autorisé") + "\n" + (veille ? "✓ Jamais mise en veille" : "⚠ Peut être mise en veille par Android") + (alerte ? "\n✓ Alerte sonore si une action est requise" : "\n⚠ Alerte sonore ou plein écran non autorisée"));
         StringBuilder b = new StringBuilder();
         if (!Config.pret(this)) b.append("Pas encore connecté au PC.");
         else {
@@ -182,6 +196,8 @@ public class MainActivity extends Activity {
             b.append("\nPC : ").append(Config.etat(this, "hote").isEmpty() ? Config.adresses(this).split(",")[0] : Config.etat(this, "hote"));
             if (Config.actif(this)) b.append(Liaison.connecte ? "\n✓ Liaison directe : les SMS partent aussitôt" : "\n⚠ Liaison directe coupée : vérification toutes les 5 minutes");
             b.append("\nDernier contact : ").append(c.isEmpty() ? "—" : c);
+            b.append("\nSMS des 30 dernières minutes : ").append(Compteur.pris(this)).append(" / ").append(Compteur.LIMITE);
+            if (Alerte.actionRequise()) b.append("\n⚠ Un SMS attend votre confirmation");
             if (!r.isEmpty()) b.append("\n").append(r);
             if (!pl.isEmpty() && Config.actif(this)) b.append("\nProchaine vérification : ").append(new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date(Long.parseLong(pl))));
             if (!e.isEmpty()) b.append("\n⚠ ").append(e);
