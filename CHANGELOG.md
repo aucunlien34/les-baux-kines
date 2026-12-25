@@ -1,5 +1,19 @@
 # Nouveautés
 
+## 2.10.0
+
+**Listes de rendez-vous**
+- **Icônes SMS et e-mail** à côté de l’imprimante : elles envoient les rendez-vous cochés. Aussi dans Rappels › À envoyer et dans les annulations.
+- « Tout cocher » laisse de côté les rendez-vous annulés. Vous pouvez les cocher un par un : ils sont notés « ANNULÉ » dans le message.
+
+**Fiche patient dans un rendez-vous**
+- Chaque champ est **enregistré dès que vous le quittez**. Un numéro ajouté permet d’envoyer un SMS tout de suite.
+
+**Rappels**
+- **À envoyer** : une croix par ligne, et un bouton **« Purger la liste »**. Les rappels retirés ne partent pas, les rendez-vous restent. « Annuler » les remet.
+- **Limite de SMS glissante**, réglable dans Envoi (25 par défaut). Elle remplace les paquets : un SMS part dès qu’une place se libère. L’heure de départ prévue est affichée.
+- **Compte e-mail** : réglage simplifié pour Gmail, et mention « merci de ne pas répondre » avec le téléphone du cabinet.
+
 ## 2.9.0
 
 **Rendez-vous**

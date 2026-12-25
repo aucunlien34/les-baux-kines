@@ -73,7 +73,7 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .field > span { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .field .hint { font-size: 12px; color: var(--ink-2); font-weight: 400; }
 .full { grid-column: 1 / -1; }
-input[type=text], input[type=email], input[type=tel], input[type=number], input[type=date], input[type=search], select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=tel], input[type=number], input[type=date], input[type=search], select, textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); outline: none;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -1125,3 +1125,10 @@ body.sombre .ag-ev.du-patient { background: #7a4808; border-color: #ffa53d; box-
 body.sombre .ag-ev.surligne { background: #14508c; border-color: #7cc0ff; box-shadow: 0 0 0 5px #7cc0ff, 0 5px 16px rgba(0, 0, 0, .5); }
 body.sombre .ag-ev.doublon { background: #7a1d14; border-color: #ff8d80; box-shadow: 0 0 0 3px #ff8d80; }
 body.sombre .ag-ev.doublon.surligne { box-shadow: 0 0 0 3px #ff8d80, 0 0 0 7px #7cc0ff; }
+
+/* 2.10.0 : fiche patient enregistrée au fil de la saisie, liste « À envoyer » */
+.rdv-fiche-ok { color: #1d6b43; font-size: 12.5px; font-weight: 700; text-transform: none; letter-spacing: 0; margin-left: 8px; }
+body.sombre .rdv-fiche-ok { color: #7fd6a6; }
+.rp-liste th:last-child, .rp-liste td:last-child, .rp-dem th:last-child, .rp-dem td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+.rp-dem { margin-bottom: 12px; }
+.lr-barre .ico-seul { flex: none; }

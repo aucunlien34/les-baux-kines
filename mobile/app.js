@@ -1157,10 +1157,10 @@ function feuilleMenu(titre, choix) {
   document.body.appendChild(f);
   f.onclick = (e) => { const b = e.target.closest('[data-fm]'); if (e.target !== f && !b) return; f.remove(); if (b && b.dataset.fm !== 'x') choix[Number(b.dataset.fm)][1](); };
 }
-// Limite de 30 SMS en 30 minutes du téléphone du cabinet : attendre (rien à faire), ou envoyer maintenant
+// Limite glissante de SMS sur 30 minutes du téléphone du cabinet : attendre (rien à faire), ou envoyer maintenant
 function limiteSms(l) {
   if (!l || !l.ids) return;
-  feuilleMenu(`${l.pris} / ${l.max} SMS en 30 minutes : ${l.n > 1 ? l.n + ' SMS en attente' : 'SMS en attente'}`, [
+  feuilleMenu(`${l.pris} / ${l.max} SMS sur les 30 dernières minutes : ${l.n > 1 ? l.n + ' SMS en attente' : 'SMS en attente'}`, [
     ['Attendre ' + l.heure, () => {}],
     ['Envoyer maintenant (à confirmer sur le téléphone du cabinet)', async () => { try { await agApi({ action: 'listeForcer', ids: l.ids }); toast('Envoi demandé : gardez le téléphone du cabinet à portée.', 4000); } catch (e) { toast(e.message, 4000); } }],
   ]);
@@ -1725,7 +1725,7 @@ async function majTuileMessages() {
 }
 
 // ---------------- Rappels SMS (téléphone du cabinet) ----------------
-// Les SMS sont préparés par le PC, par paquets (premiers rendez-vous d'abord), libérés à heure fixe.
+// Les SMS sont préparés par le PC, premiers rendez-vous d'abord, libérés à heure fixe.
 // Chaque appui ouvre l'appli SMS du téléphone avec le message prêt : il reste à appuyer sur « Envoyer ».
 const SMS_ = { vue: 'attente' };
 async function ecranRappelsSms(vue) {
@@ -1737,7 +1737,7 @@ async function ecranRappelsSms(vue) {
   if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms || SMS_.vue !== 'attente') return;
   if (!d.actif) { $('#ecran').innerHTML = smsOnglets(0) + '<div class="notice">Les rappels par SMS ne sont pas activés (agenda du PC → Rappels → Réglages).</div>'; brancherSmsOnglets(); return; }
   const attente = d.liste.filter((x) => !x.fait), prets = attente.filter((x) => x.libere);
-  entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Prochain paquet à ' + d.prochain : 'Tout est envoyé', true, true);
+  entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Début à ' + d.prochain : 'Tout est envoyé', true, true);
   const paquets = [...new Set(attente.map((x) => x.paquet))];
   // Téléphone Android : appli « LBK Rappels SMS » pour l'envoi automatique (téléchargée depuis le PC, connectée en un appui)
   const nomLocal = /\.local(:|$)/i.test(hotePc());
@@ -1747,7 +1747,7 @@ async function ecranRappelsSms(vue) {
       <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></details>` : '';
   $('#ecran').innerHTML = smsOnglets(attente.length) + (attente.length ? paquets.map((k) => {
     const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length, reste = l.filter((x) => !x.fait);
-    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>${k ? 'Paquet ' + k : 'Envois demandés'}</b> <span class="muted small">${reste.length} SMS · ${lib ? (nbFait ? `${nbFait}/${l.length} envoyés` : 'à envoyer') : 'à ' + esc(l[0].heurePaquet)}</span></div>
+    return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>${k ? 'Rappels' : 'Envois demandés'}</b> <span class="muted small">${reste.length} SMS · ${lib ? (nbFait ? `${nbFait}/${l.length} envoyés` : 'à envoyer') : 'à ' + esc(l[0].heurePaquet)}</span></div>
       ${reste.map((x) => `<div class="sms-l"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(capitale(x.jour))} à ${esc(x.heure)}${x.kine ? ' · ' + esc(x.kine) : ''}</span></div>
         ${lib ? `<button class="btn sm" data-sms="${esc(x.id)}">Envoyer</button>` : ''}</div>`).join('')}</div>`;
   }).join('') : '<div class="vide">Aucun SMS en attente.</div>') + blocAuto

@@ -13,7 +13,8 @@ function lrEtat(r) {
   return `<span class="lr-ann">${esc(agStatutTexte(r))}</span>${le ? ` <span class="muted small">le ${esc(D.fr(le.slice(0, 10)).slice(0, 5))}</span>` : ''}${e ? ` <span class="rp-h-et ${e.genre}">${esc(e.texte)}</span>` : ''}`;
 }
 
-// box : où dessiner. o : { patient() → fiche ou null, ici : rendez-vous affiché, ouvrir(r), stats(liste) → HTML }
+// box : où dessiner. o : { patient() → fiche ou null, ici : rendez-vous affiché, ouvrir(r), stats(liste) → HTML,
+//   avant() : enregistre la fiche avant un envoi, false pour ne pas envoyer }
 function lrMonter(box, o) {
   const f = lrFiltre(), coches = new Set();
   let archives = null, tout = false, lignes = [];
@@ -37,16 +38,16 @@ function lrMonter(box, o) {
     box.innerHTML = `<div class="lr-barre">
         <label class="chip lr-f ${f.avenir ? 'on' : ''}"><input type="checkbox" data-lrf="avenir" ${f.avenir ? 'checked' : ''}> À venir <b>${avenir.filter(agActif).length}</b></label>
         <label class="chip lr-f ${f.passes ? 'on' : ''}"><input type="checkbox" data-lrf="passes" ${f.passes ? 'checked' : ''}> Passés <b>${passes.filter(agActif).length}</b></label>
-        <span style="flex:1"></span>${icoBtn('data-lrimp', 'imprimer', 'Imprimer la liste, ou les rendez-vous cochés', 'sm')}</div>
+        <span style="flex:1"></span>${icoBtn('data-lrenv="sms"', 'sms', 'Envoyer par SMS les rendez-vous cochés, sinon les prochains', 'sm')}${icoBtn('data-lrenv="mail"', 'mail', 'Envoyer par e-mail les rendez-vous cochés, sinon les prochains', 'sm')}${icoBtn('data-lrimp', 'imprimer', 'Imprimer la liste, ou les rendez-vous cochés', 'sm')}</div>
       <div class="ag-actions-ck" data-lract hidden><span data-lrnb></span><button type="button" class="btn sm" data-ga="kine">Changer de kiné</button><button type="button" class="btn sm" data-ga="heure">Changer l’heure</button><button type="button" class="btn sm" data-ga="duree">Changer la durée</button><button type="button" class="btn sm" data-ga="annuler">Annuler</button><button type="button" class="btn sm danger" data-ga="supprimer">Supprimer</button></div>
       ${f.passes && o.stats ? o.stats([...tous, ...anciens]) : ''}
-      ${blocs.map(([t, l], i) => `<table class="list ag-hist lr-table"><thead><tr><th class="ag-ck"><input type="checkbox" data-ck-tout="${i}" title="Tout cocher" aria-label="Tout cocher" ${l.length ? '' : 'disabled'}></th><th colspan="6">${t}${l.some((r) => !agActif(r)) ? ` <span class="muted small">(dont ${l.filter((r) => !agActif(r)).length} annulé${l.filter((r) => !agActif(r)).length > 1 ? 's' : ''})</span>` : ''}</th></tr></thead>
+      ${blocs.map(([t, l], i) => `<table class="list ag-hist lr-table"><thead><tr><th class="ag-ck"><input type="checkbox" data-ck-tout="${i}" title="Tout cocher, sauf les annulés" aria-label="Tout cocher, sauf les annulés" ${l.some(agActif) ? '' : 'disabled'}></th><th colspan="6">${t}${l.some((r) => !agActif(r)) ? ` <span class="muted small">(dont ${l.filter((r) => !agActif(r)).length} annulé${l.filter((r) => !agActif(r)).length > 1 ? 's' : ''})</span>` : ''}</th></tr></thead>
         <tbody>${l.slice(0, max).map(ligne).join('') || '<tr><td></td><td colspan="6" class="muted">Aucun rendez-vous.</td></tr>'}</tbody></table>${l.length > max ? `<button type="button" class="link-btn small" data-lrtout>Afficher les ${l.length - max} autres</button>` : ''}`).join('')}
       ${f.passes && !archives ? '<button type="button" class="link-btn small" data-lrarch>Voir aussi les rendez-vous archivés (plus d’un an)</button>' : ''}`;
     // Cases : la ligne ne s'ouvre pas
     $$('.ag-ck', box).forEach((td) => td.onclick = (e) => e.stopPropagation());
     $$('[data-ck]', box).forEach((c) => c.onchange = () => { if (c.checked) coches.add(c.dataset.ck); else coches.delete(c.dataset.ck); majCk(); });
-    $$('[data-ck-tout]', box).forEach((c) => c.onchange = () => { blocs[Number(c.dataset.ckTout)][1].forEach((r) => { if (c.checked) coches.add(r.id); else coches.delete(r.id); }); $$('[data-ck]', box).forEach((x) => { x.checked = coches.has(x.dataset.ck); }); majCk(); });
+    $$('[data-ck-tout]', box).forEach((c) => c.onchange = () => { blocs[Number(c.dataset.ckTout)][1].forEach((r) => { if (!c.checked) coches.delete(r.id); else if (agActif(r)) coches.add(r.id); }); $$('[data-ck]', box).forEach((x) => { x.checked = coches.has(x.dataset.ck); }); majCk(); });
     // Au moins une des deux listes reste affichée
     $$('[data-lrf]', box).forEach((c) => c.onchange = () => {
       f[c.dataset.lrf] = c.checked;
@@ -63,6 +64,7 @@ function lrMonter(box, o) {
     $$('[data-avm]', box).forEach((b) => b.onclick = (e) => { e.stopPropagation(); const r = AG.rdv.find((x) => x.id === b.dataset.avm); if (r) menuAvenir(e, r, () => o.ouvrir(r)); });
     $$('[data-ga]', box).forEach((b) => b.onclick = () => agActionGroupee(groupables().map((r) => r.id), b.dataset.ga, () => { chRendre(); fenVerifier(); if (box.isConnected) dessiner(); }));
     $('[data-lrimp]', box).onclick = imprimer;
+    $$('[data-lrenv]', box).forEach((b) => b.onclick = () => envoyer(b.dataset.lrenv));
     $$('[data-lrtout]', box).forEach((b) => b.onclick = () => { tout = true; dessiner(); });
     const arch = $('[data-lrarch]', box);
     if (arch) arch.onclick = async () => { arch.textContent = 'Lecture des archives…'; archives = await agRdvArchives(p.id).catch(() => []); if (!archives.length) toast('Aucun rendez-vous archivé.'); if (box.isConnected) dessiner(); };
@@ -72,12 +74,18 @@ function lrMonter(box, o) {
     const n = groupables().length, b = $('[data-lract]', box);
     b.hidden = !n;
     $('[data-lrnb]', box).textContent = `${n} à venir coché${n > 1 ? 's' : ''} :`;
-    $$('[data-ck-tout]', box).forEach((c) => { const l = $$('[data-ck]', c.closest('table')), k = l.filter((x) => x.checked).length; c.checked = k > 0 && k === l.length; c.indeterminate = k > 0 && k < l.length; });
+    $$('[data-ck-tout]', box).forEach((c) => { const l = $$('tr:not(.annule) [data-ck]', c.closest('table')), k = l.filter((x) => x.checked).length; c.checked = k > 0 && k === l.length; c.indeterminate = k > 0 && k < l.length; });
   };
   // Rendez-vous cochés, sinon ceux affichés (sans les annulés)
   const imprimer = () => { const p = o.patient(); if (p) imprimerRdvPatient(p, coches.size ? lignes.filter((r) => coches.has(r.id)) : lignes.filter(agActif), coches.size > 0); };
+  // SMS ou e-mail : rendez-vous cochés (annulés compris si cochés), sinon les prochains
+  const envoyer = async (canal) => {
+    if (o.avant && !await o.avant()) return;
+    const p = o.patient();
+    if (p) ouvrirEnvoiRdv(p, { canal, ...(coches.size ? { rdvs: trier(lignes.filter((r) => coches.has(r.id))) } : {}) });
+  };
   dessiner();
-  return { dessiner, imprimer };
+  return { dessiner, imprimer, envoyer };
 }
 
 // Mise en page commune des listes imprimées

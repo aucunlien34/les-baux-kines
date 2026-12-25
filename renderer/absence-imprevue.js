@@ -115,13 +115,14 @@ function aiEnvoi(canal, p, texte, qui, plus) {
   return e;
 }
 // Patients pas encore prévenus (à appeler, message en échec) : SMS ou e-mail, au choix ; canal '' = le premier possible
-async function aiRelancer(op, pids, canal, qui) {
+// tous : aussi ceux déjà prévenus (nouvel envoi demandé)
+async function aiRelancer(op, pids, canal, qui, tous = false) {
   const x = aiOperations().find((y) => y.op === op), mails = [];
   let n = 0;
   if (!x) return 0;
   const annules = new Set(x.rdvs.map((r) => r.id)), masse = x.patients.length > 1;
   for (const g of x.patients) {
-    if (!pids.includes(g.id) || !g.p || !g.etat.appel) continue;
+    if (!pids.includes(g.id) || !g.p || !(g.etat.appel || tous)) continue;
     const l = aiCanaux(g.p).filter((c) => c !== 'appel'), c = canal ? (l.includes(canal) ? canal : '') : l[0];
     if (!c) continue;
     // Un premier SMS resté dans la file ne doit pas partir en plus de celui-ci
@@ -458,7 +459,7 @@ function ouvrirSuiviAbsence(op) {
   let minuteur = null, vu = '';
   const coches = new Set();
   const m = modal({ title: 'Soins annulés : patients prévenus', wide: true, lieu: () => (trouver() ? ouvrirSuiviAbsence(op) : false), body: '<div id="asCorps"></div>', onClose: () => { clearInterval(minuteur); aiRafraichir(); },
-    footer: icoBtn('data-asimp', 'imprimer', 'Imprimer la liste, ou les patients cochés') + '<button class="btn" data-ret>Rétablir les rendez-vous…</button><span style="flex:1"></span><button class="btn primary" data-c>Fermer</button>' });
+    footer: icoBtn('data-asenv="sms"', 'sms', 'Envoyer un SMS aux patients cochés') + icoBtn('data-asenv="mail"', 'mail', 'Envoyer un e-mail aux patients cochés') + icoBtn('data-asimp', 'imprimer', 'Imprimer la liste, ou les patients cochés') + '<button class="btn" data-ret>Rétablir les rendez-vous…</button><span style="flex:1"></span><button class="btn primary" data-c>Fermer</button>' });
   const el = m.el, trouver = () => aiOperations().find((y) => y.op === op);
   const dessiner = () => {
     const x = trouver();
@@ -468,7 +469,7 @@ function ouvrirSuiviAbsence(op) {
     const ordre = { non: 0, echec: 0, cours: 1, envoye: 2 };
     const html = `<p><b>${esc(aiTitre(x))}</b> : ${x.rdvs.length} rendez-vous annulé${aiS(x.rdvs.length)}${x.par ? ', par ' + esc(x.par) : ''}.</p>
       ${x.appels ? `<div class="notice warn"><span><b>${x.appels} patient${aiS(x.appels)} à appeler.</b> Cochez « Prévenu » après l’appel.</span>${joindre.length ? ` <button type="button" class="btn sm primary" data-astous>${ico('sms', 14)}Écrire à ${joindre.length > 1 ? 'ces ' + joindre.length + ' patients' : 'ce patient'}</button>` : ''}</div>` : x.attente ? '<div class="notice info">Personne à appeler pour l’instant. Les SMS partent par le téléphone du cabinet.</div>' : '<div class="notice info">Tous les patients ont été prévenus.</div>'}
-      <div class="ai-liste suivi">${[...x.patients].sort((a, b) => ordre[a.etat.genre] - ordre[b.etat.genre]).map((g) => `<div class="ai-l"><input type="checkbox" data-lp="${esc(g.id)}" title="À imprimer" aria-label="Cocher pour imprimer"><div class="ai-p"><b>${esc(agNomPatient(g.p))}</b> <span class="small">${g.p ? [g.p.tel, g.p.tel2].filter(Boolean).map((t) => agTelLien(g.p, t)).join(' ') : ''}</span>
+      <div class="ai-liste suivi">${[...x.patients].sort((a, b) => ordre[a.etat.genre] - ordre[b.etat.genre]).map((g) => `<div class="ai-l"><input type="checkbox" data-lp="${esc(g.id)}" title="À envoyer ou à imprimer" aria-label="Cocher ce patient"><div class="ai-p"><b>${esc(agNomPatient(g.p))}</b> <span class="small">${g.p ? [g.p.tel, g.p.tel2].filter(Boolean).map((t) => agTelLien(g.p, t)).join(' ') : ''}</span>
           <div class="muted small">${g.rdvs.map((r) => esc(capitaliser(D.dayShort(r.date)) + ' ' + r.heure)).join(', ')}</div></div>
         <div class="ai-e"><span class="rp-h-et ${g.etat.genre}">${esc(g.etat.texte)}</span>${g.etat.detail ? `<div class="muted small">${esc(g.etat.detail)}</div>` : ''}</div>
         ${g.etat.appel || g.etat.main ? `<label class="check"><input type="checkbox" data-asp="${esc(g.id)}" ${g.etat.main ? 'checked' : ''}><span>Prévenu</span></label>` : ''}
@@ -487,6 +488,14 @@ function ouvrirSuiviAbsence(op) {
   };
   dessiner();
   minuteur = setInterval(dessiner, 3000);
+  $$('[data-asenv]', el).forEach((b) => b.onclick = async () => {
+    const x = trouver(), c = b.dataset.asenv, l = x ? x.patients.filter((g) => coches.has(g.id)) : [], bon = l.filter((g) => g.p && aiCanaux(g.p).includes(c)), sans = l.filter((g) => !bon.includes(g)), quoi = c === 'sms' ? 'SMS' : 'e-mail';
+    if (!l.length) return toast('Cochez les patients à prévenir.', 'alerte');
+    if (!bon.length) return toast(c === 'sms' ? 'Pas de portable pour ces patients.' : 'Pas d’e-mail pour ces patients.', 'err');
+    if (!await ask({ title: `Envoyer ${bon.length} ${quoi}${c === 'mail' ? aiS(bon.length) : ''} ?`, message: ['Message d’annulation, avec les rendez-vous concernés.', sans.length ? `<b>Sans ${c === 'sms' ? 'portable' : 'e-mail'} :</b> ${esc(sans.map((g) => agNomPatient(g.p)).join(', '))}` : ''].filter(Boolean).join('<br>'), ok: 'Envoyer' })) return;
+    const n = await aiRelancer(op, bon.map((g) => g.id), c, agMoiNom(), true);
+    toast(`${n} message${aiS(n)} en cours d’envoi.`, 'ok'); dessiner(); rpLimite();
+  });
   $('[data-asimp]', el).onclick = () => { const x = trouver(); if (x) imprimerRdvCabinet('Rendez-vous annulés', x.patients.filter((g) => !coches.size || coches.has(g.id)).flatMap((g) => g.rdvs.map((r) => ({ r, p: g.p, etat: g.etat.texte }))).sort((a, b) => (a.r.date + a.r.heure).localeCompare(b.r.date + b.r.heure))); };
   $('[data-c]', el).onclick = () => m.close();
   $('[data-ret]', el).onclick = async () => {

@@ -28,6 +28,7 @@ const ICONS = {
   phone: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg>',
   ecran: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></svg>',
   refresh: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4L3 9.5"/><path d="M3 4.5v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4l2.7-2.5"/><path d="M21 19.5v-5h-5"/></svg>',
+  mail: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 7l8.5 6.5L20.5 7"/></svg>',
   sms: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1h-8.5L7 21v-4H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"/><path d="M8 10.8h.01M12 10.8h.01M16 10.8h.01" stroke-width="2.6"/></svg>',
   smsok: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h16a1 1 0 0 1 1 1V16a1 1 0 0 1-1 1h-8.5L7 21v-4H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z"/><path d="M8 10.8l2.8 2.8 5.2-5.4" stroke-width="2.6"/></svg>',
   appel: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h3l1.5 4.5-2 1.5a12 12 0 0 0 5.5 5.5l1.5-2 4.5 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></svg>',
@@ -177,7 +178,7 @@ const MODULES = [
     badge: () => { if (!AG) return ''; const n = msgTotal(agMoi()); return n ? `${n} message${n > 1 ? 's' : ''} non lu${n > 1 ? 's' : ''}` : ''; } },
   { id: 'patients', titre: 'Patients', desc: 'Fiches des patients : coordonnées, rendez-vous, soins à domicile. Un clic sur un numéro pour appeler ou envoyer un SMS.', icon: ICONS.patient, view: 'agenda', onglet: 'patients',
     badge: () => (AG ? `${AG.patients.length} patient${AG.patients.length > 1 ? 's' : ''}` : '') },
-  { id: 'rappels', titre: 'Rappels', desc: 'Rappels de rendez-vous par SMS et e-mail : file d’attente des SMS par paquets, patients non avertis, réglages.', icon: ICONS.bell, action: () => ouvrirRappels(),
+  { id: 'rappels', titre: 'Rappels', desc: 'Rappels de rendez-vous par SMS et e-mail : file d’attente des SMS, patients non avertis, réglages.', icon: ICONS.bell, action: () => ouvrirRappels(),
     badge: () => { if (!AG || typeof rpNonAvertis !== 'function') return ''; const na = rpNonAvertis().length; const n = rpReglages().sms ? rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length : 0; return na ? `${na} patient${na > 1 ? 's' : ''} non averti${na > 1 ? 's' : ''}` : n ? `${n} SMS en file d’attente` : ''; } },
   { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, view: 'contrat' },
   { id: 'annuaire', titre: 'Annuaire des kinés', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
@@ -630,7 +631,7 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
   if (nav) ov.querySelector('[data-masquer]').onclick = () => fenMasquer(f);
   if (nav || saisie) ov.addEventListener('click', (e) => { if (e.target.closest('header [data-x]')) { e.stopPropagation(); fenQuitter(f, !!nav); } }, true);
   // Saisie en cours (gestes de l'utilisateur seulement)
-  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout], [data-lrf], [data-lp], [data-lp-tout]')) f.sale = true; };
+  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout], [data-lrf], [data-lp], [data-lp-tout]') && !e.target.closest('[data-auto]')) f.sale = true; };
   ov.addEventListener('input', sale); ov.addEventListener('change', sale);
   ov.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('.body .seg button, [data-pas]')) f.sale = true; });
   ov.querySelectorAll('footer .btn').forEach((b) => {
