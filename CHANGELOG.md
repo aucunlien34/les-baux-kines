@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 2.6.5
+
+**Rappels : patients à appeler**
+- La liste est présentée en tableau : rendez-vous, patient, téléphone, raison.
+- **Croix en bout de ligne** : retire le patient de la liste. **« Purger »**, en haut à droite, vide toute la liste. « Annuler » les remet.
+- Un patient retiré n’est plus signalé « non averti » sur le planning. Il reste visible dans **Historique › Tout**, et revient dans la liste si son rendez-vous est déplacé.
+
 ## 2.6.4
 
 **Application mobile verrouillée**

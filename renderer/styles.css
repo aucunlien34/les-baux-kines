@@ -963,3 +963,14 @@ tr.ici { background: var(--accent-soft); }
 .pt-stats small { display: block; color: var(--ink-2); font-size: 12.5px; }
 .pt-stats .mal b, .pt-stats .mal span { color: var(--danger); }
 .ai-modes { margin-bottom: 14px; }
+
+/* 2.6.5 : patients à appeler, retirés un par un ou tous */
+.rp-appeler { border: 1px solid #a63d32; border-left-width: 4px; border-radius: 10px; overflow: hidden; margin: 12px 0; }
+.rp-appeler table.list { margin: 0; min-width: 0; }
+.rp-appeler thead th { background: #f8e1de; color: #6d2019; }
+.rp-appeler th:last-child, .rp-appeler td:last-child { text-align: right; width: 1%; white-space: nowrap; }
+.rp-x { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: var(--danger); font-size: 16px; font-weight: 700; cursor: pointer; }
+.rp-x:hover, .rp-x:focus-visible { background: #f8e1de; }
+.rp-h-et.efface { background: var(--gris); color: var(--ink-2); }
+body.sombre .rp-appeler thead th, body.sombre .rp-x:hover { background: #46231f; color: #ffc9c1; }
+body.sombre .rp-h-et.efface { background: #2b3235; color: var(--ink-2); }
