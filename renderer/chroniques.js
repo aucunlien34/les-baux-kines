@@ -397,7 +397,7 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
     title: 'Chronique / report auto' + (c ? ' — ' + agNomPatient(patient) : ''),
     wide: true, saisie: true,
     nav: { cle: c ? 'ch:' + c.id : '', nom: () => 'Chronique' + (patient ? ' · ' + agNomPatient(patient) : ''), patient: () => (patient ? patient.id : ''), vide: () => !patient,
-      signature: () => (c ? (chTrouver(c.id) ? JSON.stringify([chTrouver(c.id), agPatient(c.patientId)]) : null) : ''), rouvrir: () => ouvrirChronique(chTrouver(c.id), {}, { apres }) },
+      signature: () => (c ? (chTrouver(c.id) ? JSON.stringify([chTrouver(c.id), agPatient(c.patientId)]) : null) : ''), rouvrir: () => ouvrirChronique(chTrouver(c.id), {}, { apres }), lieu: c ? () => { const x = chTrouver(c.id); return x ? ouvrirChronique(x, {}, { apres }) : false; } : null },
     body: '<div class="field" style="margin-bottom:12px"><span>Patient</span><div id="chPatient"></div></div><div id="chForm"></div>',
     footer: `<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>${c ? 'Enregistrer' : 'Reporter chaque semaine'}</button>`,
   });

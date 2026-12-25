@@ -312,7 +312,33 @@ function render() {
     const ag = S.view === 'agenda' && typeof AGV !== 'undefined';
     b.classList.toggle('on', n === 'patients' ? ag && AGV.onglet === 'patients' : n === 'agenda' ? ag && AGV.onglet !== 'patients' : (n === S.view || (S.view === 'annuaire' && n === S.annuaireTab)));
   });
+  pageNoter();
   v.render($('#main'));
+}
+// Précédent / Suivant entre les écrans (et leurs rubriques)
+const PAGES = { l: [], i: -1 };
+const pageIci = () => ({ view: S.view, onglet: S.view === 'agenda' && typeof AGV !== 'undefined' ? AGV.onglet : '', tab: S.view === 'annuaire' ? S.annuaireTab : '', cat: S.view === 'parametres' ? S.paramCat || '' : '' });
+function pageNoter() {
+  const p = pageIci(), h = PAGES.l[PAGES.i];
+  if (h && h.view === 'parametres' && p.view === h.view && !h.cat) h.cat = p.cat;
+  if (!h || JSON.stringify(h) !== JSON.stringify(p)) { PAGES.l.length = PAGES.i + 1; PAGES.l.push(p); if (PAGES.l.length > 60) PAGES.l.shift(); PAGES.i = PAGES.l.length - 1; }
+  $('#pagePrec').disabled = PAGES.i < 1; $('#pageSuiv').disabled = PAGES.i >= PAGES.l.length - 1;
+}
+async function pageAller(d) {
+  const p = PAGES.l[PAGES.i + d];
+  if (!p) return;
+  const b = p.view === 'parametres' && S.view === p.view && $(`#main [data-pm="${p.cat}"]`);
+  if (b) { PAGES.i += d; b.click(); return; } // même écran : les modifications en attente sont gardées
+  if (S.leaveGuard && !(await S.leaveGuard())) return;
+  S.leaveGuard = null;
+  PAGES.i += d;
+  S.view = p.view;
+  if (p.view === 'agenda') AGV.onglet = p.onglet || 'agenda';
+  if (p.tab) S.annuaireTab = p.tab;
+  if (p.view === 'parametres') S.paramCat = p.cat || undefined;
+  if (p.view === 'contrat' && !S.draft) S.draft = newDraft({});
+  render();
+  $('#main').scrollTop = 0;
 }
 
 // ====================================================================
@@ -380,7 +406,7 @@ function annoncerAnniversaires() {
 // Un groupe = une suite de fenêtres ouvertes l'une depuis l'autre : elles se masquent et s'affichent ensemble.
 const FEN = [];
 let fenNo = 0, fenClic = null;
-const fenVisibles = () => FEN.filter((f) => !f.masque);
+const fenVisibles = () => FEN.filter((f) => !f.masque && !f.attente);
 const fenHaut = () => { const l = fenVisibles(); return l[l.length - 1] || null; };
 const fenMasquees = () => [...new Set(FEN.filter((f) => f.masque).map((f) => f.groupe))].map((g) => { const l = FEN.filter((f) => f.groupe === g); return { groupe: g, l, haut: l.filter((f) => f.nav).pop() || l[l.length - 1] }; });
 const fenBas = () => 10; // place laissée sous le planning
@@ -388,10 +414,94 @@ function fenMaj() {
   const l = fenVisibles();
   l.forEach((f, i) => {
     f.ov.classList.toggle('dessous', !!f.nav && l.slice(i + 1).some((g) => g.nav));
-    f.ov.querySelector('[data-retour]').hidden = f.boite || i === 0;
   });
   fenBouton();
+  fenHistSuivre();
   if (typeof agSurligner === 'function') agSurligner();
+}
+// ---------------- Précédent / Suivant dans les fenêtres ----------------
+// Chaque fenêtre ouverte et chaque rubrique du menu latéral est une étape { f, onglet }. Une fenêtre fermée est rouverte par
+// son « lieu » (fonction (onglet) → ouverture, ou false si elle n'existe plus) ; sans lieu, l'étape est sautée.
+const HIST = { l: [], i: -1, gel: false };
+const fenLieu = (f) => f.lieu || (f.nav && f.nav.lieu) || null;
+function fenHistVers(d) {
+  for (let j = HIST.i + d; j >= 0 && j < HIST.l.length; j += d) if (FEN.includes(HIST.l[j].f) || fenLieu(HIST.l[j].f)) return j;
+  return -1;
+}
+function fenHistMaj() {
+  const p = fenHistVers(-1) >= 0, s = fenHistVers(1) >= 0;
+  FEN.filter((f) => !f.boite).forEach((f) => { const n = f.ov.querySelector('.fen-nav'); n.hidden = !p && !s; n.querySelector('[data-prec]').disabled = !p; n.querySelector('[data-suiv]').disabled = !s; });
+}
+function fenHistAjouter(f, onglet = '') { HIST.l.length = HIST.i + 1; HIST.l.push({ f, onglet }); HIST.i = HIST.l.length - 1; if (HIST.l.length > 60) { HIST.l.shift(); HIST.i--; } }
+// Rubrique affichée dans une fenêtre (agMenuLier)
+function fenOnglet(el, id, aller) {
+  const f = FEN.find((x) => x.ov === el);
+  if (!f) return;
+  if (aller) f.aller = aller;
+  const h = HIST.l[HIST.i];
+  if (HIST.gel || !h || h.f !== f) return;
+  if (f.neuf || !h.onglet) h.onglet = id; else if (h.onglet !== id) fenHistAjouter(f, id);
+  fenHistMaj();
+}
+// Après une fermeture : l'étape courante est celle de la fenêtre du dessus ; tout fermé, on repart de zéro
+function fenHistSuivre() {
+  if (HIST.gel) return;
+  const h = fenHaut();
+  if (!h) { if (!FEN.length) setTimeout(() => { if (!FEN.length) { HIST.l = []; HIST.i = -1; } }, 600); return; }
+  if (h.boite) return;
+  if (!HIST.l[HIST.i] || HIST.l[HIST.i].f !== h) { let j = HIST.i; while (j >= 0 && HIST.l[j].f !== h) j--; if (j >= 0) HIST.i = j; }
+  fenHistMaj();
+}
+async function fenAller(d) {
+  const j = fenHistVers(d), c = fenHaut();
+  if (j < 0 || !c || c.boite || HIST.gel) return;
+  const h = HIST.l[j], ouvertes = fenVisibles(), k = ouvertes.indexOf(h.f);
+  // Fenêtres quittées : celles au-dessus de l'étape, ou la fenêtre du dessus si l'étape est à rouvrir en arrière
+  const quittees = h.f === c ? [] : k >= 0 ? ouvertes.slice(k + 1) : d < 0 ? [c] : [];
+  if (quittees.some((x) => x.saisie && x.sale) && !await fenPerdre()) return;
+  HIST.gel = true;
+  let ok = true;
+  try {
+    quittees.forEach(fenRetirer);
+    if (h.f !== c && k < 0) {
+      const vieux = h.f, avant = fenHaut();
+      ok = await fenLieu(vieux)(h.onglet) !== false && fenHaut() !== avant;
+      if (ok) { const n = fenHaut(); HIST.l.forEach((x) => { if (x.f === vieux) x.f = n; }); }
+    } else {
+      if (h.f !== c) fenVerifier(h.f);
+      const f = h.f.suite || h.f;
+      if (h.onglet && f.aller && f.onglet !== h.onglet) f.aller(h.onglet);
+    }
+  } finally { HIST.gel = false; }
+  if (ok) HIST.i = j; else { HIST.l.splice(j, 1); if (j <= HIST.i) HIST.i--; toast('Cette fenêtre n’existe plus.', 'err'); }
+  fenMaj();
+}
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  const d = e.key === 'ArrowLeft' ? -1 : 1;
+  if (fenHaut()) fenAller(d); else pageAller(d);
+});
+// Fenêtre ouverte alors qu'une autre est masquée : la masquée se ferme, ou revient si une saisie serait perdue
+function fenArbitrer(f) {
+  const m = fenMasquees().pop();
+  if (!m || HIST.gel || f.boite || (typeof AGX !== 'undefined' && AGX.deplacer)) return;
+  if (!m.l.some((x) => x.saisie && x.sale)) { m.l.forEach(fenRetirer); return; }
+  f.attente = true; f.ov.hidden = true;
+  setTimeout(async () => {
+    if (!FEN.includes(f)) return;
+    HIST.gel = true;
+    let ok = false;
+    try {
+      const nom = m.haut.nav ? m.haut.nav.nom() : 'Fenêtre';
+      fenAfficher(m.groupe);
+      const h = fenHaut(), g = h && h.groupe;
+      ok = await ask({ title: 'Fermer quand même ?', message: `<b>${esc(nom)}</b> : des modifications ne sont pas enregistrées.`, ok: 'Fermer quand même', cancel: 'Rester', danger: true, focusCancel: true });
+      if (ok) { FEN.filter((x) => x !== f && x.groupe === g).forEach(fenRetirer); f.attente = false; f.ov.hidden = false; }
+      else { fenRetirer(f); HIST.l = HIST.l.filter((x) => x.f !== f); HIST.i = Math.min(HIST.i, HIST.l.length - 1); }
+    } finally { HIST.gel = false; }
+    fenMaj();
+  }, 0);
 }
 // Fenêtre masquée (une seule) : bouton en haut à droite, à gauche des raccourcis ; en plein écran, dans la barre du planning
 function fenBouton() {
@@ -452,6 +562,7 @@ function fenReprendre(cle, onglet = '') {
 }
 // Au retour sur une fenêtre : remise à jour si ce qu'elle montre a changé
 function fenVerifier(f = fenHaut()) {
+  if (f && f.auRetour && !f.masque) f.auRetour();
   if (!f || f.masque || !f.nav) return;
   const n = f.nav, sig = n.signature ? n.signature() : '';
   if (sig === null) return f.close();
@@ -459,9 +570,13 @@ function fenVerifier(f = fenHaut()) {
     f.sig = sig;
     if (f.sale && !n.brouillon) toast('Modifié entre-temps : vérifiez avant d’enregistrer.', 'alerte');
     else {
+      const gel = HIST.gel;
+      HIST.gel = true;
       fenRetirer(f);
-      n.rouvrir();
+      try { n.rouvrir(); } finally { HIST.gel = gel; }
       f.suite = fenHaut();
+      HIST.l.forEach((x) => { if (x.f === f) x.f = f.suite; });
+      fenHistSuivre();
       return;
     }
   }
@@ -489,16 +604,16 @@ document.addEventListener('keydown', (e) => {
   ok.click();
 });
 
-function modal({ title, body, footer = '', wide = false, onClose, nav = null, boite = false, saisie = false }) {
+function modal({ title, body, footer = '', wide = false, onClose, nav = null, boite = false, saisie = false, lieu = null }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${wide === 'xl' ? 'xl' : ''}">
-    <header><button class="icon-btn fen-retour" data-retour title="Retour" aria-label="Retour à la fenêtre précédente" hidden>${ico('retour', 18)}</button><h2>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
+    <header>${boite ? '' : `<span class="fen-nav" hidden><button type="button" class="icon-btn" data-prec title="Précédent (Alt + ←)" aria-label="Précédent">${ico('retour', 17)}</button><button type="button" class="icon-btn" data-suiv title="Suivant (Alt + →)" aria-label="Suivant">${ico('retour', 17)}</button></span>`}<h2>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
     <div class="body">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
   // Une seule croix : le bouton « Fermer » du bas est remplacé par celle du haut
   const bas = [...ov.querySelectorAll('footer [data-c]')].find((b) => b.textContent.trim() === 'Fermer');
   if (bas) { bas.remove(); ov.querySelector('[data-x]').setAttribute('data-c', ''); const f = ov.querySelector('footer'); if (!f.querySelector('button, a, input, select')) f.remove(); }
-  const dessous = fenHaut(), f = { ov, nav, boite, saisie, onClose, sale: false, masque: false, groupe: dessous ? dessous.groupe : ++fenNo, suite: null, sig: nav && nav.signature ? nav.signature() : '' };
+  const dessous = fenHaut(), f = { ov, nav, boite, saisie, onClose, sale: false, masque: false, groupe: dessous ? dessous.groupe : ++fenNo, suite: null, lieu, neuf: true, sig: nav && nav.signature ? nav.signature() : '' };
   const close = () => {
     if (f.suite) return f.suite.close(); // rouverte entre-temps
     if (!FEN.includes(f)) return;
@@ -510,11 +625,12 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
   // À côté de la fenêtre : elle se masque (rendez-vous, patient…), ou se ferme
   ov.addEventListener('mousedown', (e) => { if (e.target !== ov) return; if (nav && !(!f.sale && nav.vide && nav.vide())) fenMasquer(f); else fenQuitter(f); });
   ov.querySelector('[data-x]').onclick = close;
-  ov.querySelector('[data-retour]').onclick = () => fenQuitter(f);
+  if (!boite) { ov.querySelector('[data-prec]').onclick = () => fenAller(-1); ov.querySelector('[data-suiv]').onclick = () => fenAller(1); }
+  setTimeout(() => { f.neuf = false; }, 0);
   if (nav) ov.querySelector('[data-masquer]').onclick = () => fenMasquer(f);
   if (nav || saisie) ov.addEventListener('click', (e) => { if (e.target.closest('header [data-x]')) { e.stopPropagation(); fenQuitter(f, !!nav); } }, true);
   // Saisie en cours (gestes de l'utilisateur seulement)
-  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout]')) f.sale = true; };
+  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout], [data-lrf], [data-lp], [data-lp-tout]')) f.sale = true; };
   ov.addEventListener('input', sale); ov.addEventListener('change', sale);
   ov.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('.body .seg button, [data-pas]')) f.sale = true; });
   ov.querySelectorAll('footer .btn').forEach((b) => {
@@ -525,7 +641,10 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
     else b.insertAdjacentHTML('afterbegin', ico(x[1]));
   });
   document.body.appendChild(ov);
-  FEN.push(f); fenMaj();
+  FEN.push(f);
+  if (!boite && !HIST.gel) fenHistAjouter(f);
+  fenArbitrer(f);
+  fenMaj();
   return { el: ov, close, fen: f };
 }
 
@@ -2036,6 +2155,7 @@ function renderParametres(main) {
   // Une seule catégorie affichée à la fois ; les modifications en attente sont gardées en passant de l'une à l'autre
   const montrer = (id) => {
     S.paramCat = id;
+    pageNoter();
     $$('[data-pm-cat]', main).forEach((x) => { x.hidden = x.dataset.pmCat !== id; });
     $$('[data-pm]', main).forEach((b) => { const on = b.dataset.pm === id; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   };
@@ -2254,6 +2374,8 @@ async function installUpdate(r) {
   syncSnapshot();
   if (doublons) { await api.saveData(S.data); setTimeout(() => toast(`${doublons} doublon(s) fusionné(s) dans l’annuaire et l’historique.`, 'ok'), 1500); }
   $('#brand').onclick = () => go('home');
+  $('#pagePrec').innerHTML = $('#pageSuiv').innerHTML = ico('retour', 17);
+  $('#pagePrec').onclick = () => pageAller(-1); $('#pageSuiv').onclick = () => pageAller(1);
   document.body.insertAdjacentHTML('beforeend', `<datalist id="dep-list">${DEP.suggestions().map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`);
   // Barre du haut : icônes des tuiles (nom en info-bulle)
   const NAV_ICONES = {

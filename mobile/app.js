@@ -1476,7 +1476,7 @@ async function ecranPatients() {
     if (!$('#ptListe')) return;
     $('#ptInfo').textContent = q.trim() ? `${res.patients.length} trouvé${res.patients.length > 1 ? 's' : ''}` : `${res.total || 0} patients, derniers modifiés`;
     $('#ptListe').innerHTML = res.patients.map((p) => `<button class="item" data-p="${esc(p.id)}"><span class="corps" style="padding-left:14px"><span class="l1">${esc(p.nom)}${p.domicile ? ' 🏠' : ''}</span>
-      <span class="l2">${[p.naissance, p.tel].filter(Boolean).map(esc).join(' · ')}${p.prochain ? ' · <b>' + esc(p.prochain) + '</b>' : ''}</span></span></button>`).join('') || '<div class="vide">Aucun patient trouvé.</div>';
+      <span class="l2">${[p.naissance, p.tel].filter(Boolean).map(esc).join(' · ')}${p.prochain ? ' · <b>' + esc(p.prochain) + '</b>' : p.inactif ? ' · inactif' : ''}</span></span></button>`).join('') || '<div class="vide">Aucun patient trouvé.</div>';
     $$('#ptListe [data-p]').forEach((b) => b.onclick = () => aller(ecranPatient, b.dataset.p));
   };
   $('#ptCherche').oninput = () => { clearTimeout(t); t = setTimeout(charger, 250); };
@@ -1591,7 +1591,7 @@ function ecranRdvForm(pre) {
           try {
             const res = await agApi({ action: 'patients', q });
             $('#fRes').innerHTML = res.patients.map((p) => `<button class="item" data-p="${esc(p.id)}" data-n="${esc(p.nom)}"><span class="corps" style="padding-left:14px"><span class="l1">${esc(p.nom)}</span>
-                <span class="l2">${[p.naissance, p.tel].filter(Boolean).map(esc).join(' · ')}${p.prochain ? ' · <b>' + esc(p.prochain) + '</b>' : ''}</span></span></button>`).join('')
+                <span class="l2">${[p.naissance, p.tel].filter(Boolean).map(esc).join(' · ')}${p.prochain ? ' · <b>' + esc(p.prochain) + '</b>' : p.inactif ? ' · inactif' : ''}</span></span></button>`).join('')
               + `<button class="btn" id="fNv" style="width:100%">＋ Nouveau patient « ${esc(q)} »</button>`;
             $$('[data-p]').forEach((b) => b.onclick = () => { patient = { id: b.dataset.p, nom: b.dataset.n }; blocPatient(); });
             $('#fNv').onclick = () => { const mots = q.trim().split(/\s+/); nouveau = { nom: (mots[0] || '').toUpperCase(), prenom: mots.slice(1).join(' ') }; blocPatient(); };

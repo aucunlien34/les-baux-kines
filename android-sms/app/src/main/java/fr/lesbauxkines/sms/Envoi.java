@@ -4,8 +4,9 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.os.Build;
 import android.telephony.SmsManager;
 
@@ -55,7 +56,25 @@ final class Envoi {
     }
 
     private static String dernierEssai = "";
-    /** « Tester l'appli » sur le PC : son de validation ici, et réponse au PC (coche et son). */
+    /** Deux petits coups sur du bois, comme sur le PC (mono, 16 bits, 44,1 kHz). */
+    private static short[] tocToc() {
+        final int hz = 44100;
+        short[] s = new short[(int) (hz * 0.45)];
+        double[][] notes = {{230, 0.5, 0.09}, {610, 0.22, 0.045}};
+        for (double d : new double[]{0.02, 0.20}) for (double[] n : notes) {
+            double phase = 0;
+            for (int i = 0; i < n[2] * hz; i++) {
+                double t = (double) i / hz, x = t / n[2];
+                phase += 2 * Math.PI * n[0] * Math.pow(0.72, x) / hz;
+                double vol = n[1] * Math.min(1, t / 0.004) * Math.exp(-7 * x);
+                int k = (int) (d * hz) + i;
+                s[k] = (short) Math.max(-32767, Math.min(32767, s[k] + Math.sin(phase) * vol * 26000));
+            }
+        }
+        return s;
+    }
+
+    /** « Tester l'appli » sur le PC : « toc toc » ici, et réponse au PC (coche). */
     private static void essai(Context c, String id) {
         if (id.isEmpty() || id.equals(dernierEssai)) return;
         dernierEssai = id;
@@ -63,8 +82,17 @@ final class Envoi {
         Config.journal(c, "✓ Test demandé par le PC");
         new Thread(() -> {
             // Volume des alarmes : audible même en silencieux
-            ToneGenerator t = null;
-            try { t = new ToneGenerator(AudioManager.STREAM_ALARM, 100); t.startTone(ToneGenerator.TONE_PROP_ACK, 400); Thread.sleep(700); }
+            AudioTrack t = null;
+            try {
+                short[] s = tocToc();
+                t = new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                        .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(44100).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                        .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.length * 2).build();
+                t.write(s, 0, s.length);
+                t.play();
+                Thread.sleep(900);
+            }
             catch (Exception ignore) { }
             finally { if (t != null) t.release(); }
         }).start();

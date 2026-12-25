@@ -1079,3 +1079,49 @@ body.sombre .cr-carte .cr-conf { background: #5a3a10; color: #ffe3b8; }
 .rp-kine { display: inline-block; background: var(--c); color: #fff; font-weight: 700; font-size: 12px; border-radius: 5px; padding: 1px 7px; }
 .rp-aprev { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
 .rp-test-ok, .rp-test-ok:disabled { background: #1f8a4c; border-color: #1f8a4c; color: #fff; opacity: 1; }
+
+/* ---------- 2.9.0 : précédent / suivant, liste des rdv, rappels, teintes ---------- */
+.fen-nav, .page-nav { display: inline-flex; gap: 2px; flex: none; }
+.fen-nav[hidden] { display: none; }
+.fen-nav .icon-btn, .page-nav .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; }
+.fen-nav .icon-btn:disabled, .page-nav .icon-btn:disabled { opacity: .3; cursor: default; }
+.fen-nav [data-suiv] svg, #pageSuiv svg { transform: scaleX(-1); }
+.page-nav { margin-right: -8px; }
+/* Glisser un rendez-vous ne sélectionne plus de texte */
+.ag-grille, .ag-tete, .ag-corps, .ag-survol { user-select: none; -webkit-user-select: none; }
+.toast.rouge, body.sombre .toast.rouge { background: #b3200f; }
+.inactif { color: var(--ink-2); font-style: italic; }
+.ag-res-pro.inactif { color: var(--ink-2); }
+.lr-barre { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.lr-f { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.lr-f input { margin: 0; }
+.lr-table { margin-bottom: 14px; }
+.lr-table thead th { padding: 6px 10px; }
+.lr-ann { color: var(--danger); font-weight: 600; }
+tr.annule td.lr-etat, tr.annule td.ag-ck, tr.annule td.ag-plus { text-decoration: none; }
+.rp-canal { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.rp-canal-t { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 15px; }
+.rp-canal-t svg { color: var(--accent); }
+.rp-canal-b { gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.rp-codes td input, .rp-codes td select { width: 100%; min-width: 150px; padding: 6px 9px; }
+.rp-codes td { padding: 5px 10px; vertical-align: middle; }
+[data-qrsms][hidden] { display: none; }
+/* Matériels : teintes pastel, pour laisser ressortir les rendez-vous en surbrillance */
+.ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 11%, #fff); border-color: color-mix(in srgb, var(--m) 32%, #fff); border-left-color: var(--c); }
+.ag-mat { background: color-mix(in srgb, var(--m) 26%, #fff); color: color-mix(in srgb, var(--m) 40%, #1c1a17); }
+.ag-grp { background: color-mix(in srgb, var(--m) 11%, var(--surface)); border-left-color: color-mix(in srgb, var(--m) 50%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--m) 28%, var(--surface)); }
+.ag-place { border-color: color-mix(in srgb, var(--m) 48%, var(--surface)); }
+.ag-jours .mat-case { background: color-mix(in srgb, var(--m) 9%, var(--surface)); border-color: color-mix(in srgb, var(--m) 40%, var(--surface)); }
+.ag-jours .mat-case:has(input:checked) { background: color-mix(in srgb, var(--m) 30%, var(--surface)); border-color: var(--m); color: var(--ink); }
+body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 20%, #1e2426); border-color: color-mix(in srgb, var(--m) 42%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); }
+body.sombre .ag-mat { background: color-mix(in srgb, var(--m) 38%, #2a3235); color: #f1eee8; }
+body.sombre .ag-grp { background: color-mix(in srgb, var(--m) 18%, var(--surface)); }
+/* Surbrillance : bords épaissis, au-dessus de la teinte d'un matériel */
+.ag-ev.du-patient { background: #ffd89a; border: 3px solid #e07b00; box-shadow: 0 0 0 4px rgba(224, 123, 0, .4); }
+.ag-ev.surligne { background: #cfe5ff; border-color: #1673d1; box-shadow: 0 0 0 5px #1673d1, 0 5px 16px rgba(22, 115, 209, .5); }
+.ag-ev.doublon { background: #ffd2cc; border-color: #cf2a1b; box-shadow: 0 0 0 3px #cf2a1b; }
+.ag-ev.doublon.surligne { box-shadow: 0 0 0 3px #cf2a1b, 0 0 0 7px #1673d1; }
+body.sombre .ag-ev.du-patient { background: #7a4808; border-color: #ffa53d; box-shadow: 0 0 0 4px rgba(255, 165, 61, .45); }
+body.sombre .ag-ev.surligne { background: #14508c; border-color: #7cc0ff; box-shadow: 0 0 0 5px #7cc0ff, 0 5px 16px rgba(0, 0, 0, .5); }
+body.sombre .ag-ev.doublon { background: #7a1d14; border-color: #ff8d80; box-shadow: 0 0 0 3px #ff8d80; }
+body.sombre .ag-ev.doublon.surligne { box-shadow: 0 0 0 3px #ff8d80, 0 0 0 7px #7cc0ff; }

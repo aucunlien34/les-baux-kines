@@ -1,5 +1,30 @@
 # Nouveautés
 
+## 2.9.0
+
+**Rendez-vous**
+- **Alerte rouge** : le patient a déjà un rendez-vous le même jour à la même heure. Une confirmation est demandée à l’enregistrement. Même jour à une autre heure : l’alerte reste orange.
+- **Liste des rdv** remplace « À venir », dans la fiche du patient et du rendez-vous : cochez **À venir**, **Passés** ou les deux. Les rendez-vous annulés y figurent avec la date, l’heure et qui a annulé, patient ou cabinet.
+- **Icône imprimante** sur les listes de rendez-vous. Cochez des lignes pour n’imprimer que celles-là.
+
+**Planning**
+- Cliquer-glisser sur un rendez-vous ne sélectionne plus le texte.
+- **Couleurs de matériel plus pastel**, et bord plus épais autour des rendez-vous mis en évidence.
+
+**Navigation**
+- **Flèches « précédent » et « suivant »** dans les fenêtres et en haut de l’écran (aussi Alt + ← et Alt + →).
+- **Fenêtre masquée** : si vous en ouvrez une autre, elle disparaît. Si une saisie serait perdue, elle revient et demande « Fermer quand même ? ».
+
+**Patients**
+- La liste se réduit à chaque lettre tapée, et se trie par ordre alphabétique des noms.
+- Dans toutes les recherches, les patients qui ont un rendez-vous à venir passent en premier. Les autres portent la mention « inactif ».
+
+**Rappels**
+- **Envoi** : une partie SMS et une partie e-mail.
+- **« Tester l’appli »** est proposé avant l’installation.
+- **Mots des messages** modifiables dans le tableau : choix du format pour les dates, les heures et les noms, zone à remplir pour le cabinet, avec un exemple à côté.
+- **« Toc toc »** : le PC frappe, le téléphone répond (application SMS 1.7, à mettre à jour sur le téléphone).
+
 ## 2.8.0
 
 **Prise de rendez-vous**
