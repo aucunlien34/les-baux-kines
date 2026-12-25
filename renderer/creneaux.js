@@ -374,5 +374,10 @@ function crPanneau(el, c, { dep = null, choisir }) {
   $$('[data-clm]', el).forEach((x) => x.onchange = () => { c.materiels = $$('[data-clm]', el).filter((y) => y.checked).map((y) => y.dataset.clm); if (x.checked) { agMatDuree(el, 'data-clm', '#clDuree'); c.duree = Number($('#clDuree', el).value); } relancer(); });
   if (c.nb > 1 || c.semaines > 1 || c.jusque) { $('#clNb', el).value = String(c.nb); $('#clJusque', el).value = c.jusque; semainesJusque(); }
   dessinerPrats(); dessinerDispos(); chercher();
-  return { relancer: (patientId) => { if (patientId !== undefined) c.patientId = patientId; relancer(); } };
+  return { relancer: (patientId, { duree, materiels } = {}) => {
+    if (patientId !== undefined) c.patientId = patientId;
+    if (duree) { const s = $('#clDuree', el); c.duree = duree; if (![...s.options].some((o) => o.value === String(duree))) s.add(new Option(duree + ' min', duree)); s.value = String(duree); }
+    if (materiels) { c.materiels = [...materiels]; $$('[data-clm]', el).forEach((x) => { x.checked = materiels.includes(x.dataset.clm); }); }
+    relancer();
+  } };
 }

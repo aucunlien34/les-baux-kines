@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 2.11.1
+
+**Prise de rendez-vous**
+- **Chercher un créneau** : chaque créneau choisi **s’ajoute** aux dates déjà posées, rappelées en haut de la recherche avec une croix pour les retirer. Si un jour est déjà pris dans la saisie, l’application demande quel horaire garder.
+- La durée et le matériel choisis dans « Dates et heures » sont repris dans la recherche.
+- **Déplacer** est proposé sur toutes les dates de la liste, en conflit ou non.
+- Les séances déplacées sont **conservées** quand vous changez le nombre de semaines.
+
 ## 2.11.0
 
 **Prise de rendez-vous : une seule fenêtre, deux options**

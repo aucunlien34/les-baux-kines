@@ -1137,6 +1137,10 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .rdv-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
 .rdv-opts [data-opt] { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
 .rdv-opts [data-opt].on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.rdv-pris { margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
+.rdv-pris .chips { max-height: 96px; overflow: auto; }
+.rdv-pris .chip { display: inline-flex; align-items: center; cursor: default; background: var(--surface); color: var(--ink); }
+.rdv-pris .chip button { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .rdv-jours { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; }
 .rdv-jours .ag-jours { min-height: 36px; align-items: center; }
 .rdv-jours select { width: 110px; }
