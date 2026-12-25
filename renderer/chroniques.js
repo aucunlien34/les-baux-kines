@@ -411,7 +411,7 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
     }
     b.innerHTML = '<div class="ag-cherche"><input type="search" id="chCherche" placeholder="Nom, prénom ou téléphone du patient" autocomplete="off"><div class="ag-resultats" id="chRes" hidden></div></div>';
     const choisir = (p) => { patient = p; if (!$('#chMotif', el).value) { const d = agRdvPatient(p.id).filter(agActif).pop(); if (d) $('#chMotif', el).value = d.motif || ''; } blocPatient(); form.verifier(); };
-    bindRecherchePatient($('#chCherche', b), $('#chRes', b), choisir, { nouveau: (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: undefined }, { apres: () => { const d = AG.patients[AG.patients.length - 1]; if (d) choisir(d); } }) });
+    bindRecherchePatient($('#chCherche', b), $('#chRes', b), choisir, { nouveau: (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: undefined }, { apres: (f) => choisir(agPatient(f.id)) }) });
     setTimeout(() => { const i = $('#chCherche', el); if (i) i.focus(); }, 30);
   };
   form = chForm($('#chForm', el), { base, c, patient: () => patient, des });

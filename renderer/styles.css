@@ -1132,3 +1132,21 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .rp-liste th:last-child, .rp-liste td:last-child, .rp-dem th:last-child, .rp-dem td:last-child { text-align: right; width: 1%; white-space: nowrap; }
 .rp-dem { margin-bottom: 12px; }
 .lr-barre .ico-seul { flex: none; }
+
+/* ---------- 2.11.0 : prise de rendez-vous (jours, heures, semaines ; ou recherche) ---------- */
+.rdv-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.rdv-opts [data-opt] { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.rdv-opts [data-opt].on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.rdv-jours { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; }
+.rdv-jours .ag-jours { min-height: 36px; align-items: center; }
+.rdv-jours select { width: 110px; }
+#rdvLignes { margin-top: 10px; }
+.rdv-lg { display: grid; grid-template-columns: 84px 145px 90px minmax(120px, 1fr) 125px 145px 32px; gap: 8px 10px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.rdv-lg + .rdv-lg { margin-top: 6px; }
+.rdv-lg-j { align-self: end; padding-bottom: 8px; }
+.rdv-lg .icon-btn { align-self: end; margin-bottom: 2px; }
+.rdv-lg .field { min-width: 0; margin: 0; }
+.chaque .rdv-lg-s, .chaque .rdv-cal-t, .chaque #rdvSerieConf { display: none; }
+.rdv-cal-t { margin-top: 18px; }
+@media (min-width: 901px) { .rdv-lg + .rdv-lg .field > span { display: none; } }
+@media (max-width: 900px) { .rdv-lg { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } }

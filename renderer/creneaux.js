@@ -234,28 +234,41 @@ function crListe(c) {
 }
 
 // ====================================================================
-// Fenêtre « Nouveau rendez-vous » (bouton « + Rendez-vous ») : cherche les créneaux libres.
-// pre.deplacer : rendez-vous existant à déplacer vers le créneau choisi.
+// Chercher un créneau : dans la fenêtre « Nouveau rendez-vous » (option « Chercher un créneau »),
+// ou dans sa propre fenêtre pour déplacer un rendez-vous (pre.deplacer).
 // ====================================================================
 function ouvrirCreneauLibre(pre = {}) {
+  const dep = pre.deplacer || null;
+  if (!dep) return ouvrirRdv({ patientId: pre.patientId || '', praticienId: pre.praticienId || '', ...(pre.de && pre.de > D.today() ? { date: pre.de } : { date: D.today() }) }, { option: 'cher' });
+  const c = crCriteres({ patientId: dep.patientId, praticienId: dep.praticienId, etat: pre.etat }, dep);
+  let pan = null;
+  const m = modal({
+    title: 'Déplacer le rendez-vous',
+    wide: true,
+    nav: { cle: '', lieu: () => { const x = AG.rdv.find((y) => y.id === dep.id); return x ? ouvrirCreneauLibre({ deplacer: x, etat: c }) : false; }, nom: () => 'Déplacer · ' + agLibelleRdv(dep), patient: () => c.patientId, vide: () => false, signature: () => (AG.rdv.some((x) => x.id === dep.id) ? '' : null), rafraichir: () => pan.relancer() },
+    body: `<div class="notice info" style="margin-top:0"><b>${esc(agLibelleRdv(dep))}</b> : actuellement ${esc(D.long(dep.date))} à ${esc(dep.heure)} avec ${esc(agNomPrat(dep.praticienId))}. Choisissez le nouveau créneau.</div><div id="clPanneau"></div>`,
+    footer: '<button class="btn" data-c>Fermer</button>',
+  });
+  $('[data-c]', m.el).onclick = () => m.close();
+  pan = crPanneau($('#clPanneau', m.el), c, { dep, choisir: (l) => {
+    fenRetirer(m.fen); fenMaj();
+    AGV.date = l[0].date;
+    return deplacerRdv(dep, { date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, materiels: [...c.materiels] });
+  } });
+}
+function crCriteres(pre, dep = null) {
+  const rg = agReglages();
+  return { patientId: pre.patientId || '', prats: pre.praticienId ? [pre.praticienId] : [], dispos: [{ jour: '', type: '', a: '17:00', b: '10:00' }], nb: 1, semaines: 1, duree: dep ? Number(dep.duree) || rg.duree : Number(pre.duree) || rg.duree, de: dep && dep.date > D.today() ? dep.date : pre.de && pre.de > D.today() ? pre.de : D.today(), jusque: '', materiels: dep ? [...(dep.materiels || [])] : [...(pre.materiels || [])], ...(dep ? { sauf: dep.id, actuel: dep.praticienId + dep.date + dep.heure } : {}), ...(pre.etat || {}) };
+}
+// Critères et propositions, dessinés dans « el ». choisir(créneaux) : [{ date, prat, heure }], dans l'ordre
+function crPanneau(el, c, { dep = null, choisir }) {
   const rg = agReglages(), pr = agPraticiens(), [g0, g1] = agBornes();
   const jours = [1, 2, 3, 4, 5, 6, 0].filter((j) => rg.jours.includes(j));
   const heures = []; for (let m = g0; m <= g1; m += 30) heures.push(agHm(m));
-  const dep = pre.deplacer || null; // rendez-vous à déplacer
-  if (dep) pre = { patientId: dep.patientId, praticienId: dep.praticienId, etat: pre.etat };
-  const c = { patientId: pre.patientId || '', prats: pre.praticienId ? [pre.praticienId] : [], dispos: [{ jour: '', type: '', a: '17:00', b: '10:00' }], nb: 1, semaines: 1, duree: dep ? Number(dep.duree) || rg.duree : rg.duree, de: dep && dep.date > D.today() ? dep.date : pre.de && pre.de > D.today() ? pre.de : D.today(), jusque: '', materiels: dep ? [...(dep.materiels || [])] : [], ...(dep ? { sauf: dep.id, actuel: dep.praticienId + dep.date + dep.heure } : {}) };
-  if (pre.etat) Object.assign(c, pre.etat);
   let plus = false;
   const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(String(k))}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
   const hTxt = (h) => h.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ');
-  const m = modal({
-    title: dep ? 'Déplacer le rendez-vous' : 'Nouveau rendez-vous',
-    wide: true,
-    nav: { cle: '', lieu: () => { if (dep && !AG.rdv.some((x) => x.id === dep.id)) return false; if (AGV.selection) { AGV.selection = null; render(); } return ouvrirCreneauLibre({ ...(dep ? { deplacer: AG.rdv.find((x) => x.id === dep.id) } : {}), etat: c }); }, nom: () => { const p = agPatient(c.patientId); return dep ? 'Déplacer · ' + agLibelleRdv(dep) : 'Créneaux libres' + (p ? ' · ' + agNomPatient(p) : ''); }, patient: () => c.patientId, vide: () => !c.patientId && !m.fen.sale, signature: () => (dep && !AG.rdv.some((x) => x.id === dep.id) ? null : ''), rafraichir: () => relancer() },
-    body: `
-      ${dep ? `<div class="notice info" style="margin-top:0"><b>${esc(agLibelleRdv(dep))}</b> : actuellement ${esc(D.long(dep.date))} à ${esc(dep.heure)} avec ${esc(agNomPrat(dep.praticienId))}. Choisissez le nouveau créneau.</div>`
-        : `<div class="cr-intro"><span class="aide">Les créneaux libres s’affichent en bas.</span><button type="button" class="btn" data-manuel>${ico('calplus', 16)}Série de rdv</button></div>
-      <div class="field"><span>Patient <span class="hint">(facultatif : évite les jours où un rendez-vous est déjà pris)</span></span><div id="clPatient"></div></div>`}
+  el.innerHTML = `
       <div class="field" style="margin-top:12px"><span>Kinés <span class="hint">(un ou plusieurs)</span></span>
         <div class="chips" id="clPrats"><button type="button" class="chip" data-clp="">Tous</button>${pr.map((t) => `<button type="button" class="chip" data-clp="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('')}</div></div>
       <div class="field" style="margin-top:12px"><span>Disponibilités du patient <span class="hint">(l’une ou l’autre ; « avant 10 h » : séance terminée à 10 h)</span></span>
@@ -268,24 +281,10 @@ function ouvrirCreneauLibre(pre = {}) {
         <label class="field"><span>À partir du</span><input type="date" id="clDe" value="${esc(c.de)}"></label>
       </div>
       ${rg.materiels.length ? `<div class="field" style="margin-top:12px"><span>Avec le matériel</span><div class="ag-jours">${agCasesMat('data-clm', c.materiels)}</div></div>` : ''}
-      <div id="clRes" class="cr-res" aria-live="polite"></div>`,
-    footer: '<button class="btn" data-c>Fermer</button>',
-  });
-  const el = m.el;
+      <div id="clRes" class="cr-res" aria-live="polite"></div>`;
   let att = 0;
   const relancer = () => { plus = false; clearTimeout(att); att = setTimeout(chercher, 60); };
 
-  const dessinerPatient = () => {
-    const b = $('#clPatient', el), p = agPatient(c.patientId);
-    if (!b) return;
-    if (p) {
-      b.innerHTML = `<div class="ag-patient-carte"><b>${esc(agNomPatient(p))}</b><button type="button" class="btn sm" data-chg>Changer</button></div>`;
-      $('[data-chg]', b).onclick = () => { c.patientId = ''; dessinerPatient(); relancer(); };
-    } else {
-      b.innerHTML = '<div class="ag-cherche"><input type="search" id="clCherche" placeholder="Nom, prénom ou téléphone du patient" autocomplete="off"><div class="ag-resultats" id="clPatRes" hidden></div></div>';
-      bindRecherchePatient($('#clCherche', b), $('#clPatRes', b), (x) => { c.patientId = x.id; dessinerPatient(); relancer(); });
-    }
-  };
   const dessinerPrats = () => $$('[data-clp]', el).forEach((b) => { const on = b.dataset.clp ? c.prats.includes(b.dataset.clp) : !c.prats.length; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   $$('[data-clp]', el).forEach((b) => b.onclick = () => {
     const id = b.dataset.clp;
@@ -323,19 +322,7 @@ function ouvrirCreneauLibre(pre = {}) {
         ${c.semaines > 1 ? `<div class="muted small">${toutes.length} séances, du ${esc(D.fr(toutes[0]))} au ${esc(D.fr(toutes[toutes.length - 1]))}${feries.length ? ` ; rien le ${esc(feries.map(jourMois).join(', '))} (férié)` : ''}${deja.length ? ` ; déjà un rendez-vous le ${esc(deja.map(jourMois).join(', '))}` : ''}</div>` : ''}</div>
       <button type="button" class="btn ${genre === 'exact' ? 'primary' : ''}" data-cr="${genre}|${i}">Choisir</button></div>`;
   };
-  const prendre = (slots) => {
-    const l = slots.sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
-    // Un seul créneau : le rendez-vous s'ouvre par-dessus, « Retour » revient aux propositions
-    if (!dep && l.length === 1) return ouvrirRdv({ date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, patientId: c.patientId, materiels: [...c.materiels] }, { apres: () => m.close() });
-    if (dep) fenRetirer(m.fen); else m.close();
-    fenMaj();
-    AGV.date = l[0].date;
-    if (dep) return deplacerRdv(dep, { date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, materiels: [...c.materiels] });
-    AGV.onglet = 'agenda';
-    AGV.selection = { slots: l, patientId: c.patientId, duree: c.duree, materiels: [...c.materiels] };
-    render();
-    validerSelection();
-  };
+  const prendre = (slots) => choisir(slots.sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)));
   const carteFixe = (p, i) => {
     const toutes = p.l.flatMap((x) => x.dates).sort(), conf = p.l.flatMap((x) => x.conflits).sort((a, b) => a.date.localeCompare(b.date)), feries = [...new Set(p.l.flatMap((x) => x.feries))].sort();
     return `<div class="cr-carte fixe" style="--c:${couleurTitulaire(p.l[0].prat)}"><div class="cr-corps"><div class="cr-kine">${esc(agNomPrat(p.l[0].prat))} <span class="tag cr-conf">${conf.length} conflit${conf.length > 1 ? 's' : ''} sur ${toutes.length}</span></div>
@@ -343,11 +330,8 @@ function ouvrirCreneauLibre(pre = {}) {
         <div class="muted small">${conf.slice(0, 5).map((x) => esc(jourMois(x.date) + ' : ' + x.raison)).join(' ; ')}${conf.length > 5 ? '…' : ''}${feries.length ? ` ; rien le ${esc(feries.map(jourMois).join(', '))} (férié)` : ''}</div></div>
       <button type="button" class="btn" data-crf="${i}">Choisir</button></div>`;
   };
-  // Retour à la fiche de prise de rendez-vous : les dates en conflit y sont signalées, à déplacer
-  const prendreFixe = (p) => {
-    const l = p.l.flatMap((x) => x.dates.map((date) => ({ date, prat: x.prat, heure: agHm(x.m) }))).sort((a, b) => a.date.localeCompare(b.date));
-    ouvrirRdv({ date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, patientId: c.patientId, materiels: [...c.materiels] }, { serie: l, onglet: c.patientId ? 'serie' : '', apres: () => m.close() });
-  };
+  // Les dates en conflit sont signalées dans le calendrier, à déplacer
+  const prendreFixe = (p) => prendre(p.l.flatMap((x) => x.dates.map((date) => ({ date, prat: x.prat, heure: agHm(x.m) }))));
   const chercher = () => {
     const box = $('#clRes', el);
     if (!box || !el.isConnected) return;
@@ -388,14 +372,7 @@ function ouvrirCreneauLibre(pre = {}) {
   $('#clDuree', el).onchange = (e) => { c.duree = Number(e.target.value); relancer(); };
   $('#clDe', el).onchange = (e) => { c.de = e.target.value && e.target.value > D.today() ? e.target.value : D.today(); $('#clJusque', el).min = c.de; if (c.jusque && c.jusque < c.de) c.jusque = $('#clJusque', el).value = ''; semainesJusque(); relancer(); };
   $$('[data-clm]', el).forEach((x) => x.onchange = () => { c.materiels = $$('[data-clm]', el).filter((y) => y.checked).map((y) => y.dataset.clm); if (x.checked) { agMatDuree(el, 'data-clm', '#clDuree'); c.duree = Number($('#clDuree', el).value); } relancer(); });
-  $('[data-c]', el).onclick = () => m.close();
-  const manuel = $('[data-manuel]', el);
-  if (manuel) manuel.onclick = () => {
-    m.close();
-    AGV.onglet = 'agenda';
-    AGV.selection = AGV.selection || { slots: [], patientId: c.patientId, duree: c.duree, materiels: [...c.materiels] };
-    render();
-  };
-  if (pre.etat) { $('#clNb', el).value = String(c.nb); $('#clJusque', el).value = c.jusque; semainesJusque(); }
-  dessinerPatient(); dessinerPrats(); dessinerDispos(); chercher();
+  if (c.nb > 1 || c.semaines > 1 || c.jusque) { $('#clNb', el).value = String(c.nb); $('#clJusque', el).value = c.jusque; semainesJusque(); }
+  dessinerPrats(); dessinerDispos(); chercher();
+  return { relancer: (patientId) => { if (patientId !== undefined) c.patientId = patientId; relancer(); } };
 }

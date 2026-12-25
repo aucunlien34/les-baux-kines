@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 2.11.0
+
+**Prise de rendez-vous : une seule fenêtre, deux options**
+- **Dates et heures** réunit « Rendez-vous » et « Série de séances ». Le créneau cliqué est repris (jour, heure, kiné) : choisissez pendant combien de semaines le reporter.
+- **Un autre jour coché** ajoute une ligne avec sa propre heure, son kiné et son nombre de semaines. Le calendrier et la liste des dates suivent, avec les conflits.
+- **Chercher un créneau** : la recherche s’ouvre dans la même fenêtre. Le créneau ou la série choisie remplit les dates, à ajuster avant d’enregistrer. Le bouton « + Rendez-vous » s’ouvre sur cette option.
+- **Sur le planning** : pour cocher les créneaux directement sur la grille.
+- **Chronique / report auto** : un report par jour coché, chacun à son heure.
+
+**Nouveau patient**
+- Sa fiche complète s’ouvre depuis les deux options. Une fois enregistrée, vous **revenez à la prise de rendez-vous** avec le patient, les dates et les heures déjà saisies.
+- Si le patient existe déjà, l’application vous propose sa fiche.
+
 ## 2.10.0
 
 **Listes de rendez-vous**
