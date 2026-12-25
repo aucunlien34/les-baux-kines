@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 2.12.0
+
+**Nouveau rendez-vous › Dates et heures**
+- **Jours dans l’ordre** : un jour coché se place tout de suite à sa position dans la semaine (lundi, mercredi, vendredi), quel que soit l’ordre des clics.
+- **Bouton « Agenda » sur chaque ligne** : la journée du kiné s’ouvre à la première date de la ligne, horaires libres en vert. Cliquez sur un horaire : vous revenez à la saisie, la ligne est remplie.
+- **Changer de kiné sans quitter l’agenda** : le menu des kinés indique le **nombre de créneaux libres** de chacun ce jour-là. Chaque ligne garde son propre kiné.
+- Avec plusieurs kinés, la liste des dates indique lequel pour chaque rendez-vous.
+
 ## 2.11.2
 
 **Fiabilité**
