@@ -378,32 +378,37 @@ function annoncerAnniversaires() {
 //   nav : fenêtre qu'on peut masquer et où l'on peut revenir { cle, nom(), patient(), vide(), signature(), rouvrir(), rafraichir(), masquer(), afficher() }
 //     signature : ce que la fenêtre affiche ; si elle a changé au retour, la fenêtre est rouverte à jour (null : n'existe plus)
 // Un groupe = une suite de fenêtres ouvertes l'une depuis l'autre : elles se masquent et s'affichent ensemble.
-const FEN = [], FEN_MAX = 3;
+const FEN = [];
 let fenNo = 0, fenClic = null;
 const fenVisibles = () => FEN.filter((f) => !f.masque);
 const fenHaut = () => { const l = fenVisibles(); return l[l.length - 1] || null; };
 const fenMasquees = () => [...new Set(FEN.filter((f) => f.masque).map((f) => f.groupe))].map((g) => { const l = FEN.filter((f) => f.groupe === g); return { groupe: g, l, haut: l.filter((f) => f.nav).pop() || l[l.length - 1] }; });
-const fenBas = () => ($('#fenetres') ? 64 : 10); // place laissée sous le planning
+const fenBas = () => 10; // place laissée sous le planning
 function fenMaj() {
   const l = fenVisibles();
   l.forEach((f, i) => {
     f.ov.classList.toggle('dessous', !!f.nav && l.slice(i + 1).some((g) => g.nav));
     f.ov.querySelector('[data-retour]').hidden = f.boite || i === 0;
   });
-  let b = $('#fenetres');
-  const m = fenMasquees(), barre = !!b;
-  if (!m.length) { if (b) b.remove(); } else {
-    if (!b) { b = document.createElement('div'); b.id = 'fenetres'; b.className = 'fenetres'; document.body.appendChild(b); }
-    b.innerHTML = m.map((x) => `<div class="fen-m"><button type="button" class="fen-voir" data-fen="${x.groupe}" title="Afficher la fenêtre">${ico('oeil', 17)}<span>Afficher</span><b>${esc(x.haut.nav ? x.haut.nav.nom() : 'Fenêtre')}</b></button><button type="button" class="fen-x" data-fenx="${x.groupe}" title="Fermer" aria-label="Fermer">×</button></div>`).join('');
-    b.querySelectorAll('[data-fen]').forEach((x) => x.onclick = () => fenAfficher(Number(x.dataset.fen)));
-    b.querySelectorAll('[data-fenx]').forEach((x) => x.onclick = async () => {
-      const g = Number(x.dataset.fenx), l2 = FEN.filter((f) => f.groupe === g);
-      if (l2.some((f) => f.saisie && f.sale) && !await fenPerdre()) return;
-      l2.forEach(fenRetirer); fenMaj();
-    });
-  }
-  if (barre !== m.length > 0) window.dispatchEvent(new Event('resize'));
+  fenBouton();
   if (typeof agSurligner === 'function') agSurligner();
+}
+// Fenêtre masquée (une seule) : bouton en haut à droite, à gauche des raccourcis ; en plein écran, dans la barre du planning
+function fenBouton() {
+  const m = fenMasquees().pop();
+  let b = $('#fenetre');
+  if (!m) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'fenetre'; b.className = 'fen-m'; }
+  const nom = m.haut.nav ? m.haut.nav.nom() : 'Fenêtre';
+  b.innerHTML = `<button type="button" class="fen-voir" title="Afficher la fenêtre : ${esc(nom)}">${ico('oeil', 17)}<span>Afficher :</span><b>${esc(nom)}</b></button><button type="button" class="fen-x" title="Fermer" aria-label="Fermer">×</button>`;
+  b.querySelector('.fen-voir').onclick = () => fenAfficher(m.groupe);
+  b.querySelector('.fen-x').onclick = async () => {
+    const l = FEN.filter((f) => f.groupe === m.groupe);
+    if (l.some((f) => f.saisie && f.sale) && !await fenPerdre()) return;
+    l.forEach(fenRetirer); fenMaj();
+  };
+  const plein = document.body.classList.contains('ag-plein') && $('#fenPlein');
+  if (plein) plein.appendChild(b); else $('#topnav').before(b);
 }
 // Retirée sans rouvrir ni mettre à jour ce qu'il y a dessous
 function fenRetirer(f) { const i = FEN.indexOf(f); if (i < 0) return; FEN.splice(i, 1); f.ov.remove(); if (f.onClose) f.onClose(); }
@@ -415,8 +420,13 @@ async function fenQuitter(f, tout = false) {
   f.close();
   return true;
 }
-function fenMasquer(f, force = false) {
-  if (!force && fenMasquees().length >= FEN_MAX) { toast('Trois fenêtres sont déjà masquées : fermez-en une.', 'err'); return false; }
+// Une seule fenêtre masquée : la nouvelle remplace l'ancienne. force : le temps de choisir un horaire sur le planning
+async function fenMasquer(f, force = false) {
+  if (!force) {
+    const vieilles = fenMasquees(), l = vieilles.flatMap((x) => x.l);
+    if (l.some((x) => x.saisie && x.sale) && !await ask({ title: 'Remplacer la fenêtre masquée ?', message: `<b>${esc(vieilles.map((x) => (x.haut.nav ? x.haut.nav.nom() : 'Fenêtre')).join(', '))}</b> : les modifications non enregistrées seront perdues.`, ok: 'Remplacer', danger: true, focusCancel: true })) return false;
+    l.forEach(fenRetirer);
+  }
   FEN.filter((x) => x.groupe === f.groupe).forEach((x) => { x.defile = x.ov.querySelector('.body').scrollTop; x.masque = true; x.ov.hidden = true; if (x.nav && x.nav.masquer) x.nav.masquer(); });
   fenMaj();
   // Retour à l'agenda, si l'on est dans la liste des patients
@@ -425,7 +435,7 @@ function fenMasquer(f, force = false) {
 }
 function fenAfficher(groupe) {
   const haut = fenHaut();
-  if (typeof AGX !== 'undefined' && AGX.deplacer) { AGX.deplacer = null; if (S.view === 'agenda') render(); }
+  if (typeof AGX !== 'undefined' && AGX.deplacer) { Object.assign(AGV, AGX.deplacer.avant); AGX.deplacer = null; if (S.view === 'agenda') render(); }
   FEN.filter((x) => x.groupe === groupe && x.masque).forEach((x) => { FEN.splice(FEN.indexOf(x), 1); FEN.push(x); x.masque = false; if (haut) x.groupe = haut.groupe; document.body.appendChild(x.ov); x.ov.hidden = false; x.ov.querySelector('.body').scrollTop = x.defile || 0; });
   fenMaj();
   fenVerifier();

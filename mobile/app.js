@@ -424,6 +424,9 @@ async function installerAppli() {
   try { if ((await i.userChoice).outcome === 'accepted' && $('#insBloc')) $('#insBloc').remove(); } catch {}
 }
 
+// Hors du Wi-Fi du cabinet, la liaison passe par Tailscale : ouvrir l'appli (Android), ou sa fiche dans l'App Store (iPhone)
+const aTailscale = () => { try { return !!localStorage.getItem(TS_ADR) || lireHotes().some((h) => /^100\./.test(h)); } catch { return false; } };
+const boutonTailscale = () => `<a class="btn large" id="ouvrirTs" href="${IOS ? 'https://apps.apple.com/fr/app/tailscale/id1470499037' : 'intent://ouvrir#Intent;package=com.tailscale.ipn;end'}">Ouvrir Tailscale</a>`;
 // PC injoignable : nouvel essai automatique toutes les 5 secondes
 function ecranInjoignable(e) {
   entete('Les Baux Kinés', '', false, false);
@@ -436,6 +439,7 @@ function ecranInjoignable(e) {
       <li>Ailleurs (4G/5G, domicile) : l’appli <b>Tailscale</b> doit être activée sur le téléphone.</li>
       <li><b>Les Baux Kinés</b> doit être ouvert sur un des PC du cabinet.</li></ul></div>` : ''}
     ${e.reseau && lienTailscale() ? `<a class="btn primary large" id="viaTs" href="${esc(lienTailscale())}">Se connecter par Tailscale</a>` : ''}
+    ${e.reseau && e.acces !== 'denied' && aTailscale() ? boutonTailscale() : ''}
     <button class="btn large" id="reessayer">Réessayer maintenant</button>`;
   $('#reessayer').onclick = demarrer;
   let n = 5;
@@ -483,7 +487,7 @@ function ecranAssociation(code, msg) {
     } catch (e) {
       b.disabled = false; b.textContent = 'Associer';
       if (HEB && e.acces === 'inconnu') { S.code = c; return ecranAutreNavigateur(); }
-      $('#msg').innerHTML = `<div class="notice err">${esc(e.acces === 'denied' ? 'Accès au réseau local refusé : autorisez-le dans Chrome (⋮ › Paramètres › Paramètres des sites › Réseau local).' : e.reseau ? 'Le PC ne répond pas : vérifiez que le téléphone est sur le Wi-Fi du cabinet, ou que Tailscale est activé.' : e.message)}</div>`;
+      $('#msg').innerHTML = `<div class="notice err">${esc(e.acces === 'denied' ? 'Accès au réseau local refusé : autorisez-le dans Chrome (⋮ › Paramètres › Paramètres des sites › Réseau local).' : e.reseau ? 'Le PC ne répond pas : vérifiez que le téléphone est sur le Wi-Fi du cabinet, ou que Tailscale est activé.' : e.message)}</div>${e.reseau && e.acces !== 'denied' && aTailscale() ? boutonTailscale() : ''}`;
     }
   };
 }

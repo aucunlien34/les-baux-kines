@@ -8,12 +8,16 @@
 const RP_SMS = 'Bonjour {civilite} {nom}, rappel de votre rendez-vous de kinésithérapie {jour} à {heure} avec {kine}. En cas d\'imprévu, merci de prévenir au {tel}. {cabinet}';
 // Ancien texte proposé : « ê » et « ’ » n'existent pas dans l'alphabet des SMS, le message comptait pour 3 SMS au lieu de 2
 const RP_SMS_ANCIEN = 'Bonjour {civilite} {nom}, rappel de votre rendez-vous de kinésithérapie {jour} à {heure} avec {kine}. En cas d’empêchement, merci de prévenir au {tel}. {cabinet}';
+const RP_ORDO = 'Bonjour {civilite} {nom}, vos séances de kinésithérapie touchent à leur fin. Pour continuer, pensez à faire renouveler votre ordonnance. {cabinet}';
+// Mots remplacés dans les messages ; réglables dans « Envoi » (id du champ), les autres viennent du rendez-vous
+const RP_CODES = [['cabinet', 'Nom du cabinet', 'rpCab'], ['tel', 'Téléphone du cabinet', 'rpTel'], ['adresse', 'Adresse du cabinet', 'rpAdr'], ['civilite', 'Civilité'], ['nom', 'Nom du patient'], ['prenom', 'Prénom du patient'], ['jour', 'Jour du rendez-vous'], ['date', 'Date courte'], ['heure', 'Heure'], ['kine', 'Kiné']];
+const rpCode = (k) => `<code class="rp-code">{${k}}</code>`;
 const RP_SUJET = 'Rappel : rendez-vous de kinésithérapie {jour} à {heure}';
 const RP_MAIL = 'Bonjour {civilite} {nom},\n\nNous vous rappelons votre rendez-vous de kinésithérapie :\n\n    {jour} à {heure}\n    avec {kine}\n\nEn cas d’empêchement, merci de nous prévenir au plus tôt au {tel}.\n\nÀ bientôt,\n{cabinet}\n{adresse}';
 
 function rpReglages() {
   const s = S.data.settings.rappels && typeof S.data.settings.rappels === 'object' ? S.data.settings.rappels : {};
-  return { cabinet: 'Les Baux Kinés', tel: '', adresse: '', delai: 1, heure: '10:00', mail: false, sms: false, smsHeure: '10:00', smsPaquet: 20, smsIntervalle: 30, smsSoir: '20:30', sujet: RP_SUJET, modeleMail: RP_MAIL, modeleSms: RP_SMS, ...s, ...(s.modeleSms === RP_SMS_ANCIEN ? { modeleSms: RP_SMS } : {}) };
+  return { cabinet: 'Les Baux Kinés', tel: '', adresse: '', delai: 1, heure: '10:00', mail: false, sms: false, smsHeure: '10:00', smsPaquet: 20, smsIntervalle: 30, smsSoir: '20:30', sujet: RP_SUJET, modeleMail: RP_MAIL, modeleSms: RP_SMS, modeleOrdo: RP_ORDO, ...s, ...(s.modeleSms === RP_SMS_ANCIEN ? { modeleSms: RP_SMS } : {}) };
 }
 function rpCompte() {
   const c = S.data.settings.rappelsMail && typeof S.data.settings.rappelsMail === 'object' ? S.data.settings.rappelsMail : {};
@@ -292,9 +296,36 @@ async function rpSurveiller() {
 }
 const rpDelaiSms = () => (RPX.reliee ? 'il part tout de suite' : 'le téléphone n’est pas relié, il partira à son retour');
 
+// Appli SMS du téléphone du cabinet : liaison ouverte, ou contact récent
+const rpAppliRepond = () => !!RPX.smsApp && (RPX.reliee || Date.now() - Date.parse(RPX.smsApp.vu) < 6 * 60000);
+// Le téléphone joue un son et répond ; le PC confirme par une coche et un son
+async function rpTestAppli(b) {
+  if (b.disabled) return;
+  const id = uid(), debut = Date.now(), depart = new Date(debut).toISOString();
+  RPX.test = { id, le: debut, fait: 0 };
+  b.disabled = true; b.textContent = 'Test en cours…';
+  await api.mobileReveil().catch(() => {});
+  while (!RPX.test.fait && Date.now() - debut < 20000 && RPX.test.id === id) await new Promise((r) => setTimeout(r, 250));
+  const ok = !!RPX.test.fait, vu = RPX.smsApp && RPX.smsApp.vu >= depart;
+  RPX.test.fini = true;
+  if (ok) { agSon([[660, 0], [990, 0.14]]); b.classList.add('rp-test-ok'); b.textContent = '✓ L’appli répond'; }
+  else if (vu) { b.textContent = 'L’appli répond, sans son'; toast('L’appli répond. Le son demande la version 1.6 de l’appli SMS.', 'alerte'); }
+  else { b.textContent = 'Pas de réponse'; toast('Le téléphone n’a pas répondu : vérifiez qu’il est allumé et connecté, et que l’envoi automatique est activé dans l’appli.', 'err'); }
+  setTimeout(() => { if (!b.isConnected) return; b.disabled = false; b.classList.remove('rp-test-ok'); b.textContent = 'Tester l’appli'; }, 6000);
+}
+const rpTestDemande = () => (RPX.test && !RPX.test.fait && !RPX.test.fini && Date.now() - RPX.test.le < 30000 ? RPX.test.id : '');
+// Patients encore à prévenir d'une annulation, avec leur numéro
+function rpTelsAPrevenir(x) {
+  const l = x.patients.filter((g) => g.etat.appel && g.p);
+  if (!l.length) return '';
+  const tels = (g) => [g.p.tel, g.p.tel2].filter(Boolean).map((t) => agTelLien(g.p, t)).join(' ') || '<span class="muted">pas de téléphone</span>';
+  return `<div class="rp-aprev small">${l.slice(0, 8).map((g) => `<span>${x.patients.length > 1 ? `<b>${esc(agNomPatient(g.p))}</b> ` : ''}${tels(g)}</span>`).join('')}${l.length > 8 ? `<span class="muted">et ${l.length - 8} autres</span>` : ''}</div>`;
+}
+
 async function ouvrirRappels(ongletInitial) {
   if (fenReprendre('rappels', ongletInitial)) return;
   const rg = rpReglages(), c = rpCompte();
+  RPX.reliee = await api.mobileReliee().catch(() => false);
   const aMdp = await api.secretHas('smtp').catch(() => false);
   const cats = [['liste', 'À envoyer', 'sms', rpNonAvertis().length], ['annulations', 'Annulations', 'calx', aiAAppeler()], ['historique', 'Historique', 'history'], ['reglages', 'Envoi', 'gear'], ['messages', 'Messages', 'crayon'], ['compte', 'Compte e-mail', 'message']];
   const m = modal({
@@ -307,7 +338,7 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
         <div class="row" style="gap:18px;flex-wrap:wrap">
           <label class="check"><input type="checkbox" id="rpMail" ${rg.mail ? 'checked' : ''}> <span><b>Rappels par e-mail</b> (envoyés par le PC)</span></label>
           <label class="check"><input type="checkbox" id="rpSms" ${rg.sms ? 'checked' : ''}> <span><b>Rappels par SMS</b> (envoyés par le téléphone du cabinet)</span></label>
-          <button type="button" class="btn sm" data-testsms>Envoyer un SMS de test…</button>
+          <button type="button" class="btn sm" data-testsms>Envoyer un SMS de test…</button><button type="button" class="btn sm" data-qrsms>Installer ou connecter l’appli SMS</button>
         </div>
         <div class="grid3" style="margin-top:10px">
           <label class="field"><span>Premier paquet de SMS à</span><input type="time" id="rpSmsHeure" value="${esc(rg.smsHeure)}" step="900"></label>
@@ -318,13 +349,18 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
           <label class="field"><span>Quand</span><select id="rpDelai">${[1, 2, 3].map((d) => `<option value="${d}" ${Number(rg.delai) === d ? 'selected' : ''}>${d === 1 ? 'la veille du rendez-vous' : d + ' jours avant'}</option>`).join('')}</select></label>
           <label class="field"><span>Heure d’envoi des e-mails</span><input type="time" id="rpHeure" value="${esc(rg.heure)}" step="900"></label>
           <label class="field"><span>SMS non partis pour le lendemain : envoi à</span><input type="time" id="rpSmsSoir" value="${esc(rg.smsSoir)}" step="900"></label>
-          <label class="field"><span>Nom du cabinet (signature)</span><input type="text" id="rpCab" value="${esc(rg.cabinet)}"></label>
-          <label class="field"><span>Téléphone du cabinet</span><input type="tel" id="rpTel" value="${esc(rg.tel)}" placeholder="04 90 …"></label>
-          <label class="field"><span>Adresse</span><input type="text" id="rpAdr" value="${esc(rg.adresse)}"></label>
         </div>
+        <h4 class="ag-rg-t" style="margin-top:18px">Mots des messages</h4>
+        <div class="grid3">
+          <label class="field"><span>Nom du cabinet ${rpCode('cabinet')}</span><input type="text" id="rpCab" value="${esc(rg.cabinet)}"></label>
+          <label class="field"><span>Téléphone du cabinet ${rpCode('tel')}</span><input type="tel" id="rpTel" value="${esc(rg.tel)}" placeholder="04 90 …"></label>
+          <label class="field"><span>Adresse ${rpCode('adresse')}</span><input type="text" id="rpAdr" value="${esc(rg.adresse)}"></label>
+        </div>
+        <table class="list rp-codes"><thead><tr><th>Mot</th><th>Remplacé par</th><th>Exemple</th></tr></thead><tbody id="rpCodes"></tbody></table>
       </section><section data-rg-cat="messages"><h4 class="ag-rg-t">Messages</h4>
-        <p class="hint" style="margin-top:-4px">Mots remplacés : {civilite} {nom} {prenom} {jour} {date} {heure} {kine} {cabinet} {tel} {adresse}.</p>
+        <div class="rp-mots" aria-label="Insérer un mot dans le message">${RP_CODES.map(([k, l]) => `<button type="button" class="chip" data-code="${k}" title="Insérer : ${esc(l)}">{${k}} <span class="muted">${esc(l)}</span></button>`).join('')}</div>
         <label class="field"><span>SMS <span class="muted small" id="rpSmsNb"></span></span><textarea id="rpModSms" rows="3">${esc(rg.modeleSms)}</textarea></label>
+        <label class="field" style="margin-top:8px"><span>SMS de renouvellement d’ordonnance</span><textarea id="rpModOrdo" rows="3">${esc(rg.modeleOrdo)}</textarea></label>
         <label class="field" style="margin-top:8px"><span>Objet de l’e-mail</span><input type="text" id="rpSujet" value="${esc(rg.sujet)}"></label>
         <label class="field" style="margin-top:8px"><span>E-mail</span><textarea id="rpModMail" rows="9">${esc(rg.modeleMail)}</textarea></label>
         <button class="link-btn small" data-defaut>Revenir aux messages proposés</button>
@@ -345,25 +381,36 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
       </section>`, 'Rappels')}`,
     footer: '<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok hidden>Enregistrer</button>',
   });
-  m.el.addEventListener('click', (e) => { if (e.target.closest('[data-qrsms]')) rpQrAppliSms(); if (e.target.closest('[data-testsms]')) rpTestSms(); });
+  m.el.addEventListener('click', (e) => { if (e.target.closest('[data-qrsms]')) rpQrAppliSms(); if (e.target.closest('[data-testappli]')) rpTestAppli(e.target.closest('[data-testappli]')); if (e.target.closest('[data-testsms]')) rpTestSms(); });
   const el = m.el;
   const montrer = agMenuLier(el, 'reglages', (o) => {
     $('[data-ok]', el).hidden = !['reglages', 'messages', 'compte'].includes(o);
     if (o === 'liste') renderListe();
+    if (o === 'reglages') dessinerCodes();
     if (o === 'historique') rpRenderHisto($('#rpHisto', el));
     if (o === 'annulations') renderAnnul();
   });
   const onglet = (o) => montrer(o);
+  // Mots {…} : exemple avec le prochain rendez-vous, et insertion dans le message en cours
+  function exempleRdv() { return AG.rdv.find((r) => r.type !== 'perso' && agActif(r) && r.date > D.today() && agPatient(r.patientId)); }
+  function dessinerCodes() {
+    const x = exempleRdv();
+    $('#rpCodes', el).innerHTML = RP_CODES.map(([k, l, champ]) => `<tr><td>${rpCode(k)}</td><td>${esc(l)}</td><td class="muted">${esc((champ ? $('#' + champ, el).value : x ? rpTexte(`{${k}}`, x) : '') || '—')}</td></tr>`).join('');
+  }
+  ['#rpCab', '#rpTel', '#rpAdr'].forEach((s) => $(s, el).addEventListener('input', dessinerCodes));
+  let champMsg = $('#rpModSms', el);
+  ['#rpModSms', '#rpModOrdo', '#rpSujet', '#rpModMail'].forEach((s) => $(s, el).addEventListener('focus', (e) => { champMsg = e.target; }));
+  $$('[data-code]', el).forEach((b) => b.onclick = () => { champMsg.focus(); champMsg.setRangeText(`{${b.dataset.code}}`, champMsg.selectionStart, champMsg.selectionEnd, 'end'); m.fen.sale = true; compteSms(); });
   // Annulations par le cabinet : qui est prévenu, qui ne l'est pas
   function renderAnnul() {
     const ops = aiOperations(), box = $('#rpAnnul', el);
-    box.innerHTML = '<h4 class="ag-rg-t">Annulations</h4>' + (ops.length ? `<div class="ai-liste suivi">${ops.map((x) => `<div class="ai-l"><div class="ai-p"><b>${x.patients.length > 1 ? esc(aiTitre(x)) : esc(agNomPatient(x.patients[0].p))}</b><div class="muted small">${x.patients.length > 1 ? `${x.rdvs.length} rendez-vous, ${x.patients.length} patients` : esc(x.rdvs.map((r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure).join(', ') + ' · ' + agNomPrat(x.prat))}</div></div>
+    box.innerHTML = '<h4 class="ag-rg-t">Annulations</h4>' + (ops.length ? `<div class="ai-liste suivi">${ops.map((x) => `<div class="ai-l kine" style="--c:${couleurTitulaire(x.prat)}"><div class="ai-p"><span class="rp-kine" style="color:${agEncre(couleurTitulaire(x.prat))}">${esc(nomCourt(P.get(x.prat)))}</span> <b>${x.patients.length > 1 ? esc(D.range(x.du, x.au)) : esc(agNomPatient(x.patients[0].p))}</b><div class="muted small">${x.patients.length > 1 ? `${x.rdvs.length} rendez-vous, ${x.patients.length} patients` : esc(x.rdvs.map((r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure).join(', '))}</div>${rpTelsAPrevenir(x)}</div>
       <span class="rp-h-et ${x.appels ? 'non' : x.attente ? 'cours' : 'envoye'}">${x.appels ? `${x.appels} à prévenir` : x.attente ? 'envoi en cours' : x.patients.length > 1 ? 'tous prévenus' : esc(x.patients[0].etat.texte)}</span><button type="button" class="btn sm" data-aop="${esc(x.op)}">Voir</button></div>`).join('')}</div>` : '<p class="muted">Aucune annulation par le cabinet ces 29 derniers jours.</p>');
     $$('[data-aop]', box).forEach((b) => b.onclick = () => { m.close(); ouvrirSuiviAbsence(b.dataset.aop); });
   }
   const compteSms = () => { const x = AG.rdv.find((r) => r.type !== 'perso' && r.date > D.today() && agPatient(r.patientId)); $('#rpSmsNb', el).textContent = `(environ ${rpNbTxt(x ? rpTexte($('#rpModSms', el).value, x) : $('#rpModSms', el).value)} par patient)`; };
   $('#rpModSms', el).oninput = compteSms; compteSms();
-  $('[data-defaut]', el).onclick = () => { $('#rpModSms', el).value = RP_SMS; $('#rpSujet', el).value = RP_SUJET; $('#rpModMail', el).value = RP_MAIL; compteSms(); };
+  $('[data-defaut]', el).onclick = () => { $('#rpModSms', el).value = RP_SMS; $('#rpModOrdo', el).value = RP_ORDO; $('#rpSujet', el).value = RP_SUJET; $('#rpModMail', el).value = RP_MAIL; compteSms(); };
 
   // Liste, nombre du menu et écran en dessous (cloche de l'agenda, accueil)
   function apresEffacer() {
@@ -391,14 +438,14 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
       if (canal === 'sms' && !fait && x.r.rappelSmsErreur) return `<span style="color:var(--danger)" title="${esc(x.r.rappelSmsErreur)}">échec${(Number(x.r.rappelSmsEssais) || 0) >= 3 ? ' (abandonné)' : ', nouvel essai'}</span>`;
       if (canal === 'sms' && fait && x.r.rappelSmsEtat === 'recu') return '<span class="rp-ok" title="Accusé de réception du téléphone du patient">✓✓ reçu</span>';
       if (canal === 'sms' && fait && x.r.rappelSmsEtat === 'nonrecu') return `<span style="color:var(--danger)" title="${esc(x.r.rappelSmsErreur || '')}">✗ non reçu</span>`;
-      return fait ? `<span class="rp-ok" title="Envoyé le ${esc(D.fr(agLocal(fait).slice(0, 10)))} à ${esc(agLocal(fait).slice(11, 16))}">✓ envoyé à ${esc(agLocal(fait).slice(11, 16))}</span>` : contact ? `<span class="rp-att">${canal === 'sms' ? (x.libere ? 'en cours d’envoi' : 'à ' + esc(heureSms.get(x.r.id) || r0.smsHeure)) : rpMinutes(new Date()) >= agMin(r0.heure) ? 'en cours d’envoi' : 'à ' + esc(r0.heure)}</span>` : `<span class="muted">${canal === 'mail' ? 'pas d’e-mail' : 'pas de portable'}</span>`;
+      return fait ? `<span class="rp-ok" title="Envoyé le ${esc(D.fr(agLocal(fait).slice(0, 10)))} à ${esc(agLocal(fait).slice(11, 16))}">✓ envoyé à ${esc(agLocal(fait).slice(11, 16))}</span>` : contact ? `<span class="rp-att">${canal === 'sms' ? (x.libere ? 'en cours d’envoi' : 'à ' + esc(heureSms.get(x.r.id) || r0.smsHeure)) : rpMinutes(new Date()) >= agMin(r0.heure) ? 'en cours d’envoi' : 'à ' + esc(r0.heure)}</span>` : `<span class="muted">${canal === 'mail' ? 'pas d’e-mail' : 'pas de portable'}</span>${canal === 'sms' ? ' ' + [x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ') : ''}`;
     };
     const nbMail = mails.filter((x) => !x.fait && x.contact).length, nbSms = smss.filter((x) => !x.fait && x.contact).length;
     box.innerHTML = `
       ${r0.mail ? `<div class="notice ${c0.actif ? 'info' : 'warn'}">${c0.actif ? `E-mails envoyés automatiquement par ce PC chaque jour à partir de ${esc(r0.heure)}.` : 'Les e-mails sont envoyés par le PC du cabinet choisi dans les réglages (pas par celui-ci).'}
         ${RPX.derniereErreur ? `<br><b style="color:var(--danger)">Dernière erreur : ${esc(RPX.derniereErreur)}</b>` : ''}
         ${c0.actif && nbMail ? ` <button class="btn sm primary" data-envoyer>Envoyer les ${nbMail} e-mail${nbMail > 1 ? 's' : ''} maintenant</button>` : ''}</div>` : ''}
-      ${r0.sms ? (() => { const pk = rpPaquetsSms(); return `<div class="notice info">SMS : ${pk.nbPaquets ? `${pk.nbPaquets} paquet${pk.nbPaquets > 1 ? 's' : ''} (premiers rendez-vous d’abord), à partir de ${esc(r0.smsHeure)}. ` : ''}${pk.aEnvoyer.length ? `<b>${pk.aEnvoyer.length} SMS prêt${pk.aEnvoyer.length > 1 ? 's' : ''}</b> à envoyer depuis <b>Rappels SMS</b> sur le téléphone du cabinet.` : `${nbSms} à envoyer.`}${pk.prochain ? ` Prochain paquet à ${esc(pk.prochain)}.` : ''}<br>${RPX.smsApp ? `<b>Appli Android du cabinet</b>${RPX.smsApp.version ? ' (version ' + esc(RPX.smsApp.version) + ')' : ' (version 1.2 ou plus ancienne)'} : envoi automatique, dernier contact à ${esc(agLocal(RPX.smsApp.vu).slice(11, 16))}${RPX.smsApp.telephone ? ' (' + esc(RPX.smsApp.telephone) + ')' : ''}.${smsAppliEnRetard(RPX.smsApp.version || '1.2') ? ` <b>Version ${esc(S.info.smsAppli)} à installer</b> : ${RPX.smsApp.version ? 'touchez la notification sur le téléphone' : 'une fois par le QR code, puis elle se mettra à jour seule'}.` : ''}` : 'Appli Android du cabinet pas encore connectée à ce PC.'} <button type="button" class="btn sm" data-qrsms>Installer ou connecter l’appli SMS</button> <button type="button" class="btn sm" data-testsms>SMS de test…</button></div>`; })() : ''}
+      ${r0.sms ? (() => { const pk = rpPaquetsSms(); return `<div class="notice info">SMS : ${pk.nbPaquets ? `${pk.nbPaquets} paquet${pk.nbPaquets > 1 ? 's' : ''} (premiers rendez-vous d’abord), à partir de ${esc(r0.smsHeure)}. ` : ''}${pk.aEnvoyer.length ? `<b>${pk.aEnvoyer.length} SMS prêt${pk.aEnvoyer.length > 1 ? 's' : ''}</b> à envoyer depuis <b>Rappels SMS</b> sur le téléphone du cabinet.` : `${nbSms} à envoyer.`}${pk.prochain ? ` Prochain paquet à ${esc(pk.prochain)}.` : ''}<br>${RPX.smsApp ? `<b>Appli Android du cabinet</b>${RPX.smsApp.version ? ' (version ' + esc(RPX.smsApp.version) + ')' : ' (version 1.2 ou plus ancienne)'} : ${rpAppliRepond() ? 'connectée' : 'ne répond pas'}, dernier contact à ${esc(agLocal(RPX.smsApp.vu).slice(11, 16))}${RPX.smsApp.telephone ? ' (' + esc(RPX.smsApp.telephone) + ')' : ''}.${smsAppliEnRetard(RPX.smsApp.version || '1.2') ? ` <b>Version ${esc(S.info.smsAppli)} à installer</b> : ${RPX.smsApp.version ? 'touchez la notification sur le téléphone' : 'une fois par le QR code, puis elle se mettra à jour seule'}.` : ''}` : 'Appli Android du cabinet pas encore connectée à ce PC.'} ${rpAppliRepond() ? '<button type="button" class="btn sm" data-testappli>Tester l’appli</button>' : '<button type="button" class="btn sm" data-qrsms>Installer ou connecter l’appli SMS</button>'}</div>`; })() : ''}
       ${r0.sms ? rpFileHTML() : ''}
       ${(() => { const na = rpNonAvertis(); return na.length ? `<div class="rp-appeler"><table class="list"><thead><tr><th>Rendez-vous</th><th>${na.length} patient${na.length > 1 ? 's' : ''} à appeler</th><th>Téléphone</th><th>Raison</th><th><button type="button" class="btn sm" data-purger title="Vider la liste">Purger</button></th></tr></thead><tbody>
         ${na.map((x) => `<tr><td>${esc(capitaliser(D.dayShort(x.r.date)))} ${esc(x.r.heure)}</td><td><b>${esc(agNomPatient(x.p))}</b></td><td>${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')}</td><td class="small">${esc(x.raison)}</td>
@@ -429,7 +476,7 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
     S.data.settings.rappels = { ...rpReglages(), mail: $('#rpMail', el).checked, sms: $('#rpSms', el).checked, delai: Number($('#rpDelai', el).value), heure: $('#rpHeure', el).value || '10:00',
       smsHeure: $('#rpSmsHeure', el).value || '10:00', smsSoir: $('#rpSmsSoir', el).value, smsPaquet: Math.max(1, Number($('#rpSmsPaquet', el).value) || 20), smsIntervalle: Number($('#rpSmsInt', el).value) || 30,
       cabinet: $('#rpCab', el).value.trim(), tel: $('#rpTel', el).value.trim(), adresse: $('#rpAdr', el).value.trim(),
-      modeleSms: $('#rpModSms', el).value.trim() || RP_SMS, sujet: $('#rpSujet', el).value.trim() || RP_SUJET, modeleMail: $('#rpModMail', el).value.trim() || RP_MAIL };
+      modeleSms: $('#rpModSms', el).value.trim() || RP_SMS, modeleOrdo: $('#rpModOrdo', el).value.trim() || RP_ORDO, sujet: $('#rpSujet', el).value.trim() || RP_SUJET, modeleMail: $('#rpModMail', el).value.trim() || RP_MAIL };
     S.data.settings.rappelsMail = lireCompte();
     const mdp = $('#rpPass', el).value;
     if (mdp) await api.secretSet('smtp', mdp);
@@ -457,17 +504,18 @@ function rappelsMobile(d) {
     if (d.client === 'android') localStorage.setItem(RP_PC, String(Date.now()));
     if (d.client === 'android') RPX.smsApp = { vu: agNow(), telephone: d.telephone || '', version: String(d.version || '') };
     const demandes = rpEnvoisSms();
-    if (!rg.sms && !demandes.length) return { actif: false, liste: [], adresses: String(d.pcAdresses || '') };
+    if (!rg.sms && !demandes.length) return { actif: false, liste: [], test: d.client === 'android' ? rpTestDemande() : '', adresses: String(d.pcAdresses || '') };
     const pk = rg.sms ? rpPaquetsSms() : { items: [], aEnvoyer: [], prochain: '', nbPaquets: 0 };
     // Limite de 30 SMS en 30 minutes : ce qui dépasse n'est pas encore libéré ; « Envoyer maintenant » passe devant
     const t = Date.now(), plan = rpPlanSms(t, pk.aEnvoyer), tot = [...plan.values()].filter((h) => h > t), suite = tot.length ? rpHeureDe(Math.min(...tot)) : '';
     const regler = (x) => { const h = plan.get(x.id), o = rpObjet(x.id) || {}; return { ...x, texte: rpSmsPropre(x.texte), force: !!o.smsForce && !x.fait, ...(d.client === 'android' && h > t ? { libere: false, heurePaquet: rpHeureDe(h) } : {}) }; };
-    return { actif: true, prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: RP_LIMITE, adresses: String(d.pcAdresses || ''),
+    return { actif: true, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: RP_LIMITE, adresses: String(d.pcAdresses || ''),
       liste: demandes.concat(pk.items.map((x) => ({ id: x.r.id, date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: agNomPatient(x.p), tel: x.contact, kine: nomCourt(P.get(x.r.praticienId)), texte: rpTexte(rg.modeleSms, x.r), fait: x.fait || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))).map(regler).sort((a, b) => b.force - a.force) };
   }
   if (d.action === 'rappelsHistorique') return { jours: RP_HJ, liste: rpHistoSms(RP_HJ) };
   // Envoi depuis un autre téléphone (navigateur) : ne compte pas dans la limite de celui du cabinet
   if (d.action === 'rappelSmsFait') return rpMarquer([d.id], 'sms', d.client === 'android').then((n) => ({ ok: true, n }));
+  if (d.action === 'rappelsTest') { if (RPX.test && RPX.test.id === d.id) RPX.test.fait = Date.now(); return { ok: true }; }
   if (d.action === 'rappelsAlerte') {
     // Android attend une confirmation sur le téléphone du cabinet
     if (Date.now() - RPX.alerte > 60000) {
@@ -780,28 +828,30 @@ function rpChoixHTML(l) {
 }
 
 // SMS « à compléter » envoyé par le téléphone du cabinet (clic sur le numéro du patient)
-function ouvrirSmsLibre(p, tel0) {
+// pret : { titre, texte, envoye() } → message proposé, à envoyer tel quel ou à modifier
+function ouvrirSmsLibre(p, tel0, pret = null) {
   const tel = rpMobileNum(tel0) || rpMobile(p);
   if (!tel) return toast('Pas de numéro de portable pour ce patient.', 'err');
-  const modele = rpTexteLibre(p);
+  const modele = pret ? pret.texte : rpTexteLibre(p);
   const m = modal({
-    title: 'SMS à ' + agNomPatient(p),
-    body: `<p class="muted small" style="margin-top:0">Envoyé par le téléphone du cabinet au <b>${esc(agTel(tel))}</b>. Complétez le message :</p>
+    title: pret ? pret.titre : 'SMS à ' + agNomPatient(p),
+    body: `<p class="muted small" style="margin-top:0">Envoyé par le téléphone du cabinet au <b>${esc(agTel(tel))}</b>.${pret ? '' : ' Complétez le message :'}</p>
       <textarea id="slTxt" rows="7" style="width:100%"></textarea><div class="muted small" id="slNb"></div>`,
     footer: '<button class="btn" data-copie>📋 Copier</button><span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Envoyer</button>',
   });
   const el = m.el, ta = $('#slTxt', el);
   ta.value = modele;
-  const pos = modele.indexOf('\n\n') + 2;
+  const pos = pret ? modele.length : modele.indexOf('\n\n') + 2;
   setTimeout(() => { ta.focus(); ta.setSelectionRange(pos, pos); }, 30);
   const nb = () => { $('#slNb', el).textContent = `${rpNbTxt(ta.value)} · compteur : ${rpCompteur()} / ${RP_LIMITE} en 30 min`; };
   ta.oninput = nb; nb();
   $('[data-c]', el).onclick = () => m.close();
   $('[data-copie]', el).onclick = async () => { try { await api.copyText(ta.value); toast('Message copié.', 'ok'); } catch {} };
   $('[data-ok]', el).onclick = async () => {
-    if (ta.value.replace(/\s+/g, ' ').trim() === modele.replace(/\s+/g, ' ').trim()) return toast('Complétez le message avant de l’envoyer.', 'err');
+    if (!ta.value.trim()) return toast('Le message est vide.', 'err');
+    if (!pret && ta.value.replace(/\s+/g, ' ').trim() === modele.replace(/\s+/g, ' ').trim()) return toast('Complétez le message avant de l’envoyer.', 'err');
     const b = $('[data-ok]', el); b.disabled = true;
-    try { const r = await rpEnvoyerListe(p, 'cabinetSms', ta.value, agMoiNom(), tel); m.close(); if (r.id && rpDepasse([r.id])) await rpLimite(); else toast(r.message, 'ok'); }
+    try { const r = await rpEnvoyerListe(p, 'cabinetSms', ta.value, agMoiNom(), tel); m.close(); if (pret && pret.envoye) await pret.envoye(); if (r.id && rpDepasse([r.id])) await rpLimite(); else toast(r.message, 'ok'); }
     catch (e) { toast(e.message, 'err'); b.disabled = false; }
   };
 }

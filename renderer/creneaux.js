@@ -187,6 +187,37 @@ function crChercher(c, { plus = false } = {}) {
   return { exact, proche };
 }
 
+// Rendez-vous fixes : même jour et même heure chaque semaine, même si certaines semaines sont en conflit
+// (à déplacer ensuite une par une dans la fiche du rendez-vous). Les moins de conflits d'abord.
+function crFixes(c, plus = false) {
+  if (c.semaines < 2) return [];
+  const M = crMoteur(c), prats = c.prats.length ? c.prats : agPraticiens().map((t) => t.id), [g0, g1] = agBornes();
+  const cases = (t) => {
+    const out = [];
+    for (let i = 0; i < 7; i++) {
+      const d0 = D.addDays(c.de, i), dow = D.parse(d0).getDay();
+      if (!M.rg.jours.includes(dow)) continue;
+      const dates = Array.from({ length: c.semaines }, (_, w) => D.addDays(d0, 7 * w)).filter((d) => !c.jusque || d <= c.jusque);
+      const ouvertes = dates.filter((d) => !M.jour(t, d).ferie), feries = dates.filter((d) => M.jour(t, d).ferie);
+      if (!ouvertes.length) continue;
+      for (let m = g0; m + c.duree <= g1; m += M.rg.pas) {
+        const e = crEcart(c.dispos, dow, m, c.duree);
+        if (e.ecart || e.autreJour) continue;
+        const conflits = [];
+        let hors = 0;
+        for (const d of ouvertes) { const x = M.non(t, d, m); if (x) conflits.push({ date: d, raison: x }); if (x === 'hors horaires' || x === 'passé') hors++; }
+        // Un horaire que le kiné ne fait pas, ou jamais libre, n'est pas proposé
+        if (hors * 2 >= ouvertes.length || conflits.length === ouvertes.length) continue;
+        out.push({ prat: t, dow, m, i, dates: ouvertes, feries, conflits, exact: true, cout: 10 * conflits.length / ouvertes.length + (M.colle(t, ouvertes[0], m) ? 0 : 0.3) });
+      }
+    }
+    return out;
+  };
+  const nbC = (p) => p.l.reduce((s, x) => s + x.conflits.length, 0);
+  const l = prats.flatMap((t) => crCombiner(cases(t), c.nb)).filter((p) => nbC(p)).map((p) => ({ ...p, conflits: nbC(p) }));
+  return crVarier(l, plus ? 12 : 4, prats.length === 1 ? 12 : plus ? 4 : 2);
+}
+
 // Une seule séance : tous les créneaux libres, jour après jour
 function crListe(c) {
   const M = crMoteur(c), prats = c.prats.length ? c.prats : agPraticiens().map((t) => t.id), res = [], [g0, g1] = agBornes();
@@ -304,6 +335,18 @@ function ouvrirCreneauLibre(pre = {}) {
     render();
     validerSelection();
   };
+  const carteFixe = (p, i) => {
+    const toutes = p.l.flatMap((x) => x.dates).sort(), conf = p.l.flatMap((x) => x.conflits).sort((a, b) => a.date.localeCompare(b.date)), feries = [...new Set(p.l.flatMap((x) => x.feries))].sort();
+    return `<div class="cr-carte fixe" style="--c:${couleurTitulaire(p.l[0].prat)}"><div class="cr-corps"><div class="cr-kine">${esc(agNomPrat(p.l[0].prat))} <span class="tag cr-conf">${conf.length} conflit${conf.length > 1 ? 's' : ''} sur ${toutes.length}</span></div>
+        ${p.l.map((x) => `<div class="cr-seance"><b>Tous les ${esc(JOURS[x.dow])}s à ${esc(hTxt(agHm(x.m)))}</b></div>`).join('')}
+        <div class="muted small">${conf.slice(0, 5).map((x) => esc(jourMois(x.date) + ' : ' + x.raison)).join(' ; ')}${conf.length > 5 ? '…' : ''}${feries.length ? ` ; rien le ${esc(feries.map(jourMois).join(', '))} (férié)` : ''}</div></div>
+      <button type="button" class="btn" data-crf="${i}">Choisir</button></div>`;
+  };
+  // Retour à la fiche de prise de rendez-vous : les dates en conflit y sont signalées, à déplacer
+  const prendreFixe = (p) => {
+    const l = p.l.flatMap((x) => x.dates.map((date) => ({ date, prat: x.prat, heure: agHm(x.m) }))).sort((a, b) => a.date.localeCompare(b.date));
+    ouvrirRdv({ date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, patientId: c.patientId, materiels: [...c.materiels] }, { serie: l, onglet: c.patientId ? 'serie' : '', apres: () => m.close() });
+  };
   const chercher = () => {
     const box = $('#clRes', el);
     if (!box || !el.isConnected) return;
@@ -312,15 +355,18 @@ function ouvrirCreneauLibre(pre = {}) {
     // Une seule séance : la liste suffit, sauf si elle est presque vide dans les deux semaines à venir
     const limite = D.addDays(c.de, 14), peu = simple && liste.filter((x) => x.d < limite).length < 3;
     const r = simple && !peu ? { exact: [], proche: [] } : crChercher(c, { plus });
+    const fixes = simple || dep ? [] : crFixes(c, plus);
     const jl = [...new Set(liste.map((x) => x.d))].slice(0, 12);
     const exactHTML = simple
       ? jl.map((d) => `<div class="ag-cl-jour"><b>${esc(capitaliser(D.dayShort(d)))}</b><div class="chips">${liste.filter((x) => x.d === d).map((x) => `<button type="button" class="chip" data-cl="${esc(x.d + '|' + x.t + '|' + x.h)}" style="border-left:4px solid ${couleurTitulaire(x.t)}">${esc(x.h)}${c.prats.length === 1 ? '' : ' · ' + esc(nomCourt(P.get(x.t)))}${x.abs ? ' <span class="muted">(rempl.)</span>' : ''}</button>`).join('')}</div></div>`).join('')
       : r.exact.map((p, i) => carte(p, i, 'exact')).join('');
     box.innerHTML = `<h3>${exactHTML ? (simple ? 'Créneaux libres' : 'Correspond à la demande') : 'Aucun créneau ne correspond exactement'}</h3>${exactHTML}
-      ${r.proche.length ? `<h3>Solutions approchantes</h3>${r.proche.map((p, i) => carte(p, i, 'proche')).join('')}` : exactHTML ? '' : '<p class="muted">Rien d’approchant non plus : élargissez les horaires, ajoutez une possibilité ou un kiné, ou changez la date de départ.</p>'}
-      ${!simple && !plus && (r.exact.length || r.proche.length) ? '<button type="button" class="link-btn" data-crplus>Voir plus de propositions</button>' : ''}`;
+      ${fixes.length ? `<h3>Horaire fixe, avec conflits à déplacer</h3>${fixes.map(carteFixe).join('')}` : ''}
+      ${r.proche.length ? `<h3>Solutions approchantes</h3>${r.proche.map((p, i) => carte(p, i, 'proche')).join('')}` : exactHTML || fixes.length ? '' : '<p class="muted">Rien d’approchant non plus : élargissez les horaires, ajoutez une possibilité ou un kiné, ou changez la date de départ.</p>'}
+      ${!simple && !plus && (r.exact.length || r.proche.length || fixes.length) ? '<button type="button" class="link-btn" data-crplus>Voir plus de propositions</button>' : ''}`;
     $$('[data-cl]', box).forEach((b) => b.onclick = () => { const [date, prat, heure] = b.dataset.cl.split('|'); prendre([{ date, prat, heure }]); });
     $$('[data-cr]', box).forEach((b) => b.onclick = () => { const [g, i] = b.dataset.cr.split('|'); prendre(r[g][Number(i)].l.flatMap((x) => x.seances.map((s) => ({ date: s.date, prat: s.prat, heure: agHm(s.m) })))); });
+    $$('[data-crf]', box).forEach((b) => b.onclick = () => prendreFixe(fixes[Number(b.dataset.crf)]));
     const v = $('[data-crplus]', box);
     if (v) v.onclick = () => { plus = true; chercher(); };
   };
@@ -340,7 +386,7 @@ function ouvrirCreneauLibre(pre = {}) {
   };
   $('#clDuree', el).onchange = (e) => { c.duree = Number(e.target.value); relancer(); };
   $('#clDe', el).onchange = (e) => { c.de = e.target.value && e.target.value > D.today() ? e.target.value : D.today(); $('#clJusque', el).min = c.de; if (c.jusque && c.jusque < c.de) c.jusque = $('#clJusque', el).value = ''; semainesJusque(); relancer(); };
-  $$('[data-clm]', el).forEach((x) => x.onchange = () => { c.materiels = $$('[data-clm]', el).filter((y) => y.checked).map((y) => y.dataset.clm); relancer(); });
+  $$('[data-clm]', el).forEach((x) => x.onchange = () => { c.materiels = $$('[data-clm]', el).filter((y) => y.checked).map((y) => y.dataset.clm); if (x.checked) { agMatDuree(el, 'data-clm', '#clDuree'); c.duree = Number($('#clDuree', el).value); } relancer(); });
   $('[data-c]', el).onclick = () => m.close();
   const manuel = $('[data-manuel]', el);
   if (manuel) manuel.onclick = () => {

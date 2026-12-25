@@ -1,5 +1,30 @@
 # Nouveautés
 
+## 2.8.0
+
+**Prise de rendez-vous**
+- **Horaire fixe malgré des conflits** : la recherche de créneaux propose le même jour et la même heure chaque semaine. Dans la fiche du rendez-vous, les séances en conflit ressortent, avec un bouton **« Déplacer »** qui ouvre le planning de la semaine concernée.
+- À l’enregistrement, les conflits restants sont listés : « Prendre quand même » ou « Ne pas les prendre ».
+- **Horaires libres en vert** sur le planning, quand vous choisissez un créneau ou déplacez un rendez-vous.
+- **Durée d’un matériel** (30 minutes par défaut), réglable dans Paramètres › Matériel. Cocher le matériel met le rendez-vous à cette durée.
+
+**Fin de traitement**
+- Dans la fiche du patient ou du rendez-vous : **nombre de séances ou date de fin**.
+- Les **3 dernières séances** portent une note sur le planning et dans la fiche. La **cloche** propose un SMS de renouvellement d’ordonnance.
+- Une séance manquée, ou annulée par le patient le jour même, est comptée. Une séance annulée par le cabinet, ou dont le patient a prévenu avant, ne l’est pas.
+
+**Fenêtres**
+- **Une seule fenêtre masquée** à la fois. Le bouton « Afficher : … » est en haut à droite.
+
+**Rappels**
+- **Numéro de téléphone** affiché pour les patients à prévenir d’une annulation, et dans « À envoyer » quand ce n’est pas un portable.
+- **Annulations** : couleur et surnom du kiné.
+- **Mots des messages** : chaque mot entre accolades est affiché à côté de son réglage (section Envoi), et s’insère d’un clic dans un message.
+- **« Tester l’appli »** : le téléphone joue un son, le PC confirme par une coche et un son (application SMS 1.6, à mettre à jour sur le téléphone).
+
+**Application mobile**
+- PC injoignable : bouton **« Ouvrir Tailscale »**.
+
 ## 2.7.0
 
 **Fenêtres**

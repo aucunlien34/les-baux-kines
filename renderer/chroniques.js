@@ -360,7 +360,7 @@ function chForm(el, { base, c = null, patient, des = '', arretRdv = null }) {
   if ($('#chFinTous', el)) $('#chFinTous', el).onchange = verifier;
   if ($('[data-chro=arret]', el)) $('[data-chro=arret]', el).onclick = () => { $('#chFin', el).value = [arretRdv.date, arretRdv.chDate || arretRdv.date].sort()[1]; m0(); verifier(); };
   const m0 = () => { const f = fenVisibles().find((y) => y.ov.contains(el)); if (f) f.sale = true; };
-  $$('[data-chmat]', el).forEach((x) => x.onchange = () => { matChoisi = true; $('#chMatAuto', el).textContent = ''; verifier(); });
+  $$('[data-chmat]', el).forEach((x) => x.onchange = () => { matChoisi = true; if (x.checked) agMatDuree(el, 'data-chmat', '#chDuree'); $('#chMatAuto', el).textContent = ''; verifier(); });
   verifier();
   let depart = JSON.stringify(lire());
   // Enregistre ; renvoie { x, n, sautes, retires } ou null si refusé

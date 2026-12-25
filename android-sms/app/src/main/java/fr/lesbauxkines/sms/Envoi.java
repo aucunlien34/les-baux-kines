@@ -4,6 +4,8 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Build;
 import android.telephony.SmsManager;
 
@@ -52,6 +54,22 @@ final class Envoi {
         } catch (Exception ignore) { }
     }
 
+    private static String dernierEssai = "";
+    /** « Tester l'appli » sur le PC : son de validation ici, et réponse au PC (coche et son). */
+    private static void essai(Context c, String id) {
+        if (id.isEmpty() || id.equals(dernierEssai)) return;
+        dernierEssai = id;
+        try { Api.agenda(c, new JSONObject().put("action", "rappelsTest").put("id", id)); } catch (Exception ignore) { }
+        Config.journal(c, "✓ Test demandé par le PC");
+        new Thread(() -> {
+            // Volume des alarmes : audible même en silencieux
+            ToneGenerator t = null;
+            try { t = new ToneGenerator(AudioManager.STREAM_ALARM, 100); t.startTone(ToneGenerator.TONE_PROP_ACK, 400); Thread.sleep(700); }
+            catch (Exception ignore) { }
+            finally { if (t != null) t.release(); }
+        }).start();
+    }
+
     static synchronized String tourner(Context c, boolean manuel) {
         reste = false;
         if (!Config.pret(c)) return "Pas encore connecté au PC.";
@@ -67,6 +85,7 @@ final class Envoi {
             JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)));
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");
+            essai(c, r.optString("test"));
             if (!r.optBoolean("actif")) { Config.setEtat(c, "resume", "Rappels SMS désactivés sur le PC."); Maj.verifier(c, true); return "Rappels SMS désactivés sur le PC."; }
             JSONArray l = r.optJSONArray("liste");
             if (l == null) l = new JSONArray();
