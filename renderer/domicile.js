@@ -67,7 +67,7 @@ function renderDomiciles(main) {
           <button class="${tab === 'termines' ? 'on' : ''}" data-tab="termines">Terminés (${termines.length})</button>
         </div>
         <label class="row dom-moi"><span class="small" style="font-weight:600">Je coche pour :</span>
-          <select id="domMoi" style="width:auto">${titus.length ? `<option value="">— Choisir le titulaire —</option>${titus.map((t) => `<option value="${t.id}" ${t.id === moi ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}` : '<option value="">Aucun titulaire dans l’annuaire</option>'}</select></label>
+          <select id="domMoi" style="width:auto">${titus.length ? `<option value="">— Choisir le titulaire —</option>${titus.map((t) => `<option value="${t.id}" ${t.id === moi ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}` : '<option value="">Aucun titulaire dans l’annuaire</option>'}</select></label>
       </div>
       <div id="dlist"></div>
     </div>`;
@@ -195,7 +195,7 @@ function envoyerFiche(x) {
   const m = modal({
     title: 'Envoyer la fiche par e-mail',
     body: `<p class="muted" style="margin-top:0">Patient : <b>${esc(x.patient || '—')}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}. Choisissez le titulaire : le message s’ouvre dans votre messagerie, déjà rédigé, pour le relire avant de l’envoyer.</p>
-      <label class="field"><span>Titulaire</span><select id="domDest">${titus.map((t) => `<option value="${t.id}" ${t.id === defaut ? 'selected' : ''}>${esc(P.display(t))}${t.email ? ' — ' + esc(t.email) : ''}</option>`).join('')}</select></label>
+      <label class="field"><span>Titulaire</span><select id="domDest">${titus.map((t) => `<option value="${t.id}" ${t.id === defaut ? 'selected' : ''}>${esc(nomCourt(t))}${t.email ? ' — ' + esc(t.email) : ''}</option>`).join('')}</select></label>
       <div class="small warn" id="domDestInfo" hidden>Pas d’adresse e-mail : à compléter dans l’annuaire (sinon, saisissez-la dans la messagerie).</div>
       <div class="notice info mail-info" hidden style="margin-top:12px"></div>`,
     footer: '<button class="btn" data-c>Annuler</button><button class="btn" data-copy>📋 Copier le message</button><button class="btn primary" data-go>✉ Ouvrir le message</button>',

@@ -307,7 +307,7 @@ function ouvrirAbsenceImprevue(pre = {}) {
     body: `<div id="aiOps"></div>
       <div class="seg ai-modes" id="aiMode">${AI_MODES.map(([k, t]) => `<button type="button" data-aim="${k}">${t}</button>`).join('')}</div>
       <div class="grid2">
-        <label class="field"><span>Kiné absent</span><select id="aiPrat"><option value="">— Choisir —</option>${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === o.prat ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select></label>
+        <label class="field"><span>Kiné absent</span><select id="aiPrat"><option value="">— Choisir —</option>${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === o.prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <label class="field"><span>Motif <span class="hint">(jamais indiqué aux patients)</span></span><select id="aiMotif">${aiMotifs().map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
         <div class="field"><span id="aiDuL">Du</span><div class="ai-dh"><b id="aiMnt" hidden></b><input type="date" id="aiDu" aria-label="Premier jour" value="${o.du}" min="${auj}"><select id="aiHd" aria-label="À partir de"><option value="">dès le début de la journée</option>${heures.slice(0, -1).map((h) => `<option value="${h}">à partir de ${h}</option>`).join('')}</select></div></div>
         <div class="field" id="aiAuBloc"><span>Au</span><div class="ai-dh"><input type="date" id="aiAu" aria-label="Dernier jour" value="${o.au}" min="${auj}"><select id="aiHf" aria-label="Jusqu’à"><option value="">jusqu’à la fin de la journée</option>${heures.slice(1).map((h) => `<option value="${h}">jusqu’à ${h}</option>`).join('')}</select></div></div>

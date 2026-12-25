@@ -4,7 +4,7 @@
 //
 // Critères : { patientId, prats: [idKiné] (vide = tous), dispos: [{ jour: '' | 0…6, type: '' | 'avant' | 'apres' | 'entre', a, b }],
 //              nb (séances par semaine), semaines, duree, de 'AAAA-MM-JJ', materiels: [id] }
-//               sauf: id d'un rendez-vous à ignorer (celui que l'on déplace)
+//              pris: [dates déjà choisies dans la saisie] (comptées dans « nb »), sauf: id d'un rendez-vous à ignorer (celui que l'on déplace)
 // Une disponibilité « avant 10h » veut dire : séance terminée à 10h. Plusieurs disponibilités = l'une OU l'autre.
 'use strict';
 
@@ -25,6 +25,7 @@ function crEcart(dispos, dow, m, duree) {
 function crMoteur(c) {
   const jours = new Map(), rg = agReglages(), n = new Date(), auj = D.today(), maintenant = n.getHours() * 60 + n.getMinutes();
   const patientPris = new Set(c.patientId ? agRdvPatient(c.patientId).filter((r) => agActif(r) && r.id !== c.sauf).map((r) => r.date) : []);
+  for (const d of c.pris || []) patientPris.add(d);
   const groupes = c.materiels.filter((id) => (agMateriel(id) || {}).groupe);
   const jour = (t, date) => {
     const k = t + date;
@@ -73,15 +74,35 @@ function crMoteur(c) {
   return { rg, jour, non, colle, remplacant };
 }
 
+// Séances restant à trouver, une fois comptées les dates déjà choisies (c.pris) : null si aucune, sinon
+// { reste: séances par semaine au plus, deja: au plus déjà choisies dans une semaine, parts: [{ n, sem: [n° de semaine] }] }
+// Une semaine déjà servie n'a plus besoin de rien ; une autre peut en demander davantage : une part par groupe de semaines.
+function crParts(c) {
+  const pris = c.pris || [], lundi = (d) => D.addDays(d, -((D.parse(d).getDay() + 6) % 7));
+  if (!pris.length) return null;
+  const compte = (a) => { const b = D.addDays(a, 6); return pris.filter((d) => d >= a && d <= b).length; };
+  const faits = Array.from({ length: c.semaines }, (_, w) => { const a = D.addDays(c.de, 7 * w); return Math.max(compte(a), compte(lundi(a))); });
+  const besoin = faits.map((n) => Math.max(0, c.nb - n)), reste = Math.max(...besoin), parts = [];
+  for (let r = 0; r < reste; r++) {
+    const sem = besoin.map((n, w) => (n > r ? w : -1)).filter((w) => w >= 0), p = parts[parts.length - 1];
+    if (p && p.sem.length === sem.length) p.n++; else parts.push({ n: 1, sem });
+  }
+  return { reste, deja: Math.max(...faits), parts };
+}
+// Combinaisons : au plus « caps[k] » séances de la part k
+const crParPart = (P, f) => (P ? P.parts.flatMap((p, k) => f(p.sem).map((x) => ({ ...x, part: k }))) : f(null));
+const crVoisin = (c, d) => (c.pris || []).some((x) => Math.abs(D.diffDays(x, d)) === 1);
+
 // Créneaux hebdomadaires d'un kiné à partir d'une date : [{ prat, dow, m, seances, dates, change, deja, manque, exact, cout, raisons }]
 // seances : [{ date, prat, m }] ; change : celles dont l'horaire ou le kiné diffère de l'habituel ; deja : jours où le patient a déjà un rendez-vous
-function crCases(M, c, prat, debut, prats = [prat]) {
-  const out = [], [g0, g1] = agBornes();
+// sems : semaines voulues seulement (part) ; un jour déjà choisi dans la saisie n'est pas reproposé
+function crCases(M, c, prat, debut, prats = [prat], sems = null) {
+  const out = [], [g0, g1] = agBornes(), semaines = sems ? sems.length : c.semaines;
   for (let i = 0; i < 7; i++) {
     const d0 = D.addDays(debut, i), dow = D.parse(d0).getDay();
     if (!M.rg.jours.includes(dow)) continue;
-    const dates = Array.from({ length: c.semaines }, (_, w) => (w ? D.addDays(d0, 7 * w) : d0)).filter((d) => !c.jusque || d <= c.jusque);
-    if (!dates.length) continue;
+    const dates = (sems || Array.from({ length: c.semaines }, (_, w) => w)).map((w) => (w ? D.addDays(d0, 7 * w) : d0)).filter((d) => !c.jusque || d <= c.jusque);
+    if (!dates.length || dates.some((d) => (c.pris || []).includes(d))) continue;
     for (let m = g0; m + c.duree <= g1; m += M.rg.pas) {
       const { ecart, autreJour } = crEcart(c.dispos, dow, m, c.duree);
       if (ecart > CR_ECART || (autreJour && ecart)) continue;
@@ -90,7 +111,7 @@ function crCases(M, c, prat, debut, prats = [prat]) {
         const r = M.non(prat, d, m);
         const j = M.jour(prat, d);
         if (!r) seances.push({ date: d, prat, m }); else if (j.ferie) feries.push(d); else if (j.deja) deja.push(d); else pris.push(d);
-        if (pris.length > c.semaines / 2) break;
+        if (pris.length > semaines / 2) break;
       }
       // L'horaire doit être libre au moins une semaine sur deux ; les autres semaines : horaire de remplacement
       if (!seances.length || pris.length > seances.length) continue;
@@ -102,21 +123,22 @@ function crCases(M, c, prat, debut, prats = [prat]) {
       let cout = 0;
       if (ecart) { cout += 1 + ecart / 20; raisons.push('horaire voisin'); }
       if (autreJour) { cout += 4; raisons.push('autre jour'); }
-      if (manque.length) { cout += 2 + 6 * manque.length / c.semaines; raisons.push(`pas libre ${manque.length} semaine${manque.length > 1 ? 's' : ''} sur ${c.semaines}`); }
-      cout += change.reduce((s, x) => s + 0.8 + Math.min(3, x.cout) / 2, 0) / Math.max(1, c.semaines / 5) + deja.length / c.semaines;
+      if (manque.length) { cout += 2 + 6 * manque.length / semaines; raisons.push(`pas libre ${manque.length} semaine${manque.length > 1 ? 's' : ''} sur ${semaines}`); }
+      if (crVoisin(c, dates[0])) cout += 0.6;
+      cout += change.reduce((s, x) => s + 0.8 + Math.min(3, x.cout) / 2, 0) / Math.max(1, semaines / 5) + deja.length / semaines;
       const toutes = [...seances, ...change].sort((a, b) => a.date.localeCompare(b.date));
-      out.push({ prat, dow, m, i, seances: toutes, dates: toutes.map((x) => x.date), change, deja, manque, feries, exact: !raisons.length, raisons, cout: cout + (M.colle(prat, libres[0], m) ? 0 : 0.3) });
+      out.push({ prat, dow, m, i, seances: toutes, dates: toutes.map((x) => x.date), partiel: semaines < c.semaines, change, deja, manque, feries, exact: !raisons.length, raisons, cout: cout + (M.colle(prat, libres[0], m) ? 0 : 0.3) });
     }
   }
   return out;
 }
 
 // Combine des créneaux en semaines de « nb » séances, un seul par jour ; les meilleures d'abord
-function crCombiner(cases, nb, plus = 0) {
+function crCombiner(cases, nb, plus = 0, caps = null) {
   const parJour = new Map();
   for (const x of [...cases].sort((a, b) => a.cout - b.cout || a.m - b.m)) {
     const l = parJour.get(x.i) || parJour.set(x.i, []).get(x.i);
-    if (l.length < (nb === 1 ? 10 : nb <= 3 ? 4 : 2) && !l.some((y) => y.prat === x.prat && Math.abs(y.m - x.m) < 60)) l.push(x);
+    if (l.filter((y) => y.part === x.part).length < (nb === 1 ? 10 : nb <= 3 ? 4 : 2) && !l.some((y) => y.part === x.part && y.prat === x.prat && Math.abs(y.m - x.m) < 60)) l.push(x);
   }
   const jours = [...parJour.keys()].sort((a, b) => a - b), out = [];
   const suite = (k, l) => {
@@ -129,7 +151,7 @@ function crCombiner(cases, nb, plus = 0) {
       out.push({ l, cout, exact: l.every((x) => x.exact) });
       return;
     }
-    for (let j = k; j <= jours.length - (nb - l.length); j++) for (const x of parJour.get(jours[j])) suite(j + 1, [...l, x]);
+    for (let j = k; j <= jours.length - (nb - l.length); j++) for (const x of parJour.get(jours[j])) if (!caps || l.filter((y) => y.part === x.part).length < caps[x.part]) suite(j + 1, [...l, x]);
   };
   suite(0, []);
   return out.sort((a, b) => a.cout - b.cout);
@@ -151,31 +173,34 @@ function crVarier(liste, max, parKine) {
 
 function crChercher(c, { plus = false } = {}) {
   const M = crMoteur(c), tous = agPraticiens().map((t) => t.id), prats = c.prats.length ? c.prats : tous, autres = tous.filter((t) => !prats.includes(t));
+  const P = crParts(c), nb0 = P ? P.reste : c.nb, caps = P && P.parts.map((p) => p.n), cas = (t, de, pr) => crParPart(P, (sems) => crCases(M, c, t, de, pr, sems));
+  if (!nb0) return { exact: [], proche: [] };
   const max = plus ? 16 : 5, parKine = prats.length === 1 ? max : plus ? 5 : 2;
-  const solutions = (cases, ids, nb, cout) => [...ids.flatMap((t) => crCombiner(cases.filter((x) => x.prat === t), nb, cout)),
-    ...(nb > 1 && ids.length > 1 ? crCombiner(cases, nb, cout).filter((p) => new Set(p.l.map((x) => x.prat)).size > 1).slice(0, 400) : [])];
-  const cases0 = prats.flatMap((t) => crCases(M, c, t, c.de, prats));
-  let exact = solutions(cases0.filter((x) => x.exact), prats, c.nb, 0);
+  const solutions = (cases, ids, nb, cout) => [...ids.flatMap((t) => crCombiner(cases.filter((x) => x.prat === t), nb, cout, caps)),
+    ...(nb > 1 && ids.length > 1 ? crCombiner(cases, nb, cout, caps).filter((p) => new Set(p.l.map((x) => x.prat)).size > 1).slice(0, 400) : [])];
+  const cases0 = prats.flatMap((t) => cas(t, c.de, prats));
+  let exact = solutions(cases0.filter((x) => x.exact), prats, nb0, 0);
   let proche = [];
   // Semaines suivantes : pour une semaine unique, ce sont des réponses normales ; pour une série, un début plus tard
-  if (crVarier(exact, max, parKine).length < (c.semaines === 1 ? max : 3)) for (let s = 1; s <= (c.semaines === 1 ? 12 : 4); s++) {
+  // (pas quand des dates sont déjà choisies : les semaines comptées ne seraient plus les mêmes)
+  if (!P && crVarier(exact, max, parKine).length < (c.semaines === 1 ? max : 3)) for (let s = 1; s <= (c.semaines === 1 ? 12 : 4); s++) {
     const l = solutions(prats.flatMap((t) => crCases(M, c, t, D.addDays(c.de, 7 * s), prats)).filter((x) => x.exact), prats, c.nb, c.semaines === 1 ? s : 2 * s);
     if (c.semaines === 1) { exact = exact.concat(l); if (crVarier(exact, max, parKine).length >= max) break; }
     else proche = proche.concat(l.map((p) => ({ ...p, note: `commence ${s === 1 ? 'une semaine' : s + ' semaines'} plus tard` })));
   }
   exact = crVarier(exact, max, parKine);
   if (exact.length < 3 || plus) {
-    proche = proche.concat(solutions(cases0, prats, c.nb, 0).filter((p) => !p.exact));
-    for (const t of autres) proche = proche.concat(crCombiner(crCases(M, c, t, c.de).filter((x) => x.exact), c.nb, 2.5).map((p) => ({ ...p, note: 'autre kiné' })));
-    if (!exact.length) for (let nb = c.nb - 1; nb > 0; nb--) {
-      const l = solutions(cases0.filter((x) => x.exact), prats, nb, 4 * (c.nb - nb)).map((p) => ({ ...p, note: `${nb} séance${nb > 1 ? 's' : ''} par semaine au lieu de ${c.nb}` }));
+    proche = proche.concat(solutions(cases0, prats, nb0, 0).filter((p) => !p.exact));
+    for (const t of autres) proche = proche.concat(crCombiner(cas(t, c.de, [t]).filter((x) => x.exact), nb0, 2.5, caps).map((p) => ({ ...p, note: 'autre kiné' })));
+    if (!exact.length) for (let nb = nb0 - 1; nb > 0; nb--) {
+      const l = solutions(cases0.filter((x) => x.exact), prats, nb, 4 * (nb0 - nb)).map((p) => ({ ...p, note: `${nb} séance${nb > 1 ? 's' : ''} par semaine au lieu de ${nb0}` }));
       if (l.length) { proche = proche.concat(l); break; }
     }
     // Toujours rien : n'importe quel kiné, avec un autre jour ou un horaire voisin, au besoin avec moins de séances
     if (!exact.length && !proche.length) {
-      const toutes = tous.flatMap((t) => crCases(M, c, t, c.de, tous));
-      for (let nb = c.nb; nb > 0 && !proche.length; nb--) proche = solutions(toutes, tous, nb, 0).map((p) => {
-        const notes = [...(p.l.some((x) => !prats.includes(x.prat)) ? ['autre kiné'] : []), ...(nb < c.nb ? [`${nb} séance${nb > 1 ? 's' : ''} par semaine au lieu de ${c.nb}`] : [])];
+      const toutes = tous.flatMap((t) => cas(t, c.de, tous));
+      for (let nb = nb0; nb > 0 && !proche.length; nb--) proche = solutions(toutes, tous, nb, 0).map((p) => {
+        const notes = [...(p.l.some((x) => !prats.includes(x.prat)) ? ['autre kiné'] : []), ...(nb < nb0 ? [`${nb} séance${nb > 1 ? 's' : ''} par semaine au lieu de ${nb0}`] : [])];
         return { ...p, cout: p.cout + 2.5 * p.l.filter((x) => !prats.includes(x.prat)).length, ...(notes.length ? { note: notes.join(', ') } : {}) };
       });
     }
@@ -191,13 +216,15 @@ function crChercher(c, { plus = false } = {}) {
 // (à déplacer ensuite une par une dans la fiche du rendez-vous). Les moins de conflits d'abord.
 function crFixes(c, plus = false) {
   if (c.semaines < 2) return [];
-  const M = crMoteur(c), prats = c.prats.length ? c.prats : agPraticiens().map((t) => t.id), [g0, g1] = agBornes();
-  const cases = (t) => {
+  const M = crMoteur(c), prats = c.prats.length ? c.prats : agPraticiens().map((t) => t.id), [g0, g1] = agBornes(), P = crParts(c);
+  if (P && !P.reste) return [];
+  const cases = (t, sems) => {
     const out = [];
     for (let i = 0; i < 7; i++) {
       const d0 = D.addDays(c.de, i), dow = D.parse(d0).getDay();
       if (!M.rg.jours.includes(dow)) continue;
-      const dates = Array.from({ length: c.semaines }, (_, w) => D.addDays(d0, 7 * w)).filter((d) => !c.jusque || d <= c.jusque);
+      const dates = (sems || Array.from({ length: c.semaines }, (_, w) => w)).map((w) => D.addDays(d0, 7 * w)).filter((d) => !c.jusque || d <= c.jusque);
+      if (dates.some((d) => (c.pris || []).includes(d))) continue;
       const ouvertes = dates.filter((d) => !M.jour(t, d).ferie), feries = dates.filter((d) => M.jour(t, d).ferie);
       if (!ouvertes.length) continue;
       for (let m = g0; m + c.duree <= g1; m += M.rg.pas) {
@@ -208,13 +235,13 @@ function crFixes(c, plus = false) {
         for (const d of ouvertes) { const x = M.non(t, d, m); if (x) conflits.push({ date: d, raison: x }); if (x === 'hors horaires' || x === 'passé') hors++; }
         // Un horaire que le kiné ne fait pas, ou jamais libre, n'est pas proposé
         if (hors * 2 >= ouvertes.length || conflits.length === ouvertes.length) continue;
-        out.push({ prat: t, dow, m, i, dates: ouvertes, feries, conflits, exact: true, cout: 10 * conflits.length / ouvertes.length + (M.colle(t, ouvertes[0], m) ? 0 : 0.3) });
+        out.push({ prat: t, dow, m, i, dates: ouvertes, partiel: !!sems && sems.length < c.semaines, feries, conflits, exact: true, cout: 10 * conflits.length / ouvertes.length + (M.colle(t, ouvertes[0], m) ? 0 : 0.3) });
       }
     }
     return out;
   };
   const nbC = (p) => p.l.reduce((s, x) => s + x.conflits.length, 0);
-  const l = prats.flatMap((t) => crCombiner(cases(t), c.nb)).filter((p) => nbC(p)).map((p) => ({ ...p, conflits: nbC(p) }));
+  const l = prats.flatMap((t) => crCombiner(crParPart(P, (sems) => cases(t, sems)), P ? P.reste : c.nb, 0, P && P.parts.map((p) => p.n))).filter((p) => nbC(p)).map((p) => ({ ...p, conflits: nbC(p) }));
   return crVarier(l, plus ? 12 : 4, prats.length === 1 ? 12 : plus ? 4 : 2);
 }
 
@@ -270,11 +297,11 @@ function crPanneau(el, c, { dep = null, choisir }) {
   const hTxt = (h) => h.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ');
   el.innerHTML = `
       <div class="field" style="margin-top:12px"><span>Kinés <span class="hint">(un ou plusieurs)</span></span>
-        <div class="chips" id="clPrats"><button type="button" class="chip" data-clp="">Tous</button>${pr.map((t) => `<button type="button" class="chip" data-clp="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('')}</div></div>
+        <div class="chips" id="clPrats"><button type="button" class="chip" data-clp="">Tous</button>${pr.map((t) => `<button type="button" class="chip" data-clp="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(nomCourt(t))}</button>`).join('')}</div></div>
       <div class="field" style="margin-top:12px"><span>Disponibilités du patient <span class="hint">(l’une ou l’autre ; « avant 10 h » : séance terminée à 10 h)</span></span>
         <div id="clDispos"></div><div><button type="button" class="link-btn" data-cldplus>+ Ajouter une possibilité</button></div></div>
       <div class="cr-ligne ${dep ? 'cr-dep' : ''}">
-        <label class="field"><span>Séances par semaine</span><select id="clNb">${opt([1, 2, 3, 4, 5].filter((n) => n <= jours.length).map((n) => [n, n]), 1)}</select></label>
+        <label class="field"><span>Séances par semaine <b id="clDeja"></b></span><select id="clNb">${opt([1, 2, 3, 4, 5, 6].filter((n) => n <= jours.length).map((n) => [n, n]), 1)}</select></label>
         <label class="field"><span>Pendant</span><select id="clSem">${opt([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => [n, n === 1 ? 'une seule semaine' : n + ' semaines']), 1)}</select></label>
         <label class="field"><span>Jusqu’au</span><input type="date" id="clJusque" min="${esc(c.de)}"></label>
         <label class="field"><span>Durée</span><select id="clDuree">${opt([...new Set([...AG_DUREES, rg.duree, c.duree])].sort((a, b) => a - b).map((d) => [d, d + ' min']), c.duree)}</select></label>
@@ -310,6 +337,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
   $('[data-cldplus]', el).onclick = () => { c.dispos.push({ jour: '', type: 'apres', a: '17:00', b: '10:00' }); dessinerDispos(); relancer(); };
 
   const jourMois = (d) => D.fr(d).slice(0, 5);
+  const periode = (l) => (l.length > 1 ? `du ${jourMois(l[0])} au ${jourMois(l[l.length - 1])}` : 'le ' + jourMois(l[0]));
   const carte = (p, i, genre) => {
     const prats = [...new Set(p.l.map((x) => x.prat))], toutes = p.l.flatMap((x) => x.dates).sort();
     const deja = [...new Set(p.l.flatMap((x) => x.deja))].sort();
@@ -318,7 +346,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
     const feries = [...new Set(p.l.flatMap((x) => x.feries))].sort();
     return `<div class="cr-carte ${genre}" style="--c:${couleurTitulaire(prats[0])}">
       <div class="cr-corps"><div class="cr-kine">${prats.map((t) => esc(agNomPrat(t))).join(' + ')}${notes.map((n) => ` <span class="tag terre">${esc(n)}</span>`).join('')}</div>
-        ${[...p.l].sort((a, b) => (c.semaines > 1 ? (a.dow + 6) % 7 - (b.dow + 6) % 7 : 0)).map((x) => `<div class="cr-seance"><b>${esc(capitaliser(c.semaines === 1 ? D.dayShort(x.dates[0]) : JOURS[x.dow]))} à ${esc(hTxt(agHm(x.m)))}</b>${prats.length > 1 ? ` <span class="muted">${esc(agNomPrat(x.prat))}</span>` : ''}${x.raisons.map((r) => ` <span class="tag terre">${esc(r)}</span>`).join('')}${x.manque.length ? ` <span class="muted small">(sauf ${esc(x.manque.slice(0, 4).map(jourMois).join(', '))}${x.manque.length > 4 ? '…' : ''})</span>` : ''}${x.change.length ? `<div class="cr-change">sauf le ${x.change.map((s) => esc(autre(x, s))).join(', le ')}</div>` : ''}</div>`).join('')}
+        ${[...p.l].sort((a, b) => (c.semaines > 1 ? (a.dow + 6) % 7 - (b.dow + 6) % 7 : 0)).map((x) => `<div class="cr-seance"><b>${esc(capitaliser(c.semaines === 1 ? D.dayShort(x.dates[0]) : JOURS[x.dow]))} à ${esc(hTxt(agHm(x.m)))}</b>${prats.length > 1 ? ` <span class="muted">${esc(agNomPrat(x.prat))}</span>` : ''}${x.partiel ? ` <span class="muted small">${esc(periode(x.dates))}</span>` : ''}${x.raisons.map((r) => ` <span class="tag terre">${esc(r)}</span>`).join('')}${x.manque.length ? ` <span class="muted small">(sauf ${esc(x.manque.slice(0, 4).map(jourMois).join(', '))}${x.manque.length > 4 ? '…' : ''})</span>` : ''}${x.change.length ? `<div class="cr-change">sauf le ${x.change.map((s) => esc(autre(x, s))).join(', le ')}</div>` : ''}</div>`).join('')}
         ${c.semaines > 1 ? `<div class="muted small">${toutes.length} séances, du ${esc(D.fr(toutes[0]))} au ${esc(D.fr(toutes[toutes.length - 1]))}${feries.length ? ` ; rien le ${esc(feries.map(jourMois).join(', '))} (férié)` : ''}${deja.length ? ` ; déjà un rendez-vous le ${esc(deja.map(jourMois).join(', '))}` : ''}</div>` : ''}</div>
       <button type="button" class="btn ${genre === 'exact' ? 'primary' : ''}" data-cr="${genre}|${i}">Choisir</button></div>`;
   };
@@ -326,7 +354,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
   const carteFixe = (p, i) => {
     const toutes = p.l.flatMap((x) => x.dates).sort(), conf = p.l.flatMap((x) => x.conflits).sort((a, b) => a.date.localeCompare(b.date)), feries = [...new Set(p.l.flatMap((x) => x.feries))].sort();
     return `<div class="cr-carte fixe" style="--c:${couleurTitulaire(p.l[0].prat)}"><div class="cr-corps"><div class="cr-kine">${esc(agNomPrat(p.l[0].prat))} <span class="tag cr-conf">${conf.length} conflit${conf.length > 1 ? 's' : ''} sur ${toutes.length}</span></div>
-        ${p.l.map((x) => `<div class="cr-seance"><b>Tous les ${esc(JOURS[x.dow])}s à ${esc(hTxt(agHm(x.m)))}</b></div>`).join('')}
+        ${p.l.map((x) => `<div class="cr-seance"><b>Tous les ${esc(JOURS[x.dow])}s à ${esc(hTxt(agHm(x.m)))}</b>${x.partiel ? ` <span class="muted small">${esc(periode(x.dates))}</span>` : ''}</div>`).join('')}
         <div class="muted small">${conf.slice(0, 5).map((x) => esc(jourMois(x.date) + ' : ' + x.raison)).join(' ; ')}${conf.length > 5 ? '…' : ''}${feries.length ? ` ; rien le ${esc(feries.map(jourMois).join(', '))} (férié)` : ''}</div></div>
       <button type="button" class="btn" data-crf="${i}">Choisir</button></div>`;
   };
@@ -335,7 +363,14 @@ function crPanneau(el, c, { dep = null, choisir }) {
   const chercher = () => {
     const box = $('#clRes', el);
     if (!box || !el.isConnected) return;
-    const simple = c.nb === 1 && c.semaines === 1;
+    // Dates déjà choisies : une séance de plus par semaine, tant que le nombre n'a pas été choisi
+    if (!dep && !c.nbTouche && crParts(c)) { c.nb = Math.min(jours.length, 6, crParts(c).deja + 1); $('#clNb', el).value = String(c.nb); }
+    else if (!dep && !c.nbTouche && c.nbAuto) { c.nb = 1; $('#clNb', el).value = '1'; }
+    c.nbAuto = !!(c.pris || []).length;
+    const parts = crParts(c), reste = parts ? parts.reste : c.nb;
+    $('#clDeja', el).textContent = parts && parts.deja ? `dont ${parts.deja} déjà choisie${parts.deja > 1 ? 's' : ''}` : '';
+    if (!reste) { box.innerHTML = '<h3>Ces séances sont déjà choisies</h3>'; return; }
+    const simple = reste === 1 && c.semaines === 1;
     const liste = simple ? crListe(c) : [];
     // Une seule séance : la liste suffit, sauf si elle est presque vide dans les deux semaines à venir
     const limite = D.addDays(c.de, 14), peu = simple && liste.filter((x) => x.d < limite).length < 3;
@@ -355,7 +390,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
     const v = $('[data-crplus]', box);
     if (v) v.onclick = () => { plus = true; chercher(); };
   };
-  $('#clNb', el).onchange = (e) => { c.nb = Number(e.target.value); relancer(); };
+  $('#clNb', el).onchange = (e) => { c.nb = Number(e.target.value); c.nbTouche = true; relancer(); };
   // « Pendant N semaines » ou « jusqu'au » : l'un règle l'autre
   const semainesJusque = () => {
     const s = $('#clSem', el), n = c.jusque ? Math.min(52, Math.floor(D.diffDays(c.de, c.jusque) / 7) + 1) : c.semaines;
@@ -374,7 +409,10 @@ function crPanneau(el, c, { dep = null, choisir }) {
   $$('[data-clm]', el).forEach((x) => x.onchange = () => { c.materiels = $$('[data-clm]', el).filter((y) => y.checked).map((y) => y.dataset.clm); if (x.checked) { agMatDuree(el, 'data-clm', '#clDuree'); c.duree = Number($('#clDuree', el).value); } relancer(); });
   if (c.nb > 1 || c.semaines > 1 || c.jusque) { $('#clNb', el).value = String(c.nb); $('#clJusque', el).value = c.jusque; semainesJusque(); }
   dessinerPrats(); dessinerDispos(); chercher();
-  return { relancer: (patientId, { duree, materiels } = {}) => {
+  return { relancer: (patientId, { duree, materiels, pris, neuf } = {}) => {
+    if (pris) c.pris = pris;
+    // Saisie changée : la recherche repart de ses dates
+    if (neuf) { c.nbTouche = false; c.de = neuf.de > D.today() ? neuf.de : D.today(); $('#clDe', el).value = $('#clJusque', el).min = c.de; c.jusque = $('#clJusque', el).value = ''; c.semaines = neuf.semaines; semainesJusque(); }
     if (patientId !== undefined) c.patientId = patientId;
     if (duree) { const s = $('#clDuree', el); c.duree = duree; if (![...s.options].some((o) => o.value === String(duree))) s.add(new Option(duree + ' min', duree)); s.value = String(duree); }
     if (materiels) { c.materiels = [...materiels]; $$('[data-clm]', el).forEach((x) => { x.checked = materiels.includes(x.dataset.clm); }); }

@@ -1,5 +1,18 @@
 # Nouveautés
 
+## 2.13.0
+
+**Calendrier des dates**
+- Tous les champs de date ont un **nouveau calendrier** : les mois se suivent, chacun avec son nom, et défilent **à la molette**. Le mois et l’année se choisissent aussi en haut ; les jours fériés sont en rouge.
+
+**Nouveau rendez-vous**
+- **Chercher un créneau tient compte des jours déjà choisis** : avec un lundi pendant 4 semaines et « 2 séances par semaine », il ne reste qu’une séance par semaine à trouver, un autre jour. Les semaines incomplètes sont complétées.
+- **Matériel et durée sur la ligne de chaque jour** : piscine le lundi, pressothérapie le jeudi. Cocher un matériel règle la durée de ce jour.
+- « Dates et heures » et « Chercher un créneau » sont en haut, à côté de « Rendez-vous / Personnel ».
+
+**Menus des kinés**
+- Le **surnom** remplace le nom complet (sans surnom : prénom et initiale). Les messages aux patients gardent le vrai nom.
+
 ## 2.12.0
 
 **Nouveau rendez-vous › Dates et heures**

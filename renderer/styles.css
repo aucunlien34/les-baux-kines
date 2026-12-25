@@ -753,7 +753,7 @@ body.ag-plein .ag-col { --ag-libre: 14px; }
 
 /* ---------- Mode sombre ---------- */
 body.sombre { --bg: #15191b; --surface: #1e2426; --surface-2: #272e31; --line: #3b4548; --ink: #ebe8e2; --ink-2: #aab0ae; --accent: #6dbfc2; --accent-2: #9ad6d8; --accent-soft: #213c3f; --terre: #e39a70; --terre-soft: #43301f; --ok: #7cc48d; --warn: #e5ae5c; --warn-soft: #40331c; --danger: #f08c80; --gris: #2b3235; --occupe: #4a342a; --shadow: 0 1px 2px rgba(0, 0, 0, .4); color-scheme: dark; }
-body.sombre .btn.primary, body.sombre .seg button.on, body.sombre .seg label:has(input:checked), body.sombre .step, body.sombre .cal-day.start, body.sombre .cal-day.end, body.sombre .cal-day.ag-mc-sel, body.sombre .ag-sel b, body.sombre .lg-sel { background: #2c7579; border-color: #2c7579; color: #fff; }
+body.sombre .btn.primary, body.sombre .seg button.on, body.sombre .seg label:has(input:checked), body.sombre .step, body.sombre .cal-day.start, body.sombre .cal-day.end, body.sombre .cal-day.ag-mc-sel, body.sombre .cd-g .on, body.sombre .ag-sel b, body.sombre .lg-sel { background: #2c7579; border-color: #2c7579; color: #fff; }
 body.sombre .btn.primary:hover { background: #36898d; color: #fff; }
 body.sombre .cal-day.ag-mc-conf, body.sombre .ag-lg-conf, body.sombre .nav-nb, body.sombre .msg-nb { background: #b4463a; }
 body.sombre .cal-day.ag-mc-acc { background: #a86f1c; }
@@ -1134,8 +1134,10 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .lr-barre .ico-seul { flex: none; }
 
 /* ---------- 2.11.0 : prise de rendez-vous (jours, heures, semaines ; ou recherche) ---------- */
-.rdv-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
-.rdv-opts [data-opt] { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
+.rdv-haut { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.rdv-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; }
+.rdv-opts[hidden] { display: none; }
+.rdv-opts [data-opt] { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink-2); cursor: pointer; }
 .rdv-opts [data-opt].on { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .rdv-pris { margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
 .rdv-pris .chips { max-height: 96px; overflow: auto; }
@@ -1145,9 +1147,10 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .rdv-jours .ag-jours { min-height: 36px; align-items: center; }
 .rdv-jours select { width: 110px; }
 #rdvLignes { margin-top: 10px; }
-.rdv-lg { display: grid; grid-template-columns: 74px 134px 80px minmax(110px, 1fr) 118px 134px auto 32px; gap: 8px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.rdv-lg { display: grid; grid-template-columns: 74px 134px 78px 86px minmax(90px, 1fr) 118px 134px 34px 32px; gap: 8px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 #rdvLignes { display: flex; flex-direction: column; gap: 6px; }
-.rdv-lg-a { align-self: end; margin-bottom: 3px; white-space: nowrap; }
+.rdv-lg-m { grid-column: 2 / -1; }
+.ag-jours.rdv-lg-m .mat-case { padding: 2px 9px 2px 6px; border-width: 1px; font-size: 12.5px; }
 .rdv-lg-j { align-self: end; padding-bottom: 8px; }
 .rdv-lg .icon-btn { align-self: end; margin-bottom: 2px; }
 .rdv-lg .field { min-width: 0; margin: 0; }
@@ -1155,3 +1158,26 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .rdv-cal-t { margin-top: 18px; }
 @media (min-width: 901px) { .rdv-lg:not(.prem) .field > span { display: none; } }
 @media (max-width: 900px) { .rdv-lg { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); } }
+
+/* Calendrier des champs de date */
+.choix-date { position: fixed; z-index: 1001; width: 268px; padding: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 34px rgba(0, 0, 0, .28); }
+.cd-h { display: grid; grid-template-columns: 1fr 88px; gap: 6px; margin-bottom: 6px; }
+.cd-h select { padding: 5px 8px; font-weight: 600; }
+.cd-j, .cd-g { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cd-j { padding-right: 10px; text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.cd-l { position: relative; height: 262px; overflow-y: scroll; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: thin; }
+.cd-l h5 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 6px 8px; background: var(--accent-soft); color: var(--accent-2); font: inherit; font-size: 13px; font-weight: 700; border-radius: 6px; }
+.cd-l section { padding-bottom: 8px; }
+.cd-g button { height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.cd-g button:hover { background: var(--gris); }
+.cd-g .we { color: var(--ink-2); }
+.cd-g .hol { color: var(--danger); }
+.cd-g .auj { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.cd-g .vise { box-shadow: inset 0 0 0 2px var(--accent); }
+.cd-g .on { background: var(--accent); color: #fff; font-weight: 700; }
+.cd-g button:disabled { opacity: .35; cursor: default; background: none; }
+.cd-p { display: flex; margin-top: 6px; }
+#rdvOptDates .rdv-jours { margin-top: 12px; }
+#rdvOptCher .rdv-pris { margin-top: 12px; }
+.cr-ligne { align-items: end; }
+#clDeja { display: block; white-space: nowrap; color: var(--accent-2); }

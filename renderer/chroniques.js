@@ -302,7 +302,7 @@ function chForm(el, { base, c = null, patient, des = '', arretRdv = null }) {
   const autres = c ? chDuPatient(c.patientId).filter((x) => x.id !== c.id) : [];
   el.innerHTML = `<div id="chMemeJour" class="ag-meme-jour" role="alert" hidden></div>
       <div class="grid3">
-        <label class="field"><span>Kiné</span><select id="chPrat">${prats.map((t) => `<option value="${esc(t.id)}" ${t.id === praticienId ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select></label>
+        <label class="field"><span>Kiné</span><select id="chPrat">${prats.map((t) => `<option value="${esc(t.id)}" ${t.id === praticienId ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <label class="field"><span>Chaque</span><select id="chJour">${jours.map((j) => `<option value="${j}" ${j === base.jour ? 'selected' : ''}>${JOURS[j]}</option>`).join('')}</select></label>
         <div class="grid2" style="gap:8px"><label class="field"><span>Heure</span><select id="chHeure">${heures.map((h) => `<option ${h === base.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
           <label class="field"><span>Durée</span><select id="chDuree">${durees.map((d) => `<option value="${d}" ${d === Number(base.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></label></div>
@@ -469,7 +469,7 @@ function renderChroniques(box) {
   box.innerHTML = `
     <div class="ag-nav ch-nav">
       <h2 class="ag-titre">Planning patients chroniques</h2>
-      <select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select>
+      <select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select>
       <span class="muted small">${nbPat} patient${nbPat > 1 ? 's' : ''}, ${miens.length} rendez-vous par semaine</span>
       <span style="flex:1"></span>
       ${icoBtn('data-chimprimer', 'imprimer', 'Imprimer la liste des patients chroniques')}
