@@ -1843,12 +1843,18 @@ function ecranRdvForm(pre) {
     <select class="champ" id="fKine">${j.praticiens.map((t) => `<option value="${esc(t.id)}" ${t.id === r.praticienId ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
     <div class="ag-form2">
       <div><p class="small muted" style="margin:0">Date</p><input class="champ" type="date" id="fDate" value="${esc(r.date)}"></div>
-      <div><p class="small muted" style="margin:0">Heure</p><select class="champ" id="fHeure">${heures.map((h) => `<option ${h === r.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></div>
+      <div class="ag-hr"><p class="small muted" style="margin:0">Heure</p><div><button type="button" data-hp="-15" aria-label="15 minutes plus tôt">−</button><select class="champ" id="fHeure" aria-label="Heure">${heures.map((h) => `<option ${h === r.heure ? 'selected' : ''}>${h}</option>`).join('')}</select><button type="button" data-hp="15" aria-label="15 minutes plus tard">+</button></div></div>
       <div><p class="small muted" style="margin:0">Durée</p><select class="champ" id="fDuree">${durees.map((d) => `<option value="${d}" ${d === Number(r.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></div>
     </div>
     <div id="fMotifBloc" ${type === 'perso' || rg.motif === false ? 'hidden' : ''}><p class="small muted" style="margin-bottom:0">Motif (facultatif)</p><input class="champ" id="fMotif" value="${esc(r.motif)}"></div>
     <p class="small muted" style="margin-bottom:0">Note</p><input class="champ" id="fNote" value="${esc(r.note)}">
     <div class="pied"><button class="btn primary large" id="fOk">Enregistrer</button></div>`;
+  // − et + : 15 minutes, au-delà des horaires prévus
+  $$('[data-hp]').forEach((b) => b.onclick = () => {
+    const s = $('#fHeure'), h = enHeure(Math.max(0, Math.min(1425, enMin(s.value) + Number(b.dataset.hp))));
+    if (![...s.options].some((o) => o.value === h)) s.add(new Option(h), [...s.options].findIndex((o) => o.value > h));
+    s.value = h;
+  });
   if (!r.heure) $('#fHeure').value = (j.libres[0] && j.libres[0].debut) || rg.debut;
   const blocPatient = () => { $('#fPatient').hidden = type === 'perso'; blocPatientRdv($('#fPatient'), e, { fixe: !!r.id }); if ($('#fCren')) $('#fCren').hidden = type === 'perso'; };
   blocPatient();

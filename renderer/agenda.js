@@ -74,6 +74,35 @@ function agBornes() {
   a = Math.floor(a / 60) * 60; b = Math.ceil(b / 60) * 60;
   return [a, Math.max(b, a + 60)];
 }
+// Grille affichée : élargie, ces jours-là seulement, aux rendez-vous et créneaux pris hors des horaires. l : [[début, fin]…] en minutes
+function agElargir([a, b], l) {
+  for (const [x, y] of l) { a = Math.min(a, x); b = Math.max(b, y); }
+  return [Math.max(0, Math.floor(a / 60) * 60), Math.min(1440, Math.ceil(b / 60) * 60)];
+}
+function agBornesVue(colonnes) {
+  const l = [], voir = (r) => l.push([agMin(r.heure), agMin(r.heure) + (Number(r.duree) || 15)]), dep = agDepRdv(), sel = AGV.selection;
+  for (const c of colonnes) {
+    [...agRdvDuJour(c.date, c.prat), ...agAnnulesDuJour(c.date, c.prat)].forEach(voir);
+    l.push(...agPlages(c.prat, c.date));
+    const ici = (d, p) => d === c.date && p === c.prat;
+    for (const x of [...(dep ? [dep] : []), ...((AGX.deplacer || {}).serie || [])]) if (ici(x.date, x.praticienId)) voir(x);
+    if (sel) for (const s of sel.slots) if (ici(s.date, s.prat)) voir({ heure: s.heure, duree: sel.duree });
+  }
+  return agElargir(agBornes(), l);
+}
+// Position gardée malgré une grille élargie ou revenue à la normale
+function agBornesDessin(d0) { if (AGX.scrollGarde != null && AGX.d0 != null) AGX.scrollGarde += (AGX.d0 - d0) * AG_PX; AGX.d0 = d0; }
+// Heure : liste entourée de − et +, par 15 minutes, au-delà des horaires prévus
+const agPasHeure = (select) => `<div class="h-pas"><button type="button" data-hp="-15" title="15 minutes plus tôt" aria-label="15 minutes plus tôt">−</button>${select}<button type="button" data-hp="15" title="15 minutes plus tard" aria-label="15 minutes plus tard">+</button></div>`;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-hp]'), s = b && $('select', b.parentElement);
+  if (!s || s.disabled) return;
+  const h = agHm(Math.max(0, Math.min(1425, agMin(s.value) + Number(b.dataset.hp))));
+  if (h === s.value) return;
+  if (![...s.options].some((o) => o.value === h)) s.add(new Option(h), [...s.options].findIndex((o) => o.value > h));
+  s.value = h;
+  for (const t of ['input', 'change']) s.dispatchEvent(new Event(t, { bubbles: true }));
+});
 // Choix du matériel : les favoris (Réglages de l’agenda › Matériel) en cases, les autres dans la liste du bouton « Choisir le matériel »
 function agChoixMat(attr, coches) {
   const l = agReglages().materiels, autres = l.filter((x) => !x.favori);
@@ -769,7 +798,7 @@ function renderGrille(box) {
   const libres15 = agCreneauxDispos(), dureeLibre = Number((agDepRdv() || AGV.selection || {}).duree) || agReglages().duree;
   // Pendant le choix d'un horaire, vue Jour : créneaux libres de chaque kiné, dans le menu
   const nbLibres = (t) => { if (!libres15 || AGV.vue !== 'jour') return ''; const ab = agAbsence(t, AGV.date), n = !agOuvert(AGV.date) || (ab && !ab.remplace) ? 0 : agNbLibres(libres15(t, AGV.date), dureeLibre); return ` · ${n || 'aucun'} créneau${n > 1 ? 'x' : ''} libre${n > 1 ? 's' : ''}`; };
-  const rg = agReglages(), [d0, d1] = agBornes();
+  const rg = agReglages();
   const pr = agPraticiens();
   document.body.classList.add('vue-agenda');
   const vue = AGV.vue; // 'cabinet' : tous les kinés, une journée ; 'jour' / 'semaine' : un seul kiné
@@ -781,6 +810,7 @@ function renderGrille(box) {
   const colonnes = semaine
     ? joursSem.map((j) => ({ date: D.addDays(lundi, (j + 6) % 7), prat: AGV.prat }))
     : vue === 'jour' ? [{ date: AGV.date, prat: AGV.prat }] : pr.map((t) => ({ date: AGV.date, prat: t.id }));
+  const [d0, d1] = agBornesVue(colonnes);
   const today = D.today();
   const titre = semaine ? `Semaine du ${D.longNoDay(lundi)}` : capitaliser(D.long(AGV.date));
   const ferie = !semaine && D.holidayName(AGV.date);
@@ -794,6 +824,7 @@ function renderGrille(box) {
   const plein = document.body.classList.contains('ag-plein');
   if (!plein) AG_PX = AG_PX_BASE;
   const hauteur = (d1 - d0) * AG_PX;
+  agBornesDessin(d0);
   // Lignes de la grille : heure (trait épais), demi-heure (trait fin), quart et trois quarts (pointillés)
   const lignes = [];
   for (let m = d0; m <= d1; m += 15) lignes.push(`<div class="ag-l q${(m % 60) / 15}" style="top:${(m - d0) * AG_PX}px"></div>`);
@@ -1134,7 +1165,7 @@ function agPlacerSurPlanning(r, serie, poser, ligne = false) {
   if (f) fenMasquer(f, true);
   AGX.deplacer = { id: '', r, ligne, serie: ligne === 'ajout' ? serie : [...serie, { ...r, ici: true }], poser, groupe: f ? f.groupe : 0, avant: { onglet: AGV.onglet, vue: AGV.vue, prat: AGV.prat, date: AGV.date } };
   Object.assign(AGV, { onglet: 'agenda', vue: ligne && ligne !== 'ajout' ? 'jour' : 'semaine', prat: r.praticienId, date: r.date });
-  AGX.scrollGarde = Math.max(0, (agMin(r.heure) - agBornes()[0]) * AG_PX - 140);
+  AGX.scrollGarde = (agMin(r.heure) - (AGX.d0 != null ? AGX.d0 : agBornes()[0])) * AG_PX - 140;
   if (S.view === 'agenda') render(); else go('agenda');
 }
 // Les fenêtres ouvertes se masquent le temps de choisir l'horaire, puis reviennent
@@ -1435,7 +1466,7 @@ function ouvrirAjoutCreneau(r, modif = null) {
   const m = modal({
     title: modif ? 'Modifier le créneau' : 'Ajouter un créneau',
     body: `<p style="margin-top:0"><b>${esc(agNomPrat(r.praticienId))}</b>, ${esc(D.long(r.date))}</p>
-      <div class="grid2"><label class="field"><span>De</span><select id="crA">${opt(agHm(a0))}</select></label><label class="field"><span>À</span><select id="crB">${opt(fin0)}</select></label></div>
+      <div class="grid2"><div class="field"><span>De</span>${agPasHeure(`<select id="crA" aria-label="De">${opt(agHm(a0))}</select>`)}</div><div class="field"><span>À</span>${agPasHeure(`<select id="crB" aria-label="À">${opt(fin0)}</select>`)}</div></div>
       <div class="grid2" style="margin-top:12px"><label class="field"><span>Matériel</span><select id="crType"><option value="">Aucun</option>${rg.materiels.map((g) => `<option value="${esc(g.id)}" ${g.id === v0.mat ? 'selected' : ''}>${esc(g.nom)}${g.groupe ? ` (en groupe, ${Number(g.quantite) || 1} places)` : ''}</option>`).join('')}</select></label>
       <label class="field" id="crNbBloc"><span>Patients en même temps</span><select id="crNb">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === v0.places ? 'selected' : ''}>${n === 1 ? '1 (un seul à la fois)' : n + ' patients'}</option>`).join('')}</select></label></div>
       <p class="hint" id="crInfo" style="margin:8px 0 0"></p>
@@ -1582,8 +1613,8 @@ ${agMenuHTML(cats, `
       <div id="rdvOptDates">${existe ? `<div class="grid3" style="margin-top:12px">
         <label class="field"><span>Kiné</span><select id="rdvPrat">${pratsChoix.map((t) => `<option value="${esc(t.id)}" ${t.id === r.praticienId ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <label class="field"><span>Date</span><input type="date" id="rdvDate" value="${esc(r.date)}"></label>
-        <div class="grid2" style="gap:8px">
-          <label class="field"><span>Heure</span><select id="rdvHeure">${heures.map((h) => `<option ${h === r.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
+        <div class="grid2 hr-duree">
+          <div class="field"><span>Heure</span>${agPasHeure(`<select id="rdvHeure" aria-label="Heure">${heures.map((h) => `<option ${h === r.heure ? 'selected' : ''}>${h}</option>`).join('')}</select>`)}</div>
           <label class="field"><span>Durée</span><select id="rdvDuree">${durees.map((d) => `<option value="${d}" ${d === Number(r.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></label>
         </div>
       </div>` : `<div class="rdv-soins"><button type="button" class="btn" id="rdvPlus" title="Ajouter une séance un autre jour de la semaine">${ico('plus', 16)}Ajouter un jour</button>
@@ -1747,7 +1778,7 @@ ${agMenuHTML(cats, `
     // Affichées du lundi au dimanche ; « lignes » reste dans l'ordre des dates
     $('#rdvLignes', el).innerHTML = parJour().map((l) => { const i = lignes.indexOf(l), id = (x) => (i ? '' : `id="${x}"`), hs = heures.includes(l.heure) ? heures : [...heures, l.heure].sort(); return `<div class="rdv-lg" data-lg="${i}"><b class="rdv-lg-j"></b>
         <label class="field"><span>À partir du</span><input type="date" ${id('rdvDate')} data-lgc="date" value="${esc(l.date)}"></label>
-        <label class="field"><span>Heure</span><select ${id('rdvHeure')} data-lgc="heure">${hs.map((h) => `<option ${h === l.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
+        <div class="field"><span>Heure</span>${agPasHeure(`<select ${id('rdvHeure')} data-lgc="heure" aria-label="Heure">${hs.map((h) => `<option ${h === l.heure ? 'selected' : ''}>${h}</option>`).join('')}</select>`)}</div>
         <label class="field"><span>Durée</span><select ${id('rdvDuree')} data-lgc="duree">${[...new Set([...durees, l.duree])].sort((x, y) => x - y).map((n) => `<option value="${n}">${n} min</option>`).join('')}</select></label>
         <label class="field rdv-lg-k"><span>Kiné</span><select ${id('rdvPrat')} data-lgc="prat">${pratsChoix.map((t) => `<option value="${esc(t.id)}" ${t.id === l.prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <button type="button" class="icon-btn" data-lga title="Choisir l’horaire dans l’agenda de ce jour" aria-label="Agenda de ce jour">${ico('calplus', 17)}</button>
@@ -3011,10 +3042,10 @@ async function agActionGroupee(ids, action, apres) {
     const rg = agReglages(), [g0, g1] = agBornes(), heures = [];
     for (let mn = g0; mn < g1; mn += rg.pas) heures.push(agHm(mn));
     const champ = action === 'kine' ? `<select id="agVal">${P.list('titulaire', { court: true }).map((t) => `<option value="${esc(t.id)}">${esc(nomCourt(t))}</option>`).join('')}</select>`
-      : action === 'heure' ? `<select id="agVal">${heures.map((h) => `<option>${h}</option>`).join('')}</select>`
+      : action === 'heure' ? agPasHeure(`<select id="agVal" aria-label="Nouvelle heure">${heures.map((h) => `<option>${h}</option>`).join('')}</select>`)
       : `<select id="agVal">${AG_DUREES.map((d) => `<option value="${d}">${d} min</option>`).join('')}</select>`;
     const v = await new Promise((ok) => {
-      const mm = modal({ title: `${{ kine: 'Changer de kiné', heure: 'Changer l’heure', duree: 'Changer la durée' }[action]} (${l.length} rendez-vous)`, body: `<label class="field"><span>${{ kine: 'Kiné', heure: 'Nouvelle heure (même jour)', duree: 'Durée' }[action]}</span>${champ}</label>`,
+      const mm = modal({ title: `${{ kine: 'Changer de kiné', heure: 'Changer l’heure', duree: 'Changer la durée' }[action]} (${l.length} rendez-vous)`, body: `<div class="field"><span>${{ kine: 'Kiné', heure: 'Nouvelle heure (même jour)', duree: 'Durée' }[action]}</span>${champ}</div>`,
         footer: '<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Appliquer</button>', onClose: () => ok(null) });
       $('[data-c]', mm.el).onclick = () => mm.close();
       $('[data-ok]', mm.el).onclick = () => { const val = $('#agVal', mm.el).value; ok(val); mm.close(); };

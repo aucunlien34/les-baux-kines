@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2.14.2
+
+- **Heure du rendez-vous : boutons − et +**, par 15 minutes, au-delà des horaires prévus (7 h 30 ou 21 h, par exemple). Sur le PC (rendez-vous, chronique, créneau ajouté, changement d’heure groupé) et dans l’application mobile. « Hors horaires du kiné » reste signalé, sans bloquer.
+- Un rendez-vous pris hors des horaires **élargit la grille du planning**, uniquement pour la journée ou la semaine concernée.
+
 ## 2.14.1
 
 - Application mobile : la tuile « Agenda » affiche le nombre de rendez-vous **du kiné actif**, et non de tout le cabinet. Ce nombre et les messages non lus se mettent à jour tant que l’accueil reste ouvert.

@@ -1174,7 +1174,7 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .rdv-soins { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; margin-top: 12px; }
 .rdv-soins .field { margin: 0; }
 #rdvLignes { margin-top: 10px; }
-.rdv-lg { display: grid; grid-template-columns: 84px 140px 84px 92px minmax(90px, 1fr) 34px 32px; gap: 8px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.rdv-lg { display: grid; grid-template-columns: 78px 140px 140px 88px minmax(90px, 1fr) 34px 32px; gap: 8px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 #rdvLignes { display: flex; flex-direction: column; gap: 6px; }
 .rdv-lg-m { grid-column: 2 / -1; }
 .ag-jours.rdv-lg-m .mat-case { padding: 2px 9px 2px 6px; border-width: 1px; font-size: 12.5px; }
@@ -1253,3 +1253,11 @@ body.sombre .ag-corps .ag-ev:hover, body.sombre .ag-corps .ag-place:hover, body.
 .rp-h-et.efface { background: var(--gris); color: var(--ink-2); }
 body.sombre .rp-h-et.traite { background: #1f4245; color: #b5dfe1; }
 body.sombre .rp-h-et.efface { background: #2b3235; color: var(--ink-2); }
+/* Heure avec − et + (15 minutes) */
+.h-pas { display: flex; min-width: 0; }
+.h-pas select { flex: 1; min-width: 0; border-radius: 0; text-align: center; padding-left: 6px; padding-right: 4px; }
+.h-pas button { flex: none; width: 30px; border: 1px solid var(--line); background: var(--gris, #f2efe9); color: inherit; font: inherit; font-size: 18px; font-weight: 700; line-height: 1; padding: 0; cursor: pointer; }
+.h-pas button:first-child { border-right: 0; border-radius: 8px 0 0 8px; }
+.h-pas button:last-child { border-left: 0; border-radius: 0 8px 8px 0; }
+.h-pas button:hover, .h-pas button:focus-visible { background: var(--accent); color: #fff; }
+.grid2.hr-duree { gap: 8px; grid-template-columns: minmax(136px, 1.5fr) minmax(84px, 1fr); }

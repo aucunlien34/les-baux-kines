@@ -304,7 +304,7 @@ function chForm(el, { base, c = null, patient, des = '', arretRdv = null }) {
       <div class="grid3">
         <label class="field"><span>Kiné</span><select id="chPrat">${prats.map((t) => `<option value="${esc(t.id)}" ${t.id === praticienId ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <label class="field"><span>Chaque</span><select id="chJour">${jours.map((j) => `<option value="${j}" ${j === base.jour ? 'selected' : ''}>${JOURS[j]}</option>`).join('')}</select></label>
-        <div class="grid2" style="gap:8px"><label class="field"><span>Heure</span><select id="chHeure">${heures.map((h) => `<option ${h === base.heure ? 'selected' : ''}>${h}</option>`).join('')}</select></label>
+        <div class="grid2 hr-duree"><div class="field"><span>Heure</span>${agPasHeure(`<select id="chHeure" aria-label="Heure">${heures.map((h) => `<option ${h === base.heure ? 'selected' : ''}>${h}</option>`).join('')}</select>`)}</div>
           <label class="field"><span>Durée</span><select id="chDuree">${durees.map((d) => `<option value="${d}" ${d === Number(base.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></label></div>
         <label class="field"><span>Du</span><input type="date" id="chDebut" value="${esc(debut0)}" ${commence || des ? 'disabled' : `min="${D.today()}"`}></label>
         <label class="field"><span>Au <span class="muted small">(facultatif)</span></span><input type="date" id="chFin" value="${esc(base.fin || '')}"></label>
@@ -460,12 +460,14 @@ function chPlaces(prat, j) {
 const chTaux = (n, places) => ({ n, places, pc: places ? Math.round(n / places * 100) + ' %' : '' });
 
 function renderChroniques(box) {
-  const rg = agReglages(), [d0, d1] = agBornes(), pr = agPraticiens();
+  const rg = agReglages(), pr = agPraticiens();
   document.body.classList.add('vue-agenda');
   if (!pr.length) { box.innerHTML = '<div class="empty-state">Ajoutez d’abord les kinés du cabinet dans l’Annuaire (onglet Titulaires).</div>'; return; }
   if (!pr.some((t) => t.id === AGV.prat)) AGV.prat = pr[0].id;
   const prat = AGV.prat, jours = [1, 2, 3, 4, 5, 6, 0].filter((j) => rg.jours.includes(j)), auj = D.today();
   const miens = chListe().filter((c) => c.praticienId === prat && chEnCours(c)), placer = chAPlacer(prat);
+  const [d0, d1] = agElargir(agBornes(), miens.map((c) => [agMin(c.heure), agMin(c.heure) + (Number(c.duree) || 15)]));
+  agBornesDessin(d0);
   const nbPat = new Set(miens.map((c) => c.patientId)).size;
   // Patients marqués « chroniques » sans rendez-vous chaque semaine (kiné habituel : celui-ci, ou aucun)
   const avecCreneau = new Set(chListe().filter(chEnCours).map((c) => c.patientId));
