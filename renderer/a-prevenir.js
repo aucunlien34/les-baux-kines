@@ -13,7 +13,7 @@ function rpTaches() {
   const jour = (r) => `${capitaliser(D.dayShort(r.date))} ${r.heure}`;
   const deRdv = (r, p) => ({ type: 'rappel', r, p, nom: agNomPatient(p), quand: jour(r), sous: 'rappel, ' + nomCourt(P.get(r.praticienId)), tri: r.date + r.heure });
   const deEnvoi = (e, cat) => ({ cle: cat + '|' + e.id, cat, type: 'envoi', e, p: agPatient(e.patientId), nom: e.patientNom || '', quand: `${D.fr(agLocal(e.le).slice(0, 10)).slice(0, 5)} à ${agLocal(e.le).slice(11, 16)}`,
-    sous: e.maintien ? 'rendez-vous maintenu' : e.annulation ? 'annulation' : e.rdvId ? 'rappel demandé' : e.test ? 'test' : 'message demandé', texte: e.texte || '', tri: '0' + e.le });
+    sous: e.maintien ? 'rendez-vous maintenu' : e.annulation ? 'annulation' : e.genre === 'deplacement' ? 'déplacement' : e.rdvId ? 'rappel demandé' : e.test ? 'test' : 'message demandé', texte: e.texte || '', tri: '0' + e.le });
   if (rg.sms) {
     const prevus = rpPrevus(t);
     for (const x of rpPaquetsSms().items) {
@@ -47,7 +47,7 @@ async function rpEcrire(x, canal, plus) {
   const qui = agMoiNom(), rg = rpReglages();
   if (x.type === 'annul') { if (!await aiRelancer(x.op, [x.p.id], canal, qui, true, plus)) throw new Error('Message non envoyé.'); return ''; }
   if (x.type === 'rappel') return (await rpEnvoyerListe(x.p, canal === 'sms' ? 'cabinetSms' : 'cabinetMail', rpTexte(canal === 'sms' ? rg.modeleSms : rg.modeleMail, x.r), qui, '', x.r)).id || '';
-  const e = aiEnvoi(canal, x.p, x.e.texte, qui, { ...(x.e.annulation ? { annulation: x.e.annulation, nb: x.e.nb } : {}), ...(x.e.maintien ? { maintien: true } : {}), ...(x.e.rdvId ? { rdvId: x.e.rdvId, rdvQuand: x.e.rdvQuand } : {}), sujet: x.e.sujet || (x.e.annulation ? AI_SUJET : RP_SUJET_LISTE) });
+  const e = aiEnvoi(canal, x.p, x.e.texte, qui, { ...(x.e.annulation ? { annulation: x.e.annulation, nb: x.e.nb } : {}), ...(x.e.maintien ? { maintien: true } : {}), ...(x.e.rdvId ? { rdvId: x.e.rdvId, rdvQuand: x.e.rdvQuand } : {}), ...Object.fromEntries(['genre', 'pourRdv', 'rdvs', 'nbRdv', 'ancien'].filter((k) => x.e[k]).map((k) => [k, x.e[k]])), sujet: x.e.sujet || (x.e.annulation ? AI_SUJET : RP_SUJET_LISTE) });
   if (canal === 'mail') aiFile([e.id]);
   await agEnregistrer();
   aiEnvoyerMails().catch(() => {});
@@ -111,6 +111,7 @@ async function rpClasser(l, quoi) {
     else if (x.cat === 'tel') r.rappelEfface = q;
     else if (rg[autre] && (autre === 'mail' ? rpMailOk(x.p.email) : rpMobile(x.p)) && !rpRetire(r, autre)) r.rappelSans = { ...(r.rappelSans || {}), [x.cat]: q };
     else r.rappelRetire = q;
+    r.rappelClasseLe = now; r.rappelTraitePar = qui; // historique du rendez-vous
     delete r.smsForce;
     r.maj = now;
   }

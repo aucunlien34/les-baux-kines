@@ -1,0 +1,18 @@
+process.env.BAC = process.env.BAC || 'bac-403';
+const { ev, shot, v, sleep, clic, taper, bilan } = await import('../harnais.mjs');
+const ok = async (e, t) => { const x = await ev(e); v(x === true || JSON.stringify(x), t); };
+const saisir = async (s, t) => { await clic(s); await taper(t); };
+const fermer = async () => { await ev(`while(fenHaut())fenHaut().close()`); await sleep(400); };
+if (process.env.SOMBRE) await ev("localStorage.setItem('lbk-sombre','1');document.body.classList.add('sombre')");
+await ev(`{S.data.settings.rappels=Object.assign({},rpReglages(),{sms:true,tel:'0490000000'});S.data.settings.rappelsMail={};window.z_mdp='';window.z_env=[];api.secretSet=async(k,m)=>{z_mdp=m};api.mailSend=async(o)=>{z_env.push(o);return{ok:true}};api.openUrl=(u)=>{window.z_url=u}}`);
+await ev(`go('agenda')`); await sleep(400);
+await ev(`ouvrirRappels('compte')`); await sleep(500);
+await ok(`(()=>{const v=(s)=>document.querySelector(s).offsetWidth>0;return document.querySelector('#rpFourn').value==='gmail'&&!v('#rpHost')&&!v('#rpUser')&&v('#rpFrom')&&v('#rpPass')&&v('[data-lien]')&&document.querySelector('#rpNoReply').checked})()`, 'Gmail : adresse et mot de passe seulement');
+await saisir('#rpFrom', 'test@gmail.com'); await saisir('#rpPass', 'abcd efgh ijkl mnop'); await shot('11-gmail');
+await clic('[data-lien*="apppasswords"]'); await ok(`/apppasswords/.test(window.z_url)`, 'lien vers le mot de passe d’application');
+await clic('.overlay:not([hidden]) footer [data-ok]'); await sleep(500);
+await ok(`(()=>{const c=rpCompte();return c.host==='smtp.gmail.com'&&c.user==='test@gmail.com'&&c.port===587&&c.ssl&&c.noreply&&z_mdp==='abcdefghijklmnop'})()`, 'serveur réglé seul, mot de passe sans espaces'); await fermer();
+await ok(`(async()=>{await rpEnvoyerMail('x@y.fr','s','Bonjour');return /^Bonjour\\n\\nMessage automatique.*ne pas répondre.*0490000000/.test(z_env[0].corps)})()`, 'e-mail : « ne pas répondre » et téléphone du cabinet');
+await ev(`ouvrirRappels('compte')`); await sleep(400); await ev(`{const s=document.querySelector('#rpFourn');s.value='';s.dispatchEvent(new Event('change'))}`);
+await ok(`document.querySelector('#rpHost').offsetWidth>0&&!document.querySelector('[data-lien]').offsetWidth`, 'autre hébergeur : tous les champs'); await shot('12-autre'); await fermer();
+bilan();

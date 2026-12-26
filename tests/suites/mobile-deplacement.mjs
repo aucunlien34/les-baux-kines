@@ -1,0 +1,12 @@
+// Application mobile : rendez-vous déplacé → prévenir le patient ; historique « Téléphone »
+import { ev, v, ok, sleep, telephone, bilan } from '../harnais.mjs';
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];const A=S.data.settings.agenda;A.horaires={};A.creneaux=[];A.jours=[0,1,2,3,4,5,6];S.data.absences=[];S.data.contrats=[];window.K=agPraticiens().map(t=>t.id);window.J=D.addDays(D.today(),2);
+S.data.settings.rappels={...rpReglages(),sms:true,mail:false,tel:'0465710000'};const p=AG.patients[0];p.tel='0639980001';p.email='';p.sansRappel=false;AG.rdv.push({id:'m0',praticienId:K[1],patientId:p.id,type:'',date:J,heure:'09:00',duree:30,statut:'',materiels:[],creePar:'Secrétariat',creeLe:agNow(),maj:agNow()});agIndex();await persist();await agEnregistrer()})()`);
+const t = await telephone('K[1]'), { m, photo, attendre } = t, r = "AG.rdv.find(r=>r.id==='m0')";
+const deplacer = async (h) => { await m("aller(ecranRdv,'m0')"); await attendre("!!$('#rModif')"); await m("$('#rModif').click()"); await attendre("!!$('#fHeure')"); await m(`(()=>{const s=$('#fHeure');if(![...s.options].some(o=>o.value==='${h}'))s.add(new Option('${h}'));s.value='${h}'})()`); await m("$('#fOk').click()"); await sleep(1300); };
+await deplacer('10:00'); await photo('01-prevenir'); await ok("/prévenir le patient/.test($('.feuille').innerText)&&/Par SMS/.test($('.feuille').innerText)", 'déplacé : le téléphone propose de prévenir', m);
+await m("$('[data-fm=\"0\"]').click()"); await sleep(900); await ok("AG.envois.length===1&&AG.envois[0].genre==='deplacement'&&/à 9 h est déplacé au .* à 10 h/.test(AG.envois[0].texte)", 'SMS confié au téléphone du cabinet');
+await ok(`(()=>{const x=hiLignes(${r}).find(x=>x.titre==='Déplacé');return x.outil[1]==='Téléphone'&&x.par===agNomPrat(K[1])||JSON.stringify(x)})()`, 'historique : fait au téléphone, par le kiné');
+await ev("(async()=>{S.data.settings.rappels.depPrevenir='auto';await persist()})()"); await deplacer('11:00'); await ok("!$('.feuille')", 'automatique : pas de question', m); await ok("AG.envois.length===1&&/à 9 h est déplacé au .* à 11 h/.test(AG.envois[0].texte)", 'automatique : message remplacé');
+await ev("(async()=>{S.data.settings.rappels.depPrevenir='non';await persist()})()"); await deplacer('12:00'); await ok("!$('.feuille')", 'réglage « ne rien proposer » suivi', m);
+v(t.erreurs.length === 0 || t.erreurs.join('\n'), 'téléphone : aucune erreur'); bilan();

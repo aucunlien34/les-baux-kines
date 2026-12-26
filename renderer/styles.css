@@ -759,6 +759,8 @@ body.ag-plein .ag-col { --ag-libre: 14px; }
 .ag-mj-l { color: #a34d00; font-weight: 600; }
 .toast.alerte { background: #9a4b00; }
 .rdv-sms { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.rdv-sms-s { flex: 1; }
+.rdv-sms { margin-bottom: 14px; }
 .rdv-sms b { display: inline-flex; align-items: center; gap: 7px; margin-right: 4px; }
 .ev-choix { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; padding: 8px 12px; }
 .ev-groupes { align-items: center; padding: 3px 0; }
@@ -1029,7 +1031,11 @@ body.sombre .ag-mj-l.rouge, body.sombre .ag-meme-h { color: #ff9d92; }
 .ag-plus { width: 1%; text-align: right; }
 
 /* ---------- Fiche du rendez-vous : actions rapides ---------- */
-.rdv-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.rdv-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; max-width: 760px; }
+.rdv-actions + .rdv-actions { margin-top: 10px; }
+.rdv-actions[hidden] { display: none; }
+.rdv-actions .btn span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.rdv-actions .btn > span { min-width: 0; }
 .rdv-actions .btn { display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-align: left; justify-content: flex-start; }
 .rdv-actions .btn span { display: flex; flex-direction: column; font-weight: 400; }
 .rdv-actions .btn svg { flex: none; }
@@ -1261,3 +1267,40 @@ body.sombre .rp-h-et.efface { background: #2b3235; color: var(--ink-2); }
 .h-pas button:last-child { border-left: 0; border-radius: 0 8px 8px 0; }
 .h-pas button:hover, .h-pas button:focus-visible { background: var(--accent); color: #fff; }
 .grid2.hr-duree { gap: 8px; grid-template-columns: minmax(136px, 1.5fr) minmax(84px, 1fr); }
+
+/* ---------- Historique d'un rendez-vous ---------- */
+.hi-table td { vertical-align: top; }
+.hi-table td:nth-child(2) { display: flex; gap: 10px; }
+.hi-table svg { vertical-align: -3px; color: var(--ink-2); }
+.hi-ic { flex: none; }
+.hi-table tr.ok .hi-ic svg { color: var(--ok); }
+.hi-table tr.non .hi-ic svg { color: var(--danger); }
+.hi-d { display: block; color: var(--ink-2); }
+.hi-msg { margin-top: 3px; white-space: pre-wrap; font-size: 13px; color: var(--ink-2); }
+.hi-msg summary { cursor: pointer; color: var(--accent); }
+
+/* ---------- Messages aux patients ---------- */
+.ms-canaux { margin-bottom: 14px; }
+.ms-canaux button { display: inline-flex; align-items: center; gap: 8px; padding: 9px 20px; }
+.ms-carte { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--surface); }
+.ms-carte summary { display: flex; align-items: center; gap: 12px; padding: 11px 14px; cursor: pointer; list-style: none; }
+.ms-carte summary::before { content: '▸'; color: var(--ink-2); }
+.ms-carte[open] summary::before { content: '▾'; }
+.ms-carte summary b { flex: none; }
+.ms-ap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 13px; }
+.ms-carte[open] .ms-ap { visibility: hidden; }
+.ms-perso { flex: none; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-2); }
+.ms-perso[hidden] { display: none; }
+.ms-corps { padding: 2px 14px 14px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.ms-corps .rp-mots { margin: 0; }
+.ms-corps .link-btn { align-self: flex-start; }
+.ms-ex { border-left: 3px solid var(--accent); padding: 4px 12px; background: var(--surface-2); border-radius: 0 8px 8px 0; }
+.ms-ex > div { white-space: pre-wrap; font-size: 13.5px; }
+.ms-dep { margin-top: 14px; }
+.ms-dep select { width: auto; }
+.ms-rdv { margin: 0 0 12px; }
+.ms-tete { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 18px; margin-bottom: 12px; }
+.ms-tete .seg button:disabled { opacity: .45; cursor: default; }
+.ms-tete .field { flex: 1; min-width: 240px; }
+#msMail .field + .field, #msSms + #msMail:not([hidden]) { margin-top: 10px; }
+#msTel { width: auto; display: inline-block; }

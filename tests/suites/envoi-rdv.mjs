@@ -1,0 +1,50 @@
+process.env.BAC = process.env.BAC || 'bac-400';
+const { ev, shot, v, sleep, clic, clicXY, taper, bilan, send } = await import('../harnais.mjs');
+const J = JSON.stringify, d1 = (x) => (typeof x === 'string' && /Error/.test(x) ? x : x === true || J(x));
+const ok = async (e, t) => v(d1(await ev(e)), t);
+const bouton = (txt) => clic(`([...document.querySelectorAll('.overlay:not([hidden]) button')].filter((b)=>b.innerText.trim()===${J(txt)}).pop())`);
+if (process.env.SOMBRE) await ev("localStorage.setItem('lbk-sombre','1');document.body.classList.add('sombre')");
+const saisir = async (s, t) => { await clic(s); await taper(t); };
+const demain = await ev(`D.addDays(D.today(),1)`);
+const T = JSON.parse(await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];localStorage.removeItem('lbk-liste-rdv');window.z_mail=[];rpEnvoyerMail=async(...a)=>{z_mail.push(a);return{ok:true}};
+ S.data.settings.rappels=Object.assign({},rpReglages(),{sms:true,mail:false,smsHeure:'23:58',smsSoir:'',smsPaquet:2,cabinet:'Les Baux Kinés',tel:'0490000000'});S.data.settings.rappelsMail={host:'x',from:'a@b.fr',port:587};
+ const k='k-hebrard',[A,B,C,E]=AG.patients.slice(0,4);Object.assign(A,{tel:'0612345678',tel2:'',email:'a@exemple.fr'});Object.assign(B,{tel:'',tel2:'',email:''});Object.assign(C,{tel:'0612345679',email:''});Object.assign(E,{tel:'0612345670',email:''});
+ const mk=(id,p,date,heure,x={})=>AG.rdv.push({id,praticienId:k,patientId:p.id,date,heure,duree:30,materiels:[],motif:'',note:'',type:'',statut:'',creeLe:'2026-01-01T08:00:00Z',maj:agNow(),...x});
+ mk('a1',A,'2027-02-02','10:00');mk('a2',A,'2027-02-09','10:00');mk('a3',A,'2027-02-16','11:00',{statut:'annule',annulePar:'patient',annuleLe:'2026-12-20T09:00:00Z'});mk('p1',A,'2026-11-03','10:00',{statut:'venu'});
+ mk('b1',B,'2027-02-02','14:00');['A','C','E'].forEach((x,i)=>mk('d'+x,{A,C,E}[x],'${demain}',(9+i<10?'0':'')+(9+i)+':00'));mk('dB',B,'${demain}','15:00');
+ mk('x1',A,'2027-03-02','10:00',{statut:'annule',annulePar:'cabinet',annuleLe:agNow(),annulationId:'op9'});mk('x2',C,'2027-03-02','11:00',{statut:'annule',annulePar:'cabinet',annuleLe:agNow(),annulationId:'op9'});
+ agIndex();await agEnregistrer();return JSON.stringify({A:A.id,B:B.id,C:C.id})})()`));
+await ev(`{go('agenda');AGV.onglet='agenda';AGV.vue='cabinet';AGV.date='2027-02-02';render()}`); await sleep(500);
+const fermer = async () => { await ev(`while(fenHaut())fenHaut().close()`); await sleep(400); };
+// --- 1/2. envoyer les rdv cochés
+await ev(`ouvrirPatient(agPatient('${T.A}'))`); await sleep(500);
+await ok(`document.querySelectorAll('#ptListe [data-lrenv]').length===2&&!!document.querySelector('#ptListe [data-lrimp]')`, 'icônes SMS et e-mail à côté de l’imprimante');
+await clic('#ptListe [data-ck-tout]'); await sleep(200);
+await ok(`(()=>{const c=(i)=>document.querySelector('#ptListe [data-ck="'+i+'"]').checked;return c('a1')&&c('a2')&&c('dA')&&!c('a3')&&!c('x1')&&document.querySelector('#ptListe [data-ck-tout]').checked})()`, 'tout cocher : sans les annulés'); await shot('01-tout');
+await clic('#ptListe [data-ck="a2"]'); await clic('#ptListe [data-ck="dA"]'); await clic('#ptListe [data-ck="a3"]'); await clic('#ptListe [data-lrenv="sms"]'); await sleep(500);
+const txt = await ev(`document.querySelector('#evTxt').value`); console.log(txt);
+await ok(`document.querySelector('#evCanal').value==='cabinetSms'&&document.querySelectorAll('[data-evr]').length===2`, 'SMS : les 2 cochés, annulé compris'); v(/vos rendez-vous/.test(txt) && /16\/02 à 11 h .*: ANNULÉ/.test(txt) && /02\/02 à 10 h avec/.test(txt), 'texte : annulé signalé'); await shot('02-sms');
+await bouton('Envoyer'); await sleep(500); await ok(`AG.envois.length===1&&AG.envois[0].rdvs.length===1&&AG.envois[0].nbRdv===2`, 'SMS confié ; l’annulé n’est pas noté « rappelé »');
+await clic('#ptListe [data-lrenv="mail"]'); await sleep(500); await ok(`document.querySelector('#evCanal').value==='cabinetMail'`, 'e-mail : canal choisi'); await bouton('Envoyer'); await sleep(500); await ok(`z_mail.length===1&&z_mail[0][1]==='Vos rendez-vous de kinésithérapie'`, 'e-mail envoyé'); await fermer();
+await ev(`ouvrirPatient(agPatient('${T.A}'))`); await sleep(400); await clic('#ptListe [data-lrenv="sms"]'); await sleep(400); await ok(`/vos prochains rendez-vous/.test(document.querySelector('#evTxt').value)&&document.querySelectorAll('[data-evr]').length===3`, 'rien de coché : les prochains'); await fermer();
+// --- 3. fiche patient depuis un rdv : effet immédiat
+await ev(`ouvrirRdv(AG.rdv.find(r=>r.id==='b1'),{onglet:'liste'})`); await sleep(500); await ok(`document.querySelector('[data-sms="sms"]').disabled`, 'sans numéro : SMS indisponible');
+await clic('[data-rg="fiche"]'); await saisir('#rdvFiche #ptTel', '0612345699'); await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); await sleep(400);
+await ok(`document.activeElement.id==='ptTel2'&&/99$/.test(agPatient('${T.B}').tel.replace(/\\D/g,''))&&!document.querySelector('#rdvFicheOk').hidden&&!fenHaut().sale`, 'champ quitté : enregistré, curseur au champ suivant'); await shot('03-fiche');
+await saisir('#rdvFiche #ptMail', 'b@exemple.fr'); await clic('[data-rg="liste"]'); await ok(`!document.querySelector('[data-sms="sms"]').disabled&&agPatient('${T.B}').email==='b@exemple.fr'`, 'SMS disponible tout de suite');
+await clic('[data-sms="sms"]'); await sleep(400); await ok(`/06 ?12 ?34 ?56 ?99/.test(document.querySelector('#msSms').innerText)`, 'SMS au nouveau numéro'); await fermer();
+await ev(`ouvrirRdv(AG.rdv.find(r=>r.id==='b1'),{onglet:'fiche'})`); await sleep(400); await ok(`/99$/.test(document.querySelector('#ptTel').value)`, 'fiche rouverte : numéro gardé'); await fermer();
+await ev(`ouvrirPatient(agPatient('${T.C}'),{onglet:'fiche'})`); await sleep(400); await saisir('#ptMail', 'c@exemple.fr'); await clic('[data-rg="liste"]'); await clic('#ptListe [data-lrenv="mail"]'); await sleep(500); await ok(`agPatient('${T.C}').email==='c@exemple.fr'&&!!document.querySelector('#evCanal')`, 'fiche patient : saisie prise en compte avant l’envoi'); await fermer();
+// --- annulations
+await ev(`ouvrirSuiviAbsence('op9')`); await sleep(500); await ok(`document.querySelectorAll('[data-asenv]').length===2`, 'annulations : icônes SMS et e-mail'); const n0 = await ev(`AG.envois.length`);
+await clic(`[data-lp="${T.C}"]`); await clic('[data-asenv="sms"]'); await sleep(400); await bouton('Envoyer'); await sleep(600); await ok(`AG.envois.length===${n0}+1&&AG.envois.slice(-1)[0].patientId==='${T.C}'&&AG.envois.slice(-1)[0].annulation==='op9'`, 'annulation : SMS au patient coché'); await shot('08-annulation'); await fermer();
+// --- limite glissante
+await ev(`(async()=>{AG.envois=[];const base=AG.patients.slice(5,45);AG.rdv=AG.rdv.filter(r=>r.date!=='${demain}');base.forEach((p,i)=>{p.tel='06120000'+(10+i);AG.rdv.push({id:'L'+i,praticienId:'k-hebrard',patientId:p.id,date:'${demain}',heure:(8+Math.floor(i/4))+':'+['00','15','30','45'][i%4],duree:15,materiels:[],motif:'',note:'',type:'',statut:'',creeLe:'2026-01-01T08:00:00Z',maj:agNow()})});AG.rdv.forEach(r=>{if(r.heure.length<5)r.heure='0'+r.heure});
+ S.data.settings.rappels=Object.assign(rpReglages(),{smsHeure:'00:01',smsLimite:25,modeleSms:'Rappel {heure}'});agIndex();
+ AG.rdv.filter(r=>/^L/.test(r.id)).slice(0,25).forEach((r,i)=>{r.rappelSms=new Date(Date.now()-(29*60000)+i*60000).toISOString();r.rappelSmsNb=1});agIndex()})()`);
+const pl = JSON.parse(await ev(`JSON.stringify([rpCompteur(),rpMax(),[...rpPlanSms().values()].map(h=>Math.round((h-Date.now())/60000)),rpPaquetsSms().aEnvoyer.length])`)); console.log(J(pl));
+v(pl[0] === 25 && pl[2].length === pl[3] && pl[3] > 9 && pl[2].every((x, i) => x === i + 1) || J(pl), 'limite pleine : un SMS par place libérée, minute après minute');
+await ok(`(async()=>{const r=AG.rdv.find(x=>x.id==='L0');r.rappelSms=new Date(Date.now()-31*60000).toISOString();const d=rappelsMobile({action:'rappelsSms',client:'android',version:'1.7'});return d.liste.filter(x=>!x.fait&&x.libere).length===1&&d.limite===25})()`, 'place libérée : le téléphone reçoit exactement un SMS à envoyer');
+await ev(`ouvrirRappels('liste')`); await sleep(600); await shot('09-limite'); await clic('[data-rg="reglages"]'); await sleep(300); await ok(`document.querySelector('#rpSmsLimite').value==='25'&&!document.querySelector('#rpSmsPaquet')`, 'réglage : SMS par 30 minutes glissantes'); await shot('10-reglage');
+await ev(`document.querySelector('#rpSmsLimite').value='12'`); await clic('.overlay:not([hidden]) footer [data-ok]'); await sleep(400); await ok(`rpMax()===12`, 'limite modifiée'); await fermer();
+bilan();

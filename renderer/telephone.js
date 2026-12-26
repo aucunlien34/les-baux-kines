@@ -60,7 +60,7 @@ const telFiche = (id) => (S.data.telephones || []).find((t) => t.id === id);
 const telMoi = (t) => (t && t.moi && msgParticipants().find((p) => p.id === t.moi)) || null;
 function telQui(d) {
   const p = telMoi(telFiche(d.telephoneId));
-  return p ? p.court + ' (téléphone)' : d.telephone || 'Téléphone';
+  return p ? p.court + ' (téléphone)' : d.telephone ? d.telephone + ' (téléphone)' : 'Téléphone';
 }
 async function telDefinirMoi(id, moi) {
   const t = telFiche(id);

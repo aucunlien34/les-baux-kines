@@ -1,0 +1,221 @@
+// Les Baux Kinés — messages aux patients
+// • MS_GENRES : tous les messages, avec leur texte par SMS et par e-mail, réglables (Réglages de l'agenda › Messages, et Rappels › Messages).
+//   Textes choisis dans settings.rappels (partagé entre les PC) ; une clé absente ou vide = texte proposé (msDefaut).
+// • ouvrirMessage : fenêtre d'envoi unique (SMS, e-mail, ou les deux), le message se choisit dans un menu.
+// • Déplacement d'un rendez-vous : settings.rappels.depPrevenir = 'propose' (par défaut) | 'auto' | 'non'.
+'use strict';
+
+const MS_QUI = [['patient', 'M. / Mme NOM'], ['civilite', 'Civilité'], ['nom', 'Nom'], ['prenom', 'Prénom']], MS_CAB = [['tel', 'Téléphone du cabinet'], ['cabinet', 'Nom du cabinet'], ['adresse', 'Adresse']];
+const MS_RDV = [['jour', 'Jour'], ['date', 'Date courte'], ['heure', 'Heure'], ['kine', 'Kiné']];
+const MS_ANN = [['annulation', 'Rendez-vous annulés'], ['suite', 'Prochain rendez-vous maintenu'], ['reprise', 'Pour reprendre rendez-vous'], ['kine', 'Kiné']];
+const MS_GENRES = [
+  { k: 'rappel', lib: 'Rappel de rendez-vous', cles: ['modeleSms', 'modeleMail', 'sujet'], mots: [...MS_QUI, ...MS_RDV, ...MS_CAB] },
+  { k: 'liste', lib: 'Liste de ses rendez-vous', cles: ['listeSms', 'listeMail', 'listeSujet'], mots: [['liste', 'Les rendez-vous'], ['vos', '« vos prochains rendez-vous »'], ...MS_QUI, ...MS_CAB] },
+  { k: 'deplacement', lib: 'Rendez-vous déplacé', cles: ['depSms', 'depMail', 'depSujet'], mots: [['ancien', 'Ancien horaire'], ...MS_RDV, ...MS_QUI, ...MS_CAB] },
+  { k: 'annulation', lib: 'Annulation par le cabinet', cles: ['annSms', 'annMail', 'annSujet'], mots: [...MS_ANN, ...MS_QUI, ...MS_CAB] },
+  { k: 'absence', lib: 'Absence imprévue d’un kiné', cles: ['absSms', 'absMail', 'absSujet'], mots: [...MS_ANN, ...MS_QUI, ...MS_CAB] },
+  { k: 'maintien', lib: 'Rendez-vous finalement maintenu', cles: ['maiSms', 'maiMail', 'maiSujet'], mots: [['maintien', 'Rendez-vous maintenus'], ...MS_QUI, ...MS_CAB] },
+  { k: 'ordo', lib: 'Renouvellement d’ordonnance', cles: ['modeleOrdo', 'ordoMail', 'ordoSujet'], mots: [...MS_QUI, ...MS_CAB] },
+  { k: 'libre', lib: 'Message libre', cles: ['libreSms', 'libreMail', 'libreSujet'], mots: [...MS_QUI, ...MS_CAB] },
+];
+const msGenre = (k) => MS_GENRES.find((x) => x.k === k);
+const MS_PIED = '\n\nÀ bientôt,\n{cabinet}\n{adresse}';
+// SMS : ni « ê », ni « ’ » (hors de l'alphabet des SMS, ils font passer un message de 160 à 70 caractères)
+const MS_DEFAUTS = {
+  modeleSms: () => RP_SMS, modeleMail: () => RP_MAIL, sujet: () => RP_SUJET, modeleOrdo: () => RP_ORDO,
+  listeSms: 'Bonjour {patient}, {vos} :\n{liste}\nEmpêchement : {tel}. {cabinet}',
+  listeMail: 'Bonjour {patient},\n\nVoici {vos} de kinésithérapie :\n\n{liste}\n\nEn cas d’empêchement, merci de nous prévenir au plus tôt au {tel}.' + MS_PIED,
+  listeSujet: () => RP_SUJET_LISTE,
+  depSms: 'Bonjour {patient}, votre rendez-vous de kinésithérapie du {ancien} est déplacé au {jour} à {heure} avec {kine}. En cas d\'imprévu, merci de prévenir au {tel}. {cabinet}',
+  depMail: 'Bonjour {patient},\n\nVotre rendez-vous de kinésithérapie du {ancien} est déplacé :\n\n    {jour} à {heure}\n    avec {kine}\n\nEn cas d’empêchement, merci de nous prévenir au plus tôt au {tel}.' + MS_PIED,
+  depSujet: 'Votre rendez-vous de kinésithérapie est déplacé',
+  annSms: () => AI_MODELE_UN, annSujet: () => AI_SUJET,
+  annMail: 'Bonjour {patient},\n\nNous vous informons que {annulation}.\n\n{suite}\n\n{reprise}\n\nMerci de votre compréhension.' + MS_PIED,
+  absSms: () => AI_MODELE, absSujet: () => AI_SUJET,
+  absMail: 'Bonjour {patient},\n\nEn raison d\'une absence imprévue, {annulation}.\n\n{suite}\n\n{reprise}\n\nMerci de votre compréhension.' + MS_PIED,
+  maiSms: 'Bonjour {patient}, finalement {maintien}. Merci de ne pas tenir compte du message d\'annulation. {cabinet}',
+  maiMail: 'Bonjour {patient},\n\nFinalement, {maintien}.\n\nMerci de ne pas tenir compte du message d\'annulation.' + MS_PIED,
+  maiSujet: 'Votre rendez-vous de kinésithérapie est maintenu',
+  ordoMail: 'Bonjour {patient},\n\nVos séances de kinésithérapie touchent à leur fin.\n\nPour continuer, pensez à faire renouveler votre ordonnance.' + MS_PIED,
+  ordoSujet: 'Renouvellement de votre ordonnance de kinésithérapie',
+  libreSms: 'Bonjour {patient},\n\n\n{cabinet}', libreMail: 'Bonjour {patient},\n\n\n\n{cabinet}\n{adresse}', libreSujet: 'Votre suivi de kinésithérapie',
+};
+const msDefaut = (cle) => (typeof MS_DEFAUTS[cle] === 'function' ? MS_DEFAUTS[cle]() : MS_DEFAUTS[cle] || '');
+const msCle = (genre, canal) => msGenre(genre).cles[{ sms: 0, mail: 1, sujet: 2 }[canal]];
+// Modèle réglé, sinon celui proposé
+const msModele = (genre, canal, rg = rpReglages()) => { const c = msCle(genre, canal); return rg[c] || msDefaut(c); };
+// Téléphone du cabinet non renseigné : les tournures qui l'annoncent disparaissent
+const msSansTel = (modele, rg = rpReglages()) => (rg.tel ? modele : String(modele).replace(/ au \{tel\}/g, '').replace(/[^.\n:]* : \{tel\}\. ?/g, ''));
+const msAerer = (s) => String(s).replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '\n\n\n').trim();
+// Mot vide (pas de prochain rendez-vous…) : la ligne laissée blanche disparaît
+const msTasser = (s) => String(s).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+const msAncien = (a) => aiJour(a[0]) + ' à ' + aiH(a[1]);
+// Patient fictif, pour l'aperçu des réglages : jamais un vrai nom
+const MS_EXEMPLE = { id: '', civilite: 'Mme', nom: 'Martin', prenom: 'Claire' };
+
+// Texte rempli. c : { r (rendez-vous), ancien, rdvs (liste, annulés, maintenus), prat, mat, modele, rg }
+function msTexte(genre, canal, p, c = {}) {
+  const rg = c.rg || rpReglages(), modele = c.modele === undefined ? msModele(genre, canal, rg) : c.modele;
+  if (genre === 'annulation' || genre === 'absence') return msTasser(aiTexte(modele, p, c.rdvs || [c.r], c.annules || new Set((c.rdvs || [c.r]).map((r) => r.id)), rg));
+  if (genre === 'liste' && canal !== 'sujet') return rpTexteListe(p, { prat: c.prat !== false, mat: !!c.mat, rdvs: c.rdvs || null, modele, rg }, canal);
+  const r = { date: D.today(), heure: '08:00', praticienId: '', patientId: p.id, ...(c.r || {}), _p: p }, l = c.rdvs || [r], t = P.get(l[0].praticienId), avec = t ? ' avec ' + P.display(t) : '';
+  const plus = { ancien: c.ancien ? msAncien(c.ancien) : '', vos: 'vos prochains rendez-vous', maintien: l.length > 1 ? `vos rendez-vous${avec} sont maintenus : ${aiListe(l.map(aiQuand))}` : `votre rendez-vous du ${aiQuand(l[0])}${avec} est maintenu` };
+  const s = rpTexte(genre === 'libre' ? modele : msSansTel(modele, rg), r, rg, plus);
+  return genre === 'libre' ? msAerer(s) : msTasser(canal === 'sms' && genre === 'maintien' ? aiPropre(s) : s);
+}
+
+// ---------------- Réglages : deux catégories, SMS et e-mail ----------------
+// Dessine l'écran dans box ; lire() rend les textes modifiés { clé: texte } ('' = texte proposé) et depPrevenir
+const MS_VUE = { canal: 'sms' };
+const MS_DEP = [['propose', 'Proposer de prévenir le patient'], ['auto', 'Prévenir automatiquement'], ['non', 'Ne rien proposer']];
+function msMonter(box, reglages = rpReglages) {
+  const rg = rpReglages(), champ = (cle, sujet) => (sujet ? `<input type="text" data-ms="${cle}" id="${{ sujet: 'rpSujet' }[cle] || 'ms-' + cle}" value="${esc(rg[cle] || msDefaut(cle))}">`
+    : `<textarea data-ms="${cle}" id="${{ modeleSms: 'rpModSms', modeleMail: 'rpModMail', modeleOrdo: 'rpModOrdo' }[cle] || 'ms-' + cle}" rows="${/Mail$/.test(cle) ? 9 : 4}">${esc(rg[cle] || msDefaut(cle))}</textarea>`);
+  const carte = (g, canal) => { const cle = msCle(g.k, canal), suj = msCle(g.k, 'sujet'); return `<details class="ms-carte" name="ms-${canal}" data-msg="${g.k}|${canal}"><summary><b>${esc(g.lib)}</b><span class="ms-perso" hidden>personnalisé</span><span class="ms-ap"></span></summary>
+      <div class="ms-corps">${canal === 'mail' ? `<label class="field"><span>Objet</span>${champ(suj, true)}</label>` : ''}<label class="field"><span>Message <span class="muted small" data-msnb></span></span>${champ(cle)}</label>
+      <div class="rp-mots" aria-label="Insérer un mot">${g.mots.map(([k, l]) => `<button type="button" class="chip" data-code="${k}" title="Insérer {${k}}">${esc(l)}</button>`).join('')}</div>
+      <div class="ms-ex"><span class="muted small">Exemple</span><div data-msex></div></div>
+      <button type="button" class="link-btn small" data-msdef>Revenir au message proposé</button></div></details>`; };
+  box.innerHTML = `<div class="seg ms-canaux" role="tablist"><button type="button" role="tab" data-msc="sms">${ico('sms', 17)} SMS</button><button type="button" role="tab" data-msc="mail">${ico('mail', 17)} E-mail</button></div>
+    ${['sms', 'mail'].map((c) => `<div data-mscat="${c}">${MS_GENRES.map((g) => carte(g, c)).join('')}</div>`).join('')}
+    <label class="pm-ligne ms-dep"><b>Quand un rendez-vous est déplacé</b><select data-msdep>${MS_DEP.map(([v, t]) => `<option value="${v}" ${(rg.depPrevenir || 'propose') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+  const montrer = (c) => { MS_VUE.canal = c; $$('[data-msc]', box).forEach((b) => { const on = b.dataset.msc === c; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }); $$('[data-mscat]', box).forEach((x) => { x.hidden = x.dataset.mscat !== c; }); };
+  $$('[data-msc]', box).forEach((b) => b.onclick = () => montrer(b.dataset.msc));
+  const demain = () => { let d = D.addDays(D.today(), 1); while (!agOuvert(d) && d < D.addDays(D.today(), 15)) d = D.addDays(d, 1); return d; };
+  const ex = (d, h) => ({ id: 'ex' + d + h, date: d, heure: h, duree: 30, praticienId: (agPraticiens()[0] || {}).id || '', patientId: '', statut: '', materiels: [], _p: MS_EXEMPLE });
+  const apercu = (carteEl) => {
+    const [k, canal] = carteEl.dataset.msg.split('|'), ta = $(`[data-ms="${msCle(k, canal)}"]`, carteEl), r = ex(demain(), '10:15'), r2 = ex(D.addDays(demain(), 7), '10:15');
+    let t = '';
+    try { t = msTexte(k, canal, MS_EXEMPLE, { r, rdvs: k === 'liste' ? [r, r2] : null, ancien: [D.addDays(demain(), 2), '09:00'], modele: ta.value || msDefaut(msCle(k, canal)), rg: { ...rpReglages(), ...reglages() } }); } catch { /* aperçu seulement */ }
+    $('[data-msex]', carteEl).textContent = t;
+    $('.ms-ap', carteEl).textContent = t.replace(/\s+/g, ' ');
+    if (canal === 'sms') $('[data-msnb]', carteEl).textContent = `(${rpNbTxt(t)})`;
+    $('.ms-perso', carteEl).hidden = !$$('[data-ms]', carteEl).some((c) => c.value.trim() && c.value.trim() !== msDefaut(c.dataset.ms).trim());
+  };
+  const cartes = $$('[data-msg]', box), tout = () => cartes.forEach(apercu);
+  for (const c of cartes) {
+    let actif = $('textarea', c);
+    $$('[data-ms]', c).forEach((x) => { x.addEventListener('focus', () => { actif = x; }); x.addEventListener('input', () => apercu(c)); });
+    $$('[data-code]', c).forEach((b) => b.onclick = () => { actif.focus(); actif.setRangeText(`{${b.dataset.code}}`, actif.selectionStart, actif.selectionEnd, 'end'); actif.dispatchEvent(new Event('input', { bubbles: true })); });
+    $('[data-msdef]', c).onclick = () => $$('[data-ms]', c).forEach((x) => { x.value = msDefaut(x.dataset.ms); x.dispatchEvent(new Event('input', { bubbles: true })); });
+  }
+  montrer(MS_VUE.canal); tout();
+  // Seulement ce qui a changé ici : un message réglé entre-temps dans l'autre fenêtre n'est pas écrasé
+  const avant = Object.fromEntries($$('[data-ms]', box).map((x) => [x.dataset.ms, x.value])), dep0 = $('[data-msdep]', box).value;
+  const lire = () => {
+    const out = {};
+    for (const x of $$('[data-ms]', box)) if (x.value !== avant[x.dataset.ms]) { const v = x.value.trim(); out[x.dataset.ms] = v && v !== msDefaut(x.dataset.ms).trim() ? v : msDefaut(x.dataset.ms); }
+    if ($('[data-msdep]', box).value !== dep0) out.depPrevenir = $('[data-msdep]', box).value;
+    return out;
+  };
+  return { lire, apercus: tout };
+}
+
+// ---------------- Envoyer un message à un patient ----------------
+const msCanaux = (p) => [...(rpMobile(p) ? ['sms'] : []), ...(p && rpMailOk(p.email) ? ['mail'] : [])];
+// o : { canal: 'sms' | 'mail' | 'deux', genre, rdv, ancien, apres }
+function ouvrirMessage(p, o = {}) {
+  const poss = msCanaux(p), rdv = o.rdv || null, mnt = aiMaintenant(), futur = !!rdv && agActif(rdv) && rdv.date + rdv.heure >= mnt, ancien = o.ancien || (rdv ? hiAncien(rdv) : null), prochains = rpListeRdv(p).filter(rpProche);
+  if (!poss.length) return toast(`Ni portable ni e-mail dans la fiche de ${agNomPatient(p)}.`, 'err');
+  if (o.canal === 'sms' && !poss.includes('sms')) return toast(`Pas de portable dans la fiche de ${agNomPatient(p)}.`, 'err');
+  if (o.canal === 'mail' && !poss.includes('mail')) return toast(`Pas d’e-mail dans la fiche de ${agNomPatient(p)}.`, 'err');
+  const genres = [['libre', 'Message libre'], ...(futur ? [['rappel', 'Rappel de ce rendez-vous']] : []), ...(futur && ancien ? [['deplacement', 'Rendez-vous déplacé']] : []), ...(rdv && !agActif(rdv) ? [['annulation', 'Rendez-vous annulé']] : []),
+    ...(prochains.length ? [['liste', `Ses prochains rendez-vous (${prochains.length})`]] : []), ['ordo', 'Renouvellement d’ordonnance']];
+  let canal = o.canal === 'deux' && poss.length < 2 ? poss[0] : o.canal || poss[0], genre = genres.some((g) => g[0] === o.genre) ? o.genre : 'libre';
+  const tels = [...new Set([p.tel, p.tel2].map(rpMobileNum).filter(Boolean))], compte = rpCompte(), parPc = !!(compte.host && compte.from), brouillons = {}, ctx = () => ({ r: rdv || prochains[0], ancien, rdvs: genre === 'liste' ? prochains : genre === 'annulation' ? [rdv] : null });
+  const texte = (g, c) => (brouillons[g + c] !== undefined ? brouillons[g + c] : (brouillons[g + c] = msTexte(g, c, p, ctx())));
+  const m = modal({
+    title: 'Message à ' + agNomPatient(p), wide: true,
+    body: `${rdv ? `<p class="ms-rdv">${esc(capitaliser(D.long(rdv.date)))} à ${esc(rdv.heure)}, ${esc(agNomPrat(rdv.praticienId))}${agActif(rdv) ? '' : ' <span class="lr-ann">annulé</span>'}</p>` : ''}
+      <div class="ms-tete"><div class="seg" id="msCanal">${[['sms', 'SMS'], ['mail', 'E-mail'], ['deux', 'SMS et e-mail']].map(([c, t]) => `<button type="button" data-mc="${c}" ${(c === 'deux' ? poss.length === 2 : poss.includes(c)) ? '' : `disabled title="${c === 'deux' ? 'Il faut un portable et un e-mail' : c === 'sms' ? 'Pas de portable' : 'Pas d’e-mail'}"`}>${t}</button>`).join('')}</div>
+        <label class="field"><span>Message</span><select id="msGenre">${genres.map(([k, t]) => `<option value="${k}" ${k === genre ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
+      <div id="msSms"><div class="field"><span>SMS au ${tels.length > 1 ? `<select id="msTel">${tels.map((t) => `<option value="${t}">${esc(agTel(t))}</option>`).join('')}</select>` : `<b>${esc(agTel(tels[0] || ''))}</b>`} <span class="muted small" id="msNb"></span></span><textarea id="msTxtSms" rows="7" aria-label="SMS"></textarea></div></div>
+      <div id="msMail"><label class="field"><span>Objet</span><input type="text" id="msSujet"></label><label class="field"><span>E-mail à <b>${esc(p.email || '')}</b> <span class="muted small">${parPc ? '' : 'avec ma messagerie : compte d’envoi non réglé sur ce PC'}</span></span><textarea id="msTxtMail" rows="10"></textarea></label></div>`,
+    footer: `<button class="btn" data-copie>${ico('copie', 16)} Copier</button><span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Envoyer</button>`,
+  });
+  const el = m.el, tSms = $('#msTxtSms', el), tMail = $('#msTxtMail', el), suj = $('#msSujet', el);
+  const majNb = () => { $('#msNb', el).textContent = `(${rpNbTxt(tSms.value)} · compteur : ${rpCompteur()} / ${rpMax()} sur les 30 dernières min)`; };
+  const dessiner = () => {
+    $$('[data-mc]', el).forEach((b) => b.classList.toggle('on', b.dataset.mc === canal));
+    $('#msSms', el).hidden = canal === 'mail'; $('#msMail', el).hidden = canal === 'sms';
+    tSms.value = texte(genre, 'sms'); tMail.value = texte(genre, 'mail'); suj.value = texte(genre, 'sujet');
+    majNb();
+    const t = canal === 'mail' ? tMail : tSms, i = genre === 'libre' ? t.value.indexOf('\n\n\n') : -1;
+    setTimeout(() => { if (!el.isConnected) return; t.focus(); const x = i < 0 ? t.value.length : i + 2; t.setSelectionRange(x, x); }, 30);
+  };
+  $$('[data-mc]', el).forEach((b) => b.onclick = () => { canal = b.dataset.mc; dessiner(); });
+  $('#msGenre', el).onchange = (e) => { genre = e.target.value; dessiner(); };
+  for (const [t, c] of [[tSms, 'sms'], [tMail, 'mail'], [suj, 'sujet']]) t.addEventListener('input', () => { brouillons[genre + c] = t.value; majNb(); });
+  $('[data-copie]', el).onclick = async () => { try { await api.copyText(canal === 'mail' ? tMail.value : tSms.value); toast('Message copié.', 'ok'); } catch { /* presse-papiers occupé */ } };
+  $('[data-c]', el).onclick = () => m.close();
+  dessiner();
+  $('[data-ok]', el).onclick = async () => {
+    const faire = canal === 'deux' ? ['sms', 'mail'] : [canal], nu = (s) => s.replace(/\s+/g, ' ').trim();
+    for (const c of faire) {
+      const t = c === 'mail' ? tMail : tSms, modele = msTexte('libre', c, p, ctx());
+      if (!t.value.trim()) { t.focus(); return toast('Le message est vide.', 'err'); }
+      if (genre === 'libre' && /\n\n\n/.test(modele) && nu(t.value) === nu(modele)) { t.focus(); return toast('Complétez le message avant de l’envoyer.', 'err'); }
+    }
+    const b = $('[data-ok]', el), fait = [], l = genre === 'liste' ? prochains : null, sms = [];
+    b.disabled = true;
+    const plus = { genre, ...(rdv ? { pourRdv: rdv.id } : {}), ...(genre === 'annulation' && rdv.annulationId ? { annulation: rdv.annulationId, nb: 1 } : {}) };
+    try {
+      for (const c of faire) {
+        if (c === 'mail' && !parPc) { await api.openUrl('mailto:' + encodeURIComponent(p.email.trim()) + '?subject=' + encodeURIComponent(suj.value) + '&body=' + encodeURIComponent(tMail.value)); fait.push('e-mail à envoyer dans votre messagerie'); continue; }
+        const r = await rpEnvoyerListe(p, c === 'sms' ? 'cabinetSms' : 'cabinetMail', (c === 'sms' ? tSms : tMail).value, agMoiNom(), ($('#msTel', el) || {}).value || tels[0], genre === 'rappel' || genre === 'deplacement' ? rdv : null, l, { ...plus, sujet: suj.value.trim() });
+        if (r.id) sms.push(r.id);
+        fait.push(c === 'sms' ? 'SMS confié au téléphone du cabinet' : 'e-mail envoyé');
+      }
+    } catch (e) { toast((fait.length ? capitaliser(fait.join(', ')) + '. ' : '') + e.message, 'err'); if (fait.length) { canal = 'mail'; dessiner(); } b.disabled = false; return; }
+    if (genre === 'annulation' && rdv.absSans) { const x = AG.rdv.find((y) => y.id === rdv.id); if (x) { delete x.absSans; x.maj = agNow(); await agEnregistrer(); } }
+    if (genre === 'ordo') await trDemandee(p);
+    m.close();
+    if (o.apres) o.apres();
+    rpCompteurs(); fenVerifier();
+    if (sms.length && rpDepasse(sms)) await rpLimite(); else toast(capitaliser(fait.join(', ')) + '.', 'ok');
+  };
+}
+
+// ---------------- Rendez-vous déplacé : prévenir le patient ----------------
+const depMode = () => rpReglages().depPrevenir || 'propose';
+// Rendez-vous de patient, à venir, dont l'horaire ou le kiné a changé ; de : [date, heure, kiné]
+function depAnnoncer(r, de) {
+  if (r.type === 'perso' || r.statut || r.date + r.heure < aiMaintenant() || (de[0] === r.date && de[1] === r.heure && de[2] === r.praticienId)) return false;
+  const p = agPatient(r.patientId);
+  return !!p && !p.sansRappel && msCanaux(p).length > 0;
+}
+// Message de déplacement ; un précédent pas encore parti est remplacé (le patient ne connaît que l'horaire d'avant)
+async function depEnvoyer(r, de, canal, qui) {
+  const p = agPatient(r.patientId), siens = AG.envois.filter((e) => e.genre === 'deplacement' && e.rdvId === r.id && !e.rappelSms && !e.rappelMail && !e.erreur && !e.sans);
+  const c = canal || aiCanaux(p).filter(aiEcrit)[0], ancien = (siens[0] && siens[0].ancien) || de;
+  if (!c) return '';
+  await depRetirer(r, false);
+  const e = aiEnvoi(c, p, msTexte('deplacement', c, p, { r, ancien }), qui, { genre: 'deplacement', rdvId: r.id, rdvQuand: r.date + r.heure, ancien, sujet: msTexte('deplacement', 'sujet', p, { r, ancien }) });
+  if (c === 'mail') aiFile([e.id]);
+  await agEnregistrer();
+  aiEnvoyerMails().catch(() => {});
+  return c;
+}
+// Retire l'annonce pas encore partie ; true = le patient a déjà reçu un déplacement
+async function depRetirer(r, enregistrer = true) {
+  const l = AG.envois.filter((e) => e.genre === 'deplacement' && e.rdvId === r.id), attente = l.filter((e) => !e.rappelSms && !e.rappelMail && !e.erreur && !e.sans), now = agNow();
+  for (const e of attente) AG.supprimes[e.id] = now;
+  AG.envois = AG.envois.filter((e) => !attente.includes(e));
+  if (enregistrer && attente.length) await agEnregistrer();
+  return l.some((e) => !attente.includes(e) && !e.erreur && !e.sans && e.rdvQuand === r.date + r.heure);
+}
+// Après un déplacement enregistré : { texte, boutons } pour la notification. l : [[rendez-vous, ancien horaire]], même patient
+async function depSuite(l, qui = agMoiNom()) {
+  const rien = { texte: '', boutons: [], auto: false }, bons = l.filter(([r, de]) => depAnnoncer(r, de)), mode = depMode();
+  if (!bons.length || mode === 'non') return rien;
+  const [r, de] = bons[0], p = agPatient(r.patientId), un = bons.length === 1;
+  if (mode === 'propose') return { ...rien, boutons: [['Prévenir le patient…', () => ouvrirMessage(agPatient(p.id), { rdv: AG.rdv.find((x) => x.id === r.id) || r, ancien: de, genre: un ? 'deplacement' : 'liste' })]] };
+  let c = '';
+  if (un) c = await depEnvoyer(r, de, '', qui);
+  else if ((c = aiCanaux(p).filter(aiEcrit)[0] || '')) {
+    const rdvs = bons.map((x) => x[0]), e = aiEnvoi(c, p, rpTexteListe(p, { rdvs }, c), qui, { genre: 'liste', nbRdv: rdvs.length, rdvs: rdvs.map((x) => x.id + '|' + x.date + x.heure), sujet: rpSujetListe(rdvs) });
+    if (c === 'mail') aiFile([e.id]);
+    await agEnregistrer(); aiEnvoyerMails().catch(() => {});
+  }
+  return { ...rien, auto: !!c, texte: c ? ` ${AI_CANAUX[c]} au patient en cours d’envoi.` : '' };
+}

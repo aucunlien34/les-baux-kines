@@ -1,0 +1,20 @@
+import { spawn, execSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
+import { ev, shot, v, sleep, OUT, send, errs, fin, bilan } from '../harnais.mjs';
+const J = (o) => JSON.stringify(o);
+await ev("document.querySelector('[data-nav=parametres]').click()"); await sleep(500);
+for (const c of ['agenda', 'contrats', 'telephones', 'synchro', 'pc', 'sauvegardes', 'maj']) { await ev(`document.querySelector('[data-pm=${c}]').click()`); await sleep(300);
+  v(await ev(`(()=>{const a=[...document.querySelectorAll('[data-pm-cat]')].filter(x=>x.offsetParent);return a.length===1&&a[0].dataset.pmCat==='${c}'&&document.querySelectorAll('.pm-nav .on').length===1})()`), 'catégorie ' + c + ' seule affichée'); await shot(c); }
+v(await ev("document.querySelector('#pmBarre').offsetParent===null"), 'barre Enregistrer cachée sans modification');
+await ev("document.querySelector('[data-pm=contrats]').click();{const i=document.querySelector('#sRetro');i.value='22';i.dispatchEvent(new Event('input',{bubbles:true}))}");
+v(await ev("document.querySelector('#pmBarre').offsetParent!==null"), 'barre visible après modification');
+await ev("document.querySelector('[data-pm=pc]').click()"); v(await ev("document.querySelector('#pmBarre').offsetParent!==null&&S.paramDraft.retro==='22'"), 'modification gardée en changeant de catégorie');
+await ev("document.querySelector('[data-pm=contrats]').click()"); await shot('contrats-modif'); await ev("document.querySelector('[data-save]').click()"); await sleep(500);
+v(await ev("S.data.settings.retro==='22'&&S.paramCat==='contrats'&&document.querySelector('#pmBarre').offsetParent===null"), 'enregistré, même catégorie');
+await ev("S.paramDraft.copieDir='C:\\\\Copies';render()"); v(await ev("!!document.querySelector('[name=copieSub]').offsetParent"), 'rangement des copies'); await shot('contrats-copie'); await ev("document.querySelector('[data-cancel]').click()");
+await ev("document.querySelector('[data-pm=pc]').click();document.querySelector('#telEveil').click()"); await sleep(400); v(await ev("S.data.settings.eveil===true"), 'veille réglable dans « Ce PC »'); await ev("document.querySelector('#telEveil').click()"); await sleep(300);
+await ev("document.querySelector('[data-pm=telephones]').click();document.querySelector('[data-pm-pc]').click()"); v(await ev("S.paramCat==='pc'"), 'lien Téléphones → Ce PC');
+await ev("document.querySelector('[data-pm=agenda]').click();document.querySelector('[data-pm-agenda]').click()"); await sleep(400); v(await ev("!!document.querySelector('#rgHoraires')"), 'réglages de l’agenda ouverts'); await shot('fen-agenda'); await ev("document.querySelector('.modal [data-c]').click()"); await sleep(300);
+await ev("document.querySelector('[data-pm-rappels]').click()"); await sleep(700); v(await ev("document.querySelector('[data-rg=reglages]').classList.contains('on')"), 'rappels ouverts sur Réglages'); await ev("document.querySelector('.modal [data-c]').click()"); await sleep(300);
+await ev("go('home')"); await sleep(300); await ev("go('parametres',{cat:'synchro'})"); await sleep(400); v(await ev("document.querySelector('[data-pm-cat=synchro]').offsetParent!==null"), 'ouverture directe sur Synchronisation');
+await send('Emulation.setDeviceMetricsOverride', { width: 760, height: 800, deviceScaleFactor: 1, mobile: false }); v(await ev("document.querySelector('#main').scrollWidth<=document.querySelector('#main').clientWidth+1"), 'fenêtre étroite sans débordement'); await shot('etroit');
+bilan();

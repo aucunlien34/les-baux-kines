@@ -1165,6 +1165,13 @@ function feuilleMenu(titre, choix) {
   document.body.appendChild(f);
   f.onclick = (e) => { const b = e.target.closest('[data-fm]'); if (e.target !== f && !b) return; f.remove(); if (b && b.dataset.fm !== 'x') choix[Number(b.dataset.fm)][1](); };
 }
+// Rendez-vous déplacé : prévenir le patient ? (réglage du PC, qui n'envoie « prevenir » que s'il le propose)
+function proposerPrevenir(r) {
+  if (!r || !r.prevenir) return;
+  feuilleMenu('Rendez-vous déplacé : prévenir le patient ?', r.prevenir.canaux.map((c) => [c === 'sms' ? 'Par SMS' : 'Par e-mail', async () => {
+    try { const x = await agApi({ action: 'rappelDeplacement', id: r.id, ancien: r.prevenir.ancien, canal: c }); toast(x.canal === 'mail' ? 'E-mail en cours d’envoi' : 'SMS en cours d’envoi', 2500); limiteSms(x.limite); } catch (e) { toast(e.message, 3500); }
+  }]));
+}
 // Limite glissante de SMS sur 30 minutes du téléphone du cabinet : attendre (rien à faire), ou envoyer maintenant
 function limiteSms(l) {
   if (!l || !l.ids) return;
@@ -1794,6 +1801,7 @@ async function ecranCreneaux(pre) {
       }
       if (r.perime) { toast('Ce créneau vient de changer : recherche relancée.', 3500); relancer(); return; }
       A_.date = r.date; A_.prat = r.praticienId || l[0].prat; A_.jour = null;
+      if (dep) setTimeout(() => proposerPrevenir(r), 400);
       toast(dep ? 'Rendez-vous déplacé' : r.nb > 1 ? `${r.nb} rendez-vous pris` : 'Rendez-vous pris', 2200);
       // Retour à la fiche du patient ou à l'agenda d'où l'on vient
       while (S.pile.length > 1 && ![ecranAgenda, ecranPatient].includes(S.pile[S.pile.length - 1][0])) S.pile.pop();
@@ -1821,9 +1829,14 @@ async function ecranCreneaux(pre) {
 }
 
 // Nouveau rendez-vous ou modification (pre : valeurs de départ)
-function ecranRdvForm(pre) {
+async function ecranRdvForm(pre) {
+  // Fiche ouverte sans passer par le planning (recherche d'un patient) : les réglages du jour sont demandés au PC
+  if (!A_.jour) {
+    entete(pre.id ? 'Modifier le rendez-vous' : 'Nouveau rendez-vous', '', true, false); $('#ecran').innerHTML = '<div class="centre muted">Chargement…</div>';
+    const ici = () => S.pile.length && S.pile[S.pile.length - 1][1][0] === pre;
+    try { const x = await agApi({ action: 'jour', date: pre.date || A_.date, praticienId: pre.praticienId || A_.prat }); if (!ici()) return; A_.jour = x; } catch (e) { if (ici()) $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
+  }
   const j = A_.jour;
-  if (!j) return retour();
   const rg = j.reglages;
   const r = { praticienId: A_.prat, date: A_.date, heure: '', duree: rg.duree, motif: '', note: '', patientId: '', patientNom: '', type: '', libelle: '', ...pre };
   const e = { patient: r.patientId ? { id: r.patientId, nom: r.patientNom } : null, nouveau: r.nouveau || null };
@@ -1885,6 +1898,7 @@ function ecranRdvForm(pre) {
       A_.date = res.date || corps.rdv.date;
       A_.prat = corps.rdv.praticienId;
       toast(r.id ? 'Rendez-vous modifié' : 'Rendez-vous pris', 1800);
+      setTimeout(() => proposerPrevenir(res), 400);
       // Retour à l'agenda (après une modification : on saute le détail)
       while (S.pile.length > 1 && S.pile[S.pile.length - 1][0] !== ecranAgenda) S.pile.pop();
       if (S.pile[S.pile.length - 1][0] === ecranAgenda) { ecranAgenda(); window.scrollTo(0, 0); } else retour();

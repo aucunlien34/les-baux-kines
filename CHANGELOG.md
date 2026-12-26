@@ -1,5 +1,25 @@
 # Nouveautés
 
+## 2.15.0
+
+**Fiche d’un rendez-vous**
+- **Historique** (remplace « Rappel SMS ») : prise, déplacements, rappels, messages et annulations avec leur cause, avec la date, la personne et l’outil (PC ou téléphone). Les déplacements antérieurs à cette version n’y figurent pas.
+- **Liste des rdv et Rappels** : le rappel du rendez-vous et la liste au même endroit.
+- **Actions rapides** regroupées par ligne, avec **« Envoyer un SMS »** et **« Envoyer un e-mail »**.
+
+**Messages aux patients**
+- Agenda › Réglages › **Messages aux patients** : tous les textes réglables, dans deux catégories, SMS et E-mail, avec un exemple. Le même écran est dans Rappels › Messages.
+- Choix du message à l’envoi : libre, rappel, prochains rendez-vous, ordonnance à renouveler.
+- **Rendez-vous déplacé** : l’application propose de prévenir le patient. Réglable : proposer, automatique ou ne rien proposer. Aussi depuis le téléphone.
+- Clic droit › **Rappel** : imprimer, SMS, e-mail, SMS et e-mail.
+- Annulation par le cabinet : cause facultative, gardée dans l’historique, jamais dans le message.
+
+**Corrigé**
+- Planning : la bulle d’un patient restait parfois affichée après un changement d’écran.
+- Application mobile : « Modifier / déplacer » ne répondait pas quand le rendez-vous était ouvert depuis une fiche patient, sans être passé par l’agenda.
+
+**Mode d’emploi** illustré : `docs/Mode-d-emploi.pdf`.
+
 ## 2.14.2
 
 - **Heure du rendez-vous : boutons − et +**, par 15 minutes, au-delà des horaires prévus (7 h 30 ou 21 h, par exemple). Sur le PC (rendez-vous, chronique, créneau ajouté, changement d’heure groupé) et dans l’application mobile. « Hors horaires du kiné » reste signalé, sans bloquer.

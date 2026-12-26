@@ -119,14 +119,15 @@ function imprimerRdvPatient(p, choix, coches = false) {
 const lrOrdre = (l) => [...l].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
 
 // Après « Enregistrer et imprimer » : nouveaux (ceux qui viennent d'être pris), à venir, passés, ou une période ; sans les annulés
-function imprimerRdvChoix(p, nouveaux) {
+// ce : depuis « Rappel », un rendez-vous précis (coché d'avance)
+function imprimerRdvChoix(p, nouveaux, ce = false) {
   const auj = D.today(), ids = new Set(nouveaux.map((r) => r.id)), siens = agRdvPatient(p.id).filter((r) => agActif(r) && r.type !== 'perso');
   let anciens = []; // archives (plus d'un an), lues pour « Passés » et « Sur une période »
   const tous = () => lrOrdre([...siens, ...anciens]), dernier = tous().pop();
   const LISTES = { nouveaux: () => tous().filter((r) => ids.has(r.id)), avenir: () => tous().filter((r) => r.date >= auj), passes: () => tous().filter((r) => r.date < auj),
     periode: () => { const a = $('#ipDu', el).value, b = $('#ipAu', el).value; return !a || !b ? [] : tous().filter((r) => r.date >= a && r.date <= b); } };
   const el = lrImprimer(p, `<div class="ag-jours" role="radiogroup" aria-label="Rendez-vous à imprimer" style="flex-direction:column;align-items:flex-start;gap:8px">
-      ${[['nouveaux', 'Nouveaux rendez-vous'], ['avenir', 'Rendez-vous à venir'], ['passes', 'Rendez-vous passés'], ['periode', 'Sur une période']].map(([k, t]) => `<label><input type="radio" name="ipQuoi" value="${k}" ${k === 'avenir' ? 'checked' : ''}> ${t} <b data-ipn="${k}"></b></label>`).join('')}</div>
+      ${[['nouveaux', ce ? 'Ce rendez-vous' : 'Nouveaux rendez-vous'], ['avenir', 'Rendez-vous à venir'], ['passes', 'Rendez-vous passés'], ['periode', 'Sur une période']].map(([k, t]) => `<label><input type="radio" name="ipQuoi" value="${k}" ${k === (ce ? 'nouveaux' : 'avenir') ? 'checked' : ''}> ${t} <b data-ipn="${k}"></b></label>`).join('')}</div>
     <div class="grid2" id="ipPeriode" style="margin-top:10px" hidden><label class="field"><span>Du</span><input type="date" id="ipDu" value="${esc(auj)}"></label><label class="field"><span>Au</span><input type="date" id="ipAu" value="${esc(dernier && dernier.date > auj ? dernier.date : auj)}"></label></div>
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">`, () => LISTES[quoi()]());
   const quoi = () => $('[name="ipQuoi"]:checked', el).value;
