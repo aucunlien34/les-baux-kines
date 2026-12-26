@@ -96,6 +96,7 @@
     tailscale: () => call('tailscale:etat'),
     eveil: (actif) => call('app:eveil', !!actif),
     mailSend: (o) => call('mail:send', o),
+    pushSend: (o) => call('push:send', o),
     secretSet: (nom, valeur) => call('secret:set', { nom, valeur }),
     secretHas: (nom) => call('secret:has', { nom }),
   };

@@ -1,5 +1,34 @@
 # Nouveautés
 
+## 2.14.0
+
+**Planning**
+- Au survol, un **cadre de 30 minutes** suit la souris et indique l’heure ; les rendez-vous déjà pris passent en surbrillance.
+- Choisir un patient dans « Nouveau rendez-vous » ne dessine plus de rendez-vous en arrière-plan. L’avertissement « déjà pris à … » reste.
+- Liste et recherche des patients par **ordre alphabétique**.
+
+**Annulations**
+- Par le cabinet : choix **« Ne pas prévenir »**.
+- Par le patient : **motif facultatif**.
+- Cocher « Prévenu » fait baisser aussitôt le nombre de patients à prévenir. « Tout sélectionner » dans « Soins annulés ».
+
+**Changements du jour même**
+- Annulation, déplacement ou nouveau rendez-vous du jour : le kiné concerné reçoit **un message dans sa messagerie**, sauf s’il a fait lui-même le changement.
+- **Notification sur son téléphone**, même application fermée. À activer une fois sur chaque téléphone : application mobile › Notifications. Il faut l’application Android installée depuis GitHub ; pas disponible sur iPhone. Le texte est chiffré entre le PC et le téléphone.
+
+**Rappels : « À prévenir »** (remplace « À envoyer »)
+- Trois catégories, **SMS, E-mails et Téléphone**, avec le nombre en attente.
+- Pour chaque patient : envoyer maintenant, ne pas envoyer, ou traité. La ligne passe ensuite dans l’historique. « Annuler » revient en arrière.
+- Après un envoi, l’autre moyen (SMS ou e-mail) est proposé si le patient en dispose.
+- **Historique** : cases à cocher et bouton « Purger » ; sans ligne cochée, tout l’historique est proposé. Les rendez-vous ne sont pas touchés. L’heure des messages est corrigée.
+
+**Application mobile**
+- S’ouvre sur le **menu principal**.
+- Patients à la même heure : **sur la même ligne**, comme sur le PC. « + d’infos » affiche les noms ; touchez un nom pour ouvrir le rendez-vous.
+- Temps libre : **une ligne par demi-heure**.
+- L’agenda affiché se met à jour **en direct** quand le planning change.
+- Annuler sans prévenir le patient, ou avec un motif. Patients par ordre alphabétique.
+
 ## 2.13.2
 
 **Trouver un créneau**

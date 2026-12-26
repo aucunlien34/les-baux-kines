@@ -15,3 +15,18 @@ self.addEventListener('fetch', (e) => {
     return Promise.race([reseau.then((r) => (r.ok ? r : garde)).catch(() => garde), new Promise((ok) => setTimeout(() => ok(garde), 3000))]);
   })());
 });
+
+// Changement du jour : notification envoyée par le PC du cabinet (texte chiffré, lisible par ce téléphone seulement)
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch {}
+  e.waitUntil(self.registration.showNotification(d.titre || 'Les Baux Kinés', { body: d.texte || 'Changement dans votre planning du jour', icon: 'icon-192.png', lang: 'fr', vibrate: [120, 60, 120] }));
+});
+// Notification touchée : la messagerie
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const l = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (l.length) { await l[0].focus().catch(() => {}); l[0].postMessage({ ouvrir: 'msg' }); } else await self.clients.openWindow('./#msg');
+  })());
+});

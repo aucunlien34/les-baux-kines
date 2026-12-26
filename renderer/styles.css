@@ -834,10 +834,9 @@ body.sombre .tel-qr { background: #fff; }
 .ag-ev.du-patient .ag-ev-h, .ag-ev.du-patient .ag-ev-m { color: #6b3a00; }
 .ag-col.jour-pris::after { content: ''; position: absolute; inset: 0; background: rgba(224, 123, 0, .09); pointer-events: none; }
 .ag-th-pris { display: block; background: #b85f00; color: #fff; font-size: 11.5px; font-weight: 700; border-radius: 6px; padding: 1px 6px; margin-bottom: 3px; }
-.ag-autre { position: absolute; left: 2px; right: 2px; z-index: 5; pointer-events: none; overflow: hidden; font-size: 12px; padding: 1px 6px; border: 2px dashed #e07b00; border-radius: 6px; background: rgba(255, 216, 154, .85); color: #4a2600; }
 .ag-sel.double { border-color: #c25e00; background: #ffb866; color: #4a2600; }
 .ag-sel.double b { background: #c25e00; }
-body.sombre .ag-ev.du-patient, body.sombre .ag-autre { background: #7a4808; color: #fff1dc; border-color: #ffa53d; }
+body.sombre .ag-ev.du-patient { background: #7a4808; color: #fff1dc; border-color: #ffa53d; }
 body.sombre .ag-ev.du-patient .ag-ev-h, body.sombre .ag-ev.du-patient .ag-ev-m { color: #ffe3b8; }
 body.sombre .ag-sel.double b { background: #c25e00; }
 
@@ -1231,3 +1230,26 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .cr-choix-l .chip { cursor: default; }
 .cr-choix-l .chip button { margin-left: 6px; padding: 0 4px; border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .cr-choix-s { flex-basis: 100%; }
+
+/* 2.14.0 : cadre sous la souris, « À prévenir » */
+.ag-vise { position: absolute; left: 1px; right: 1px; z-index: 4; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-2); font-size: 12px; font-weight: 700; line-height: 1.2; padding: 1px 5px; font-variant-numeric: tabular-nums; }
+.ag-corps .ag-ev:hover, .ag-corps .ag-place:hover, .ag-corps .ag-sel:hover { outline: 2px solid var(--accent); outline-offset: 0; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 26%, transparent), 0 3px 10px rgba(0,0,0,.18); }
+.ag-corps .ag-place:hover { z-index: 4; }
+body.sombre .ag-vise { border-color: #7fc8cc; background: rgba(127, 200, 204, .16); box-shadow: 0 0 0 3px rgba(127, 200, 204, .25); color: #d5f1f2; }
+body.sombre .ag-corps .ag-ev:hover, body.sombre .ag-corps .ag-place:hover, body.sombre .ag-corps .ag-sel:hover { outline-color: #7fc8cc; }
+.rp-cats { display: flex; margin: 0 0 12px; }
+.rp-cats button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 10px; font-size: 14.5px; }
+.rp-nb { min-width: 22px; height: 22px; line-height: 22px; border-radius: 11px; padding: 0 6px; box-sizing: border-box; background: var(--danger); color: #fff; font-size: 12.5px; font-weight: 700; text-align: center; }
+.rp-nb.zero { background: var(--gris); color: var(--ink-2); }
+.rp-outils { align-items: center; margin: 0 0 6px; }
+.rp-act { text-align: right; }
+.rp-act .btn + .btn { margin-left: 5px; }
+.rp-act .btn:disabled { opacity: .3; }
+.rp-act .btn.ok:hover { color: #fff; background: #2f7d46; border-color: #2f7d46; }
+.rp-prev td { vertical-align: middle; }
+.rp-txt { max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rp-alerte { color: var(--danger); font-weight: 600; }
+.rp-h-et.traite { background: #dcebec; color: #24585b; }
+.rp-h-et.efface { background: var(--gris); color: var(--ink-2); }
+body.sombre .rp-h-et.traite { background: #1f4245; color: #b5dfe1; }
+body.sombre .rp-h-et.efface { background: #2b3235; color: var(--ink-2); }

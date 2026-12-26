@@ -363,3 +363,29 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 .cr-kn { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; font-size: 14px; }
 .cr-kn i { width: 6px; height: 16px; border-radius: 3px; background: var(--c); }
 .cr-recap { max-width: 612px; margin: 0 auto 8px; font-size: 14.5px; max-height: 30vh; overflow-y: auto; }
+
+/* 2.14.0 : plusieurs patients sur la même ligne, demi-heures libres */
+.ag-l.libre { min-height: 38px; }
+.ag-l.libre.court { min-height: 24px; }
+.ag-l.libre.court .n { font-size: 13px; }
+.ag-m { border-top: 1px solid #d0d4d8; border-left: 6px solid var(--c, var(--line)); background: var(--surface); }
+#jListe > .ag-m:first-child { border-top: 0; }
+.ag-mg { display: grid; grid-auto-rows: minmax(40px, auto); gap: 2px; padding: 2px 2px 0 8px; }
+.ag-mg .h { font-weight: 700; font-variant-numeric: tabular-nums; align-self: start; padding-top: 10px; }
+.ag-mg .ce { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; border: 0; border-left: 3px solid var(--c, var(--line)); border-radius: 4px; background: #eef1f3; padding: 2px 6px; text-align: left; color: var(--ink); }
+.ag-mg .ce:active { background: var(--accent-soft); }
+.ag-mg .ce b { font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ag-mg .ce small { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; line-height: 1.15; color: var(--ink-2); white-space: nowrap; overflow: hidden; max-width: 100%; }
+.ag-mg .ce small svg { width: 13px; height: 13px; flex: none; }
+.ag-mg .ce.gr small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.ag-mg .ce.st-venu { background: #d3ecd9; }
+.ag-mg .ce.st-absent, .ag-mg .ce.st-excuse { background: #fbdcd8; }
+.ag-mg .ce.st-absent b { text-decoration: line-through; }
+.ag-mg .ce.pe { background: #dde1e5; border-left-color: #6a737b; }
+.ag-mi { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 24px; border: 0; background: none; padding: 0 10px 0 54px; font-size: 13px; font-weight: 600; color: var(--accent-2); text-align: left; }
+.ag-mi span:nth-child(2) { flex: 1; color: var(--ink-2); font-weight: 500; }
+.ag-mi i { font-style: normal; font-size: 16px; line-height: 1; transition: transform .15s; }
+.ag-m.ouvert .ag-mi i { transform: rotate(180deg); }
+.ag-md { display: none; padding: 0 0 4px 10px; background: #f4f6f7; }
+.ag-m.ouvert .ag-md { display: block; }
+@media (prefers-reduced-motion: reduce) { .ag-mi i { transition: none; } }

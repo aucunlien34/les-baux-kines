@@ -174,6 +174,8 @@ window.addEventListener('lbk:mobile:request', async (e) => {
     else if (route === 'scan') r = await recevoirScan(d);
     else if (route === 'agenda' && d.action === 'telRetirer') r = await telSeRetirer(d);
     else if (route === 'agenda' && d.action === 'telMoi') r = await telDefinirMoi(d.telephoneId, String(d.moi || ''));
+    else if (route === 'agenda' && /^push/.test(d.action || '')) r = await pushMobile(d);
+    else if (route === 'agenda' && d.action === 'attendre') r = await jmAttendre(d);
     else if (route === 'agenda') r = await agendaMobile(d);
     else throw new Error('Requête inconnue.');
     // Version du PC : une appli mobile restée ouverte se recharge après une mise à jour

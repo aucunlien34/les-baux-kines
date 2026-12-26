@@ -533,6 +533,7 @@ namespace LesBauxKines
                 case "tailscale:etat": return await Task.Run(() => TailscaleEtat());
                 case "app:eveil": GarderEveille(args is bool && (bool)args); return true;
                 case "mail:send": { var am = args as Dictionary<string, object>; return await Task.Run(() => EnvoyerMail(am)); }
+                case "push:send": { string pu = Str(args, "url"), pc = Str(args, "corps"), pa = Str(args, "autorisation"); return await Task.Run(() => EnvoyerPush(pu, pc, pa)); }
                 case "secret:set": EcrireSecret(Str(args, "nom"), Str(args, "valeur")); return true;
                 case "secret:has": return LireSecret(Str(args, "nom")) != null;
                 case "app:info":
@@ -1019,6 +1020,31 @@ namespace LesBauxKines
                 if (e.InnerException != null && e.InnerException.Message != m) m += " (" + e.InnerException.Message + ")";
                 return new Dictionary<string, object> { { "ok", false }, { "error", m } };
             }
+        }
+
+        // Notification d'un téléphone (Web Push) : corps déjà chiffré par l'interface, services de notifications connus seulement
+        static Dictionary<string, object> EnvoyerPush(string url, string corps, string autorisation)
+        {
+            Uri u;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u)) throw new Exception("Adresse de notification invalide.");
+            string h = u.Host.ToLowerInvariant(), essai = Environment.GetEnvironmentVariable("LBK_PUSH_TEST");
+            bool connu = u.Scheme == "https" && u.IsDefaultPort && (h == "fcm.googleapis.com" || h == "updates.push.services.mozilla.com" || h.EndsWith(".push.apple.com") || h.EndsWith(".notify.windows.com"));
+            if (!connu && (string.IsNullOrEmpty(essai) || u.GetLeftPart(UriPartial.Authority) != essai)) throw new Exception("Service de notifications inconnu : " + h);
+            byte[] b = Convert.FromBase64String(corps ?? "");
+            int code = 0;
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var r = (HttpWebRequest)WebRequest.Create(u);
+                r.Method = "POST"; r.Timeout = 20000; r.AllowAutoRedirect = false; r.ServicePoint.Expect100Continue = false;
+                r.ContentType = "application/octet-stream";
+                r.Headers["TTL"] = "14400"; r.Headers["Urgency"] = "high"; r.Headers["Content-Encoding"] = "aes128gcm"; r.Headers["Authorization"] = autorisation;
+                r.ContentLength = b.Length;
+                using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length);
+                using (var rep = (HttpWebResponse)r.GetResponse()) code = (int)rep.StatusCode;
+            }
+            catch (WebException e) { var rep = e.Response as HttpWebResponse; if (rep != null) { code = (int)rep.StatusCode; rep.Close(); } }
+            return new Dictionary<string, object> { { "code", code } };
         }
 
         static void GarderEveille(bool actif)
