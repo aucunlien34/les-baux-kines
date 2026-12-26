@@ -7,7 +7,7 @@
 - **Durée des soins** (en semaines) et **fin des soins** : une seule fois, au-dessus des jours, pour tous les jours à la fois. L’heure, la durée de séance, le kiné et le matériel restent propres à chaque jour.
 - Les **jours de la semaine** ne se cochent plus : ils rappellent les jours choisis.
 - **Trouver un créneau, jour par jour** : les horaires libres du lundi, ceux du jeudi… sont proposés séparément, par kiné. Choisissez une heure pour chaque jour voulu, puis « Ajouter ».
-- **Pointer sur le planning** : troisième option, à côté de « Dates et heures » et « Trouver un créneau ». Le planning s’ouvre et vous cliquez les rendez-vous un par un.
+- **Pointer sur le planning** : troisième option, à côté de « Dates et heures » et « Trouver un créneau ». Le planning s’ouvre en vue Semaine et vous cliquez les rendez-vous un par un, avec un ou plusieurs kinés.
 - **Deux rendez-vous le même jour** : l’application prévient (« Déjà un rendez-vous ce jour-là »), et **« Mettre quand même »** permet de continuer. Même chose pour une date passée.
 - Bouton **« Choisir le matériel »** : la liste s’ouvre au clic, la fenêtre reste lisible même avec beaucoup de matériel. Les matériels cochés **« favori »** (Réglages de l’agenda › Matériel) restent affichés directement.
 - **Bouton imprimante** à côté d’« Enregistrer » : il enregistre les rendez-vous, puis demande lesquels imprimer : **nouveaux**, **à venir** (par défaut), **passés** ou **sur une période**.

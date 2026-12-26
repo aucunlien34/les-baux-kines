@@ -1931,7 +1931,8 @@ ${agMenuHTML(cats, `
     const x = lire(), slots = pose ? datesChoisies().map((d) => { const y = avec(x, d); const l = ligneDe(d); return { date: jr(d), prat: y.praticienId, heure: y.heure, ...(y.duree !== lignes[0].duree ? { duree: y.duree } : {}), ...(l && l.mats ? { mats: [...l.mats] } : {}) }; }) : [];
     m.close();
     AGV.onglet = 'agenda';
-    AGV.selection = { slots, patientId: patient ? patient.id : '', duree: lignes[0].duree, materiels: [...matSiens] };
+    AGV.selection = { slots, patientId: patient ? patient.id : '', duree: lignes[0].duree, materiels: [...matSiens], vueAvant: AGV.vue };
+    AGV.vue = 'semaine'; // la vue d'avant revient à la fin
     AGV.date = slots.length ? slots[0].date : lignes[0].date;
     AGV.prat = lignes[0].prat;
     if (S.view === 'agenda') render(); else go('agenda');
@@ -2868,7 +2869,7 @@ function lierBandeauSelection(box) {
   const x = $('[data-selpat-x]', box);
   if (x) x.onclick = () => { sel.patientId = ''; re(); };
   $('#selDuree', box).onchange = (e) => { sel.duree = Number(e.target.value); sel.slots.forEach((x) => { delete x.duree; }); re(); };
-  $('[data-sel-annuler]', box).onclick = () => { AGV.selection = null; render(); };
+  $('[data-sel-annuler]', box).onclick = () => { AGV.vue = sel.vueAvant || AGV.vue; AGV.selection = null; render(); };
   $('[data-sel-valider]', box).onclick = () => validerSelection();
 }
 function validerSelection() {
@@ -2953,7 +2954,7 @@ function validerSelection() {
     for (const sl of l) AG.rdv.push({ id: 'rv' + uid(), praticienId: sl.prat, patientId: patient.id, type: '', libelle: '', date: sl.date, heure: sl.heure, duree: dureeDe(sl), materiels: matsDe(sl), motif, note: '', domicile: false, statut: '', ...(serieId ? { serieId } : {}), creePar: agMoiNom(), creeLe: now, maj: now });
     await agEnregistrer();
     toast(`${l.length} rendez-vous pris pour ${agNomPatient(patient)}.`, 'ok');
-    AGV.selection = null; pris = true;
+    AGV.vue = sel.vueAvant || AGV.vue; AGV.selection = null; pris = true;
     m.close();
     render();
   };
