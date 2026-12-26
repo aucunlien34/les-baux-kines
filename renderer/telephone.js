@@ -90,7 +90,7 @@ async function etatMobile(d = {}) {
   const signes = await Promise.all(liste.map((c) => (c.signe ? api.exists(c.signe) : false)));
   const contrats = liste.map((c, i) => ({
     id: c.id, debut: c.debut, periode: D.range(c.debut, c.fin), annee: Number(c.debut.slice(0, 4)),
-    titulaire: c.titulaireNom, remplacant: c.remplacantNom, couleur: couleurTitulaire(c.titulaireId),
+    titulaire: nomCtr(c.titulaireId, c.titulaireNom), remplacant: nomCtr(c.remplacantId, c.remplacantNom), couleur: couleurTitulaire(c.titulaireId),
     signe: !!signes[i], enCours: c.debut <= today && c.fin >= today,
   })).sort((a, b) => (a.signe - b.signe) || b.debut.localeCompare(a.debut)).slice(0, 300);
   const age = (iso) => (iso ? Math.max(0, Math.round((D.parse(today) - D.parse(iso)) / 86400000)) : null);
@@ -101,8 +101,8 @@ async function etatMobile(d = {}) {
     jours: JOURS_DOM.map(([j, court]) => { const t = x.jours && P.get(x.jours[j]); return { court, initiales: t ? initiales(t) : '', couleur: t ? couleurTitulaire(t.id) : '' }; }),
     texte: ficheWhatsApp(x),
   })).sort((a, b) => ((a.aPourvoir === 0) - (b.aPourvoir === 0)) || (b.ageJours || 0) - (a.ageJours || 0));
-  const titulaires = P.list('titulaire', { parPrenom: true }).map((t) => ({
-    id: t.id, nom: P.display(t), prenom: t.prenom || '', tel: numeroWhatsApp(t.telephone), couleur: couleurTitulaire(t.id),
+  const titulaires = P.list('titulaire', { court: true }).map((t) => ({
+    id: t.id, nom: nomCourt(t), prenom: t.prenom || '', tel: numeroWhatsApp(t.telephone), couleur: couleurTitulaire(t.id),
   }));
   // PC dont le Bureau peut recevoir un scan : celui-ci, puis les PC associés
   let pairs = [];
@@ -124,11 +124,11 @@ function planningMobile() {
   const periodes = periodesAbsence([], de, a).map((p) => {
     const T = P.get(p.titulaireId);
     return {
-      t: p.titulaireId, nom: P.display(T), court: nomCourt(T), couleur: couleurTitulaire(p.titulaireId),
+      t: p.titulaireId, nom: nomCourt(T), court: nomCourt(T), couleur: couleurTitulaire(p.titulaireId),
       debut: p.debut, fin: p.fin, periode: D.range(p.debut, p.fin), jours: joursOuvres(p.debut, p.fin),
       motif: p.motif || '', note: p.note || '', manque: aRemplacer(p), couvert: p.couvert, pourvu: !!p.pourvu, hors: p.remplacantHors || '',
       // Remplaçants sous contrat, avec leurs dates (un même congé peut avoir plusieurs remplaçants)
-      contrats: p.contrats.map((c) => ({ debut: c.debut, fin: c.fin, court: nomRemplacant(c), nom: c.remplacantNom || '' })),
+      contrats: p.contrats.map((c) => ({ debut: c.debut, fin: c.fin, court: nomRemplacant(c), nom: nomRemplacant(c) })),
     };
   });
   const feries = {};

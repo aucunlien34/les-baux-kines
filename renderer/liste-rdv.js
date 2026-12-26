@@ -163,7 +163,7 @@ function lrImprimer(p, choix, lire) {
     await lrPdf({ titre: 'Vos rendez-vous', sous: [p.civilite, agNomPatient(p)].filter(Boolean).join(' '), fichier: `Rendez-vous ${agNomPatient(p)} ${D.today()}`,
       pied: `En cas d’empêchement, merci de prévenir le cabinet au plus tôt${tel ? ' au ' + tel : ''}.`,
       colonnes: ['Date', 'Heure', 'Durée', ...(o.prat ? ['Praticien'] : []), ...(o.mat ? ['Matériel'] : []), ...(o.motif ? ['Motif'] : []), ...(etats ? [''] : [])],
-      lignes: liste.map((r) => `<tr class="${r.date < D.today() ? 'passe' : ''} ${agActif(r) ? '' : 'ann'}"><td>${esc(capitaliser(D.long(r.date)))}</td><td class="h">${esc(r.heure)}</td><td>${esc(String(r.duree || ''))} min</td>${o.prat ? `<td>${esc(agNomPrat(r.praticienId))}</td>` : ''}${o.mat ? `<td>${esc(lrMats(r))}</td>` : ''}${o.motif ? `<td>${esc(r.motif || '')}</td>` : ''}${etats ? `<td class="e">${r.statut && r.statut !== 'venu' ? esc(agStatutTexte(r)) : ''}</td>` : ''}</tr>`) });
+      lignes: liste.map((r) => `<tr class="${r.date < D.today() ? 'passe' : ''} ${agActif(r) ? '' : 'ann'}"><td>${esc(capitaliser(D.long(r.date)))}</td><td class="h">${esc(r.heure)}</td><td>${esc(String(r.duree || ''))} min</td>${o.prat ? `<td>${esc(agNomPratLong(r.praticienId))}</td>` : ''}${o.mat ? `<td>${esc(lrMats(r))}</td>` : ''}${o.motif ? `<td>${esc(r.motif || '')}</td>` : ''}${etats ? `<td class="e">${r.statut && r.statut !== 'venu' ? esc(agStatutTexte(r)) : ''}</td>` : ''}</tr>`) });
   };
   return m.el;
 }

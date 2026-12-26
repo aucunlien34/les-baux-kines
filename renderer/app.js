@@ -95,9 +95,9 @@ async function persist() {
 const P = {
   get: (id) => S.data.personnes.find((p) => p.id === id) || null,
   // Les fiches archivées n'apparaissent plus dans les listes de choix (option tous: true pour les inclure).
-  // Ordre alphabétique du nom (listes « NOM Prénom ») ; parPrenom: true pour les listes affichées « Prénom NOM ».
+  // Ordre alphabétique du nom (listes « NOM Prénom ») ; court: true pour les listes qui affichent nomCourt (surnom, sinon « Prénom N. »).
   list: (role, opts = {}) => S.data.personnes.filter((p) => p.role === role && (opts.tous || !p.archive))
-    .sort((a, b) => (opts.parPrenom ? norm(a.prenom + ' ' + a.nom).localeCompare(norm(b.prenom + ' ' + b.nom)) : 0) || norm(a.nom + ' ' + a.prenom).localeCompare(norm(b.nom + ' ' + b.prenom))),
+    .sort((a, b) => (opts.court ? norm(nomCourt(a)).localeCompare(norm(nomCourt(b))) : 0) || norm(a.nom + ' ' + a.prenom).localeCompare(norm(b.nom + ' ' + b.prenom))),
   archives: (role) => P.list(role, { tous: true }).filter((p) => p.archive),
   label: (p) => (p ? `${(p.nom || '').toUpperCase()} ${p.prenom || ''}`.trim() : '—'),
   display: (p) => (p ? nomComplet(p) : '—'),
@@ -378,7 +378,7 @@ function anniversairesDuJour(iso = D.today()) {
   const remplacants = P.list('remplacant').filter(estLeJour).map((p) => {
     const cs = S.data.contrats.filter((c) => c.remplacantId === p.id && c.debut && c.fin && c.debut <= iso && iso <= c.fin);
     if (!cs.length) return null;
-    const pour = [...new Set(cs.map((c) => (P.get(c.titulaireId) ? P.display(P.get(c.titulaireId)) : c.titulaireNom)).filter(Boolean))];
+    const pour = [...new Set(cs.map((c) => nomCtr(c.titulaireId, c.titulaireNom)).filter(Boolean))];
     return { p, age: age(p), remplace: pour };
   }).filter(Boolean);
   return [...titulaires, ...remplacants];
@@ -386,7 +386,7 @@ function anniversairesDuJour(iso = D.today()) {
 function annoncerAnniversaires() {
   const liste = anniversairesDuJour();
   if (!liste.length) return;
-  const lignes = liste.map(({ p, age, remplace }) => `<div style="font-size:1.15em;margin:6px 0"><b>${esc(P.display(p))}</b>${age > 0 && age < 120 ? ` <span class="muted">(${age} ans)</span>` : ''}
+  const lignes = liste.map(({ p, age, remplace }) => `<div style="font-size:1.15em;margin:6px 0"><b>${esc(nomCourt(p))}</b>${age > 0 && age < 120 ? ` <span class="muted">(${age} ans)</span>` : ''}
     ${remplace ? `<div class="muted small">${p.civilite === 'Madame' ? 'remplaçante' : 'remplaçant'} de ${esc(remplace.join(', '))}</div>` : ''}</div>`).join('');
   const m = modal({
     title: liste.length > 1 ? 'Anniversaires du jour' : 'Anniversaire du jour',
@@ -711,7 +711,7 @@ function renderHome(main) {
           ${aVenir.map((c) => `
             <div class="u">
               <div><b>${esc(D.range(c.debut, c.fin))}</b>
-                <span class="muted"> — ${esc(c.titulaireNom)} remplacé·e par ${esc(c.remplacantNom)}</span>
+                <span class="muted"> — ${esc(nomCtr(c.titulaireId, c.titulaireNom))} remplacé·e par ${esc(nomRemplacant(c))}</span>
                 ${c.debut <= today ? ' <span class="tag terre">en cours</span>' : ''}</div>
               <button class="btn sm" data-open="${c.id}">Ouvrir le PDF</button>
             </div>`).join('')}
@@ -831,9 +831,9 @@ function openPersonEditor(person, role, onSaved) {
     $('#coulChoix', m.el).innerHTML = cases.map((c) => {
       const o = proprietaire(c);
       return `<button type="button" class="coul ${c === couleur ? 'sel' : ''}" style="--c:${c}" data-coul="${c}"
-        title="${c === couleur ? 'Couleur de ce titulaire' : o ? 'Utilisée par ' + esc(P.display(o)) : 'Libre'}">${o && c !== couleur ? esc(initiales(o)) : c === couleur ? '✓' : ''}</button>`;
+        title="${c === couleur ? 'Couleur de ce titulaire' : o ? 'Utilisée par ' + esc(nomCourt(o)) : 'Libre'}">${o && c !== couleur ? esc(initiales(o)) : c === couleur ? '✓' : ''}</button>`;
     }).join('') + `<label class="coul-perso" title="Autre couleur"><input type="color" value="${couleur}" data-coulperso><span>Autre…</span></label>
-      ${echange ? `<span class="small muted">${pastille(echange.couleur)} sera donnée à ${esc(P.display(P.get(echange.id)))}</span>` : ''}`;
+      ${echange ? `<span class="small muted">${pastille(echange.couleur)} sera donnée à ${esc(nomCourt(P.get(echange.id)))}</span>` : ''}`;
     $$('[data-coul]', m.el).forEach((b) => b.onclick = () => choisirCouleur(b.dataset.coul));
     $('[data-coulperso]', m.el).onchange = (e) => choisirCouleur(e.target.value.toLowerCase());
   };
@@ -843,7 +843,7 @@ function openPersonEditor(person, role, onSaved) {
     if (o) {
       const ok = await ask({
         title: 'Couleur déjà utilisée',
-        message: `${pastille(c)} Cette couleur est celle de <b>${esc(P.display(o))}</b>.<br><br>
+        message: `${pastille(c)} Cette couleur est celle de <b>${esc(nomCourt(o))}</b>.<br><br>
           Lui attribuer la couleur de ${esc(P.display(p) !== '—' && p.nom ? P.display(p) : 'ce titulaire')} ${pastille(couleurInitiale)} à la place ?`,
         ok: 'Oui, échanger les couleurs', cancel: 'Non',
       });
@@ -1145,7 +1145,7 @@ function habituels(tId) {
   const seen = new Set(), out = [];
   S.data.contrats.filter((c) => c.titulaireId === tId).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
     .forEach((c) => { if (!seen.has(c.remplacantId) && P.get(c.remplacantId)) { seen.add(c.remplacantId); out.push(P.get(c.remplacantId)); } });
-  return out.slice(0, 6);
+  return out.slice(0, 6).sort((a, b) => norm(nomCourt(a)).localeCompare(norm(nomCourt(b))));
 }
 
 // Nom du contrat : « rempla <surnom du remplaçant> pour <surnom du titulaire> <Mois> <AA> - à signer.pdf »
@@ -1223,9 +1223,9 @@ function renderContrat(main) {
 
   // Sélecteurs de personnes
   const fillSelect = (sel, role, val) => {
-    const list = P.list(role);
+    const list = P.list(role, { court: true });
     sel.innerHTML = `<option value="">${list.length ? '— Choisir dans l’annuaire —' : '— Annuaire vide : créez une fiche —'}</option>` +
-      list.map((p) => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(P.label(p))}${p.cdo ? ` — ${esc(p.cdo)}` : ''}</option>`).join('');
+      list.map((p) => `<option value="${p.id}" ${p.id === val ? 'selected' : ''}>${esc(nomMenu(p, list))}${p.cdo ? ` — ${esc(p.cdo)}` : ''}</option>`).join('');
   };
   fillSelect($('#selT'), 'titulaire', d.titulaireId);
   fillSelect($('#selR'), 'remplacant', d.remplacantId);
@@ -1309,8 +1309,8 @@ function renderMemoNotice() {
   }
   const quand = m.debut && m.fin ? ` (${esc(D.range(m.debut, m.fin))})` : '';
   const qui = m.source === 'pair'
-    ? `du dernier remplacement de ${esc(m.titulaireNom || '')} par ${esc(m.remplacantNom || '')}`
-    : `du dernier contrat de ${esc(m.titulaireNom || '')}, avec ${esc(m.remplacantNom || '')}`;
+    ? `du dernier remplacement de ${esc(nomCtr(m.titulaireId || d.titulaireId, m.titulaireNom))} par ${esc(nomCtr(m.remplacantId || d.remplacantId, m.remplacantNom))}`
+    : `du dernier contrat de ${esc(nomCtr(m.titulaireId || d.titulaireId, m.titulaireNom))}, avec ${esc(nomCtr(m.remplacantId, m.remplacantNom))}`;
   el.innerHTML = `<div class="notice info" style="margin:-4px 0 14px;display:flex;justify-content:space-between;gap:10px;align-items:center">
       <span>Conditions reprises ${qui}${quand}.</span>
       <button class="link-btn" data-memoreset style="white-space:nowrap">Valeurs par défaut</button></div>`;
@@ -1326,7 +1326,7 @@ function conflitsContrat(d) {
 
 function busyPeriods(tId) {
   if (!tId) return [];
-  return S.data.contrats.filter((c) => c.titulaireId === tId).map((c) => ({ debut: c.debut, fin: c.fin, label: c.remplacantNom }));
+  return S.data.contrats.filter((c) => c.titulaireId === tId).map((c) => ({ debut: c.debut, fin: c.fin, label: nomRemplacant(c) }));
 }
 
 function setPeriod(a, b) {
@@ -1368,7 +1368,7 @@ function renderPeriod() {
     const hol = D.holidaysBetween(d.debut, d.fin);
     if (hol.length) notes.push(`<div class="notice terre">Jour${hol.length > 1 ? 's' : ''} férié${hol.length > 1 ? 's' : ''} inclus : ${hol.map((h) => `${esc(h.name)} (${D.dayShort(h.iso)})`).join(', ')}.</div>`);
     const conf = conflitsContrat(d);
-    if (conf.length) notes.push(`<div class="notice alerte">${alerteConflitsHTML(P.display(P.get(d.remplacantId)), conf)}</div>`);
+    if (conf.length) notes.push(`<div class="notice alerte">${alerteConflitsHTML(nomCourt(P.get(d.remplacantId)), conf)}</div>`);
     const overlap = busyPeriods(d.titulaireId).filter((b) => b.debut <= d.fin && b.fin >= d.debut);
     if (overlap.length) notes.push(`<div class="notice warn">Attention : cette période chevauche un contrat déjà établi pour ce titulaire (${overlap.map((o) => `${esc(D.range(o.debut, o.fin))} avec ${esc(o.label)}`).join(' ; ')}).</div>`);
     if (d.titulaireId && d.remplacantId) {
@@ -1427,7 +1427,7 @@ function renderHabituels() {
   const list = habituels(d.titulaireId);
   if (!list.length) { el.innerHTML = ''; return; }
   el.innerHTML = `<div class="row" style="margin-top:10px"><span class="muted small">Remplaçants habituels :</span>
-    <div class="chips">${list.map((p) => `<button class="chip ${p.id === d.remplacantId ? 'on' : ''}" data-hab="${p.id}">${esc(P.display(p))}</button>`).join('')}</div></div>`;
+    <div class="chips">${list.map((p) => `<button class="chip ${p.id === d.remplacantId ? 'on' : ''}" data-hab="${p.id}">${esc(nomMenu(p, list))}</button>`).join('')}</div></div>`;
   $$('[data-hab]', el).forEach((b) => b.onclick = () => { d.remplacantId = b.dataset.hab; autoFill(d); renderContrat($('#main')); });
 }
 
@@ -1568,7 +1568,7 @@ async function generer() {
   const conf = conflitsContrat(d);
   if (conf.length && !await ask({
     title: 'Remplaçant chez deux titulaires',
-    message: alerteConflitsHTML(P.display(R), conf) + '<p>C’est possible (par exemple à mi-temps chez chacun), mais vérifiez que c’est bien voulu avant de générer ce contrat.</p>',
+    message: alerteConflitsHTML(nomCourt(R), conf) + '<p>C’est possible (par exemple à mi-temps chez chacun), mais vérifiez que c’est bien voulu avant de générer ce contrat.</p>',
     ok: 'Générer le contrat', cancel: 'Revoir les dates',
   })) return;
   // Contrat posé directement sur le Bureau, sans créer de dossier : l'utilisateur le range ensuite lui-même
@@ -1744,13 +1744,13 @@ function restaurerContrat(a) {
 }
 
 function renderHistorique(main) {
-  const titus = P.list('titulaire', { tous: true });
+  const titus = P.list('titulaire', { tous: true, court: true });
   main.innerHTML = `
     <div class="page">
       <div class="page-head"><h1>Historique des contrats</h1>
         ${S.data.contrats.length ? '<button class="btn primary" data-import-signe>Importer un contrat signé…</button>' : ''}</div>
       <div class="toolbar">
-        <select id="fT"><option value="">Tous les titulaires</option>${titus.map((p) => `<option value="${p.id}">${esc(P.label(p))}</option>`).join('')}</select>
+        <select id="fT"><option value="">Tous les titulaires</option>${titus.map((p) => `<option value="${p.id}">${esc(nomMenu(p, titus))}</option>`).join('')}</select>
         <input type="search" id="q" placeholder="Rechercher un nom…">
       </div>
       <div id="hlist"></div>
@@ -1759,7 +1759,7 @@ function renderHistorique(main) {
   let draw = async () => {
     const fT = $('#fT').value, q = norm($('#q').value);
     const list = S.data.contrats
-      .filter((c) => (!fT || c.titulaireId === fT) && (!q || norm(c.titulaireNom + ' ' + c.remplacantNom).includes(q)))
+      .filter((c) => (!fT || c.titulaireId === fT) && (!q || norm(`${c.titulaireNom} ${c.remplacantNom} ${nomsCtr(c)}`).includes(q)))
       .sort((a, b) => b.debut.localeCompare(a.debut));
     const el = $('#hlist');
     if (!list.length) { el.innerHTML = `<div class="empty-state">${S.data.contrats.length ? 'Aucun résultat.' : 'Aucun contrat généré pour l’instant.'}</div>`; return; }
@@ -1774,7 +1774,7 @@ function renderHistorique(main) {
       ${list.map((c, i) => !filtre(c) ? '' : `<tr data-row="${c.id}">
         <td><b>${esc(D.range(c.debut, c.fin))}</b> <span class="muted small">${D.parse(c.debut).getFullYear()}</span>
           ${c.debut <= today && c.fin >= today ? ' <span class="tag terre">en cours</span>' : c.debut > today ? ' <span class="tag">à venir</span>' : ''}</td>
-        <td>${esc(c.titulaireNom)}</td><td>${esc(c.remplacantNom)}</td>
+        <td>${esc(nomCtr(c.titulaireId, c.titulaireNom))}</td><td>${esc(nomRemplacant(c))}</td>
         <td>${c.retro ? esc(c.retro) + ' %' : '—'}</td>
         <td class="fcell">${c.signe ? (signes[i] ? `<span class="tag terre" title="Signé, importé le ${esc(D.fr(c.signeLe || ''))}">Signé</span>` : '<span class="tag grey" title="Fichier signé déplacé ou supprimé">signé introuvable</span>')
           : exists[i] ? '<span class="tag">À signer</span>' : '<span class="tag grey" title="Fichier déplacé ou supprimé">introuvable</span>'}</td>
@@ -1816,7 +1816,7 @@ function renderHistorique(main) {
     });
     $$('[data-del]', el).forEach((b) => b.onclick = async () => {
       const c = byId(b.dataset.del);
-      if (!await ask({ title: 'Retirer de l’historique ?', message: `Le contrat ${esc(D.range(c.debut, c.fin))} (${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}) sera retiré de l’historique et rangé dans les <b>contrats retirés</b> (en bas de cette page), d’où il pourra être restauré.<br><br>Le fichier PDF n’est <b>pas</b> supprimé et l’absence reste au planning.`, ok: 'Retirer', danger: true })) return;
+      if (!await ask({ title: 'Retirer de l’historique ?', message: `Le contrat ${esc(D.range(c.debut, c.fin))} (${esc(nomsCtr(c))}) sera retiré de l’historique et rangé dans les <b>contrats retirés</b> (en bas de cette page), d’où il pourra être restauré.<br><br>Le fichier PDF n’est <b>pas</b> supprimé et l’absence reste au planning.`, ok: 'Retirer', danger: true })) return;
       garderAbsence(c);
       archiverContrat(c);
       await persist(); draw();
@@ -1831,7 +1831,7 @@ function renderHistorique(main) {
     el.innerHTML = `<details style="margin-top:18px"${S.archOuvert ? ' open' : ''}><summary class="muted" style="cursor:pointer">Contrats retirés de l’historique (${arch.length})</summary>
       <div class="table-wrap" style="margin-top:8px"><table class="list"><thead><tr><th>Période</th><th>Titulaire</th><th>Remplaçant</th><th>Retiré le</th><th></th></tr></thead><tbody>
       ${liste.map((c) => `<tr><td><b>${esc(D.range(c.debut, c.fin))}</b> <span class="muted small">${c.debut ? D.parse(c.debut).getFullYear() : ''}</span></td>
-        <td>${esc(c.titulaireNom || '')}</td><td>${esc(c.remplacantNom || '')}</td>
+        <td>${esc(nomCtr(c.titulaireId, c.titulaireNom))}</td><td>${esc(nomRemplacant(c))}</td>
         <td class="small">${c.retireLe ? esc(D.fr(c.retireLe.slice(0, 10))) : ''}</td>
         <td><div class="acts">${c.fichier ? `<button class="btn sm" data-aopen="${c.id}">Ouvrir</button>` : ''}<button class="btn sm" data-restore="${c.id}">Restaurer</button></div></td></tr>`).join('')}
       </tbody></table></div></details>`;
@@ -1880,7 +1880,7 @@ function choisirContrat(fichier) {
     const m = modal({
       title: 'À quel contrat correspond ce fichier ?',
       body: `<p class="muted small" style="margin-top:0">Fichier : <b>${esc(nomFichier(fichier))}</b></p>
-        <label class="field full"><span>Contrat</span><select id="selC">${liste.map((c) => `<option value="${c.id}" ${devine && devine.id === c.id ? 'selected' : ''}>${esc(D.range(c.debut, c.fin))} ${D.parse(c.debut).getFullYear()} — ${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}${c.signe ? ' (déjà signé)' : ''}</option>`).join('')}</select></label>
+        <label class="field full"><span>Contrat</span><select id="selC">${liste.map((c) => `<option value="${c.id}" ${devine && devine.id === c.id ? 'selected' : ''}>${esc(D.range(c.debut, c.fin))} ${D.parse(c.debut).getFullYear()} — ${esc(nomsCtr(c))}${c.signe ? ' (déjà signé)' : ''}</option>`).join('')}</select></label>
         ${devine ? '<p class="hint">Contrat proposé d’après le nom du fichier : vérifiez-le.</p>' : ''}`,
       footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Ranger</button>',
       onClose: () => { if (!done) resolve(null); },
@@ -2003,7 +2003,7 @@ function pointerContrat(c, cands) {
     const m = modal({
       title: cands.length ? 'Contrat retrouvé ?' : 'Localiser le contrat',
       wide: true,
-      body: `<p style="margin-top:0">Contrat <b>${esc(D.range(c.debut, c.fin))}</b> — ${esc(c.titulaireNom)} / ${esc(c.remplacantNom)}</p>
+      body: `<p style="margin-top:0">Contrat <b>${esc(D.range(c.debut, c.fin))}</b> — ${esc(nomsCtr(c))}</p>
         ${cands.length ? `<p class="muted small">Fichier${cands.length > 1 ? 's' : ''} qui semble${cands.length > 1 ? 'nt' : ''} correspondre, trouvé${cands.length > 1 ? 's' : ''} sur le Bureau ou dans le dossier de rangement du titulaire :</p>
           <div class="retrouves">${cands.map(ligne).join('')}</div>`
           : '<p class="muted">Aucun fichier correspondant n’a été trouvé sur le Bureau ni dans le dossier de rangement du titulaire. Choisissez le fichier vous-même.</p>'}

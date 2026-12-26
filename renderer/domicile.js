@@ -46,7 +46,7 @@ const initiales = (p) => (p ? `${(p.prenom || '').charAt(0)}${(p.nom || '').char
 
 function renderDomiciles(main) {
   const tab = S.domTab || 'cours';
-  const titus = P.list('titulaire', { parPrenom: true });
+  const titus = P.list('titulaire', { court: true });
   const moi = P.get(S.data.settings.moi) ? S.data.settings.moi : '';
   const enCours = S.data.domiciles.filter((x) => !x.termine), termines = S.data.domiciles.filter((x) => x.termine);
   const list = (tab === 'cours' ? enCours : termines).slice().sort((a, b) => {
@@ -106,13 +106,13 @@ function renderDomiciles(main) {
             const t = x.jours && P.get(x.jours[j]);
             const bloque = !t && (complet || !!x.termine);
             return `<td class="dj-td"><button class="dj ${t ? 'on' : ''} ${bloque ? 'off' : ''}" data-dom="${x.id}" data-j="${j}"
-              ${t ? `style="--c:${couleurTitulaire(t.id)}" title="${esc(long)} : ${esc(P.display(t))}"` : `title="${bloque ? 'Fréquence atteinte' : esc(long) + ' : libre — cliquer pour le prendre'}"`}
+              ${t ? `style="--c:${couleurTitulaire(t.id)}" title="${esc(long)} : ${esc(nomCourt(t))}"` : `title="${bloque ? 'Fréquence atteinte' : esc(long) + ' : libre — cliquer pour le prendre'}"`}
               ${x.termine ? 'disabled' : ''}>${t ? esc(initiales(t)) : ''}</button></td>`;
           }).join('')}
           <td>${x.termine ? `<span class="tag grey">Terminé le ${esc(D.fr(x.termine))}</span>` : complet ? '<span class="tag ok">Complet</span>' : `<span class="tag terre">${f - n} jour${f - n > 1 ? 's' : ''} à pourvoir</span>`}</td>
           <td><div class="acts"><button class="btn sm" data-mail="${x.id}" title="Envoyer la fiche par e-mail à un titulaire">✉ Envoyer</button><button class="btn sm" data-edit="${x.id}">Modifier</button></div></td></tr>`;
       }).join('')}</tbody></table></div>
-      ${tab === 'cours' ? `<div class="pl-leg" style="margin-top:10px">${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(initiales(t))} = ${esc(P.display(t))}</span>`).join('')}</div>` : ''}`;
+      ${tab === 'cours' ? `<div class="pl-leg" style="margin-top:10px">${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(initiales(t))} = ${esc(nomCourt(t))}</span>`).join('')}</div>` : ''}`;
   }
 
   $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.domTab = b.dataset.tab; render(); });
@@ -188,7 +188,7 @@ function ficheMailTexte(x, dest) {
 
 function envoyerFiche(x) {
   if (!x) return;
-  const titus = P.list('titulaire', { parPrenom: true });
+  const titus = P.list('titulaire', { court: true });
   if (!titus.length) return toast('Aucun titulaire dans l’annuaire.', 'err');
   const moi = S.data.settings.moi;
   const defaut = (titus.find((t) => t.id !== moi && t.email) || titus.find((t) => t.email) || titus[0]).id;
@@ -254,7 +254,7 @@ async function basculerJour(id, j) {
   if (cur) {
     if (cur.id === moi) delete x.jours[j];
     else {
-      if (!await ask({ title: 'Jour déjà pris', message: `Le ${jour} est pris par <b>${esc(P.display(cur))}</b>.<br>Le prendre à sa place ?`, ok: 'Prendre ce jour' })) return;
+      if (!await ask({ title: 'Jour déjà pris', message: `Le ${jour} est pris par <b>${esc(nomCourt(cur))}</b>.<br>Le prendre à sa place ?`, ok: 'Prendre ce jour' })) return;
       x.jours[j] = moi;
     }
   } else {

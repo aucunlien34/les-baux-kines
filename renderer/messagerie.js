@@ -7,7 +7,7 @@
 const MSG_TOUS = 'tous';
 function msgParticipants() {
   return [{ id: 'secretariat', nom: 'Secrétariat', court: 'Secrétariat', couleur: '#6b655c' },
-    ...P.list('titulaire', { parPrenom: true }).map((t) => ({ id: t.id, nom: P.display(t), court: nomCourt(t), couleur: couleurTitulaire(t.id) }))];
+    ...P.list('titulaire', { court: true }).map((t) => ({ id: t.id, nom: nomCourt(t), court: nomCourt(t), couleur: couleurTitulaire(t.id) }))];
 }
 const msgConvId = (a, b) => [a, b].sort().join('~');
 const msgNom = (id) => { const p = msgParticipants().find((x) => x.id === id); return p ? p.nom : 'Ancien participant'; };

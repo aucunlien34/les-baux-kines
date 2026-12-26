@@ -134,7 +134,7 @@ async function ouvrirImportAgenda() {
   });
   const el = m.el;
   const lireCols = () => Object.fromEntries($$('[data-col]', el).filter((s) => s.value !== '').map((s) => [s.dataset.col, Number(s.value)]));
-  const titus = P.list('titulaire', { parPrenom: true });
+  const titus = P.list('titulaire', { court: true });
   let corresp = {};
   // Praticiens du fichier → titulaires de l'annuaire (reconnus par le nom ou le prénom)
   const majKines = () => {
@@ -147,7 +147,7 @@ async function ouvrirImportAgenda() {
         const t = titus.find((x) => [x.nom, x.prenom, x.surnom, `${x.prenom} ${x.nom}`, `${x.nom} ${x.prenom}`].filter(Boolean).some((v) => k.includes(agCleTitre(v)) && agCleTitre(v).length > 2));
         corresp[n] = t ? t.id : '';
       }
-      return `<label class="field"><span>${esc(n)}</span><select data-kine="${esc(n)}"><option value="">Ne pas importer ses rendez-vous</option>${titus.map((t) => `<option value="${esc(t.id)}" ${corresp[n] === t.id ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}</select></label>`;
+      return `<label class="field"><span>${esc(n)}</span><select data-kine="${esc(n)}"><option value="">Ne pas importer ses rendez-vous</option>${titus.map((t) => `<option value="${esc(t.id)}" ${corresp[n] === t.id ? 'selected' : ''}>${esc(nomMenu(t, titus))}</option>`).join('')}</select></label>`;
     }).join('')}</div>`;
     $$('[data-kine]', box).forEach((s) => s.onchange = () => { corresp[s.dataset.kine] = s.value; bilan(); });
   };

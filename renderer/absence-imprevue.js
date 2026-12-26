@@ -518,7 +518,7 @@ async function absencesMobile(d) {
   const court = (x) => ({ op: x.op, titre: aiTitre(x), couleur: couleurTitulaire(x.prat), nb: x.rdvs.length, par: x.par, appels: x.appels, attente: x.attente });
   const quand = (r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure;
   const rafraichir = () => { if (!document.querySelector('.overlay:not([hidden])')) aiRafraichir(); };
-  if (d.action === 'absListe') return { ops: aiOperations().map(court), praticiens: agPraticiens().map((t) => ({ id: t.id, nom: P.display(t) })), motifs: aiMotifs(), heures: aiHeures(), modele: AI_MODELE, today: D.today() };
+  if (d.action === 'absListe') return { ops: aiOperations().map(court), praticiens: agPraticiens().map((t) => ({ id: t.id, nom: nomCourt(t) })), motifs: aiMotifs(), heures: aiHeures(), modele: AI_MODELE, today: D.today() };
   if (d.action === 'absPrevoir') {
     const o = d.periode || {}, err = aiVerifier(o);
     if (err) throw new Error(err);

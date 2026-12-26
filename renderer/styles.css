@@ -675,8 +675,23 @@ h3 + .pm-ligne { border-top: 0; padding-top: 0; }
 }
 
 /* ---------- Trouver un créneau ---------- */
-.cr-dispo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.cr-dispo { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cr-saisie { flex: 1; min-width: 0; min-height: 36px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; }
+.cr-bts { display: flex; align-items: center; gap: 6px; }
+.cr-bts .btn { width: 84px; justify-content: center; }
+.icon-btn.cr-suppr { color: var(--danger); border-color: var(--danger); }
 .cr-dispo select { width: auto; }
+.cr-dj { min-height: 30px; align-items: center; }
+.cr-hor { display: flex; align-items: center; gap: 8px; }
+.cr-dispo { padding-left: 8px; border-left: 3px solid var(--ok); }
+.cr-dispo.non { border-left-color: var(--danger); }
+.cr-etat { min-width: 86px; color: var(--ok); }
+.cr-dispo.non .cr-etat { color: var(--danger); }
+.link-btn.cr-oui { color: var(--ok); }
+.cr-rouge { color: var(--danger); }
+.link-btn.cr-non { color: var(--danger); margin-left: 14px; }
+.cr-oublies { margin: 2px 0 6px; }
+.cr-dispo:has(+ .cr-dispo) { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .cr-ligne { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; margin-top: 8px; }
 .cr-res { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 .cr-res h3 { font-size: 15px; margin: 0 0 8px; }
@@ -1201,7 +1216,9 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .cr-jour-t { display: flex; flex-direction: column; padding-top: 4px; }
 .cr-jour-k { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cr-k { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: flex-start; }
-.cr-k-n { flex: none; min-width: 92px; padding-top: 5px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.ch-taux { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); white-space: nowrap; }
+.ch-taux-j { font-weight: 400; font-size: 12px; color: var(--ink-2); }
+.cr-k-n { flex: none; min-width: 108px; padding-top: 5px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .cr-k .chips { flex: 1 1 300px; gap: 5px; align-items: center; }
 .cr-h { font-variant-numeric: tabular-nums; }
 .cr-h.partiel { border-style: dashed; }

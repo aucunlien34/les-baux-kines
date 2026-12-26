@@ -2,9 +2,10 @@
 // nombre de séances par semaine et de semaines. Propose les solutions exactes, puis des solutions approchantes
 // (horaire voisin, autre jour, autre kiné, semaines manquantes, début plus tard, séance en moins).
 //
-// Critères : { patientId, prats: [idKiné] (vide = tous), dispos: [{ jour: '' | 0…6, type: '' | 'avant' | 'apres' | 'entre', a, b }],
+// Critères : { patientId, prats: [idKiné] (vide = tous), dispos: [{ jours: [0…6] (vide = tous), type: '' | 'avant' | 'apres' | 'entre', a, b }],
 //              nb (séances par semaine), semaines, duree, de 'AAAA-MM-JJ', materiels: [id] }
 //              pris: [dates déjà choisies dans la saisie] (comptées dans « nb »), sauf: id d'un rendez-vous à ignorer (celui que l'on déplace)
+//              indispos: [{ jours, tous, type, a, b }] : jamais proposé, même en solution approchante (sans jour coché : ignorée)
 // Une disponibilité « avant 10h » veut dire : séance terminée à 10h. Plusieurs disponibilités = l'une OU l'autre.
 'use strict';
 
@@ -13,12 +14,34 @@ const CR_ECART = 90; // horaire voisin : au plus 1 h 30 en dehors de la disponib
 // Écart (en minutes) entre un créneau et les disponibilités : { ecart, autreJour }
 function crEcart(dispos, dow, m, duree) {
   let ici = Infinity, ailleurs = Infinity;
-  for (const x of dispos.length ? dispos : [{ jour: '', type: '' }]) {
+  for (const x of dispos.length ? dispos : [{ jours: [], type: '' }]) {
     const a = x.type === 'apres' || x.type === 'entre' ? agMin(x.a) : 0, b = x.type === 'avant' || x.type === 'entre' ? agMin(x.b) : 1440;
     const e = Math.max(0, a - m) + Math.max(0, m + duree - b);
-    if (x.jour === '' || Number(x.jour) === dow) ici = Math.min(ici, e); else ailleurs = Math.min(ailleurs, e);
+    if (!x.jours.length || x.jours.includes(dow)) ici = Math.min(ici, e); else ailleurs = Math.min(ailleurs, e);
   }
   return ici <= CR_ECART ? { ecart: ici, autreJour: false } : { ecart: ailleurs, autreJour: true };
+}
+
+// Le patient ne peut pas : séance (m, durée) qui touche une de ses indisponibilités ce jour de la semaine
+function crIndispo(l, dow, m, duree) {
+  return (l || []).some((x) => (x.tous || x.jours.includes(dow)) && m < (x.type === 'avant' || x.type === 'entre' ? agMin(x.b) : 1440) && m + duree > (x.type === 'apres' || x.type === 'entre' ? agMin(x.a) : 0));
+}
+
+// Taux de remplissage d'un kiné (jamais affiché : sert à l'ordre des propositions) sur les deux semaines à venir : rendez-vous pris / rendez-vous possibles (durée habituelle),
+// sans ses absences non remplacées ni son temps personnel. Dépasse 1 avec plusieurs patients à la même heure.
+// Deux semaines strictes, sans report ; Infinity (en dernier) : absent ou sans horaires pendant ces deux semaines
+function crTaux(t) {
+  const duree = Number(agReglages().duree) || 30, auj = D.today();
+  let pris = 0, minutes = 0;
+  for (let i = 0; i < 14; i++) {
+    const d = D.addDays(auj, i), abs = agOuvert(d) ? agAbsence(t, d) : null;
+    if (!agOuvert(d) || (abs && !abs.remplace)) continue;
+    const pl = agPlages(t, d), rdv = agRdvDuJour(d, t);
+    pris += rdv.filter((r) => r.type !== 'perso').length;
+    const perso = agUnir(rdv.filter((r) => r.type === 'perso').map((r) => [agMin(r.heure), agMin(r.heure) + (Number(r.duree) || 0)]));
+    for (const [a, b] of pl) minutes += b - a - perso.reduce((s, [x, y]) => s + Math.max(0, Math.min(b, y) - Math.max(a, x)), 0);
+  }
+  return minutes >= duree ? pris / Math.floor(minutes / duree) : Infinity;
 }
 
 // Disponibilité des kinés, avec mémoire pendant une recherche
@@ -44,6 +67,7 @@ function crMoteur(c) {
   const non = (t, date, m) => {
     const j = jour(t, date), f = m + c.duree;
     if (j.non) return j.non;
+    if (crIndispo(c.indispos, D.parse(date).getDay(), m, c.duree)) return 'patient indisponible';
     if (date === auj && m < maintenant) return 'passé';
     if (c.actuel === t + date + agHm(m)) return 'créneau actuel';
     if (!j.plages.some(([a, b]) => m >= a && f <= b)) return 'hors horaires';
@@ -71,7 +95,17 @@ function crMoteur(c) {
     for (const x of libres.get(cle)) { const k = Math.abs(x.m - m) / 60 + (x.prat === t ? 0 : 2); if (k < cout) { cout = k; mieux = x; } }
     return mieux && { date, prat: mieux.prat, m: mieux.m, cout };
   };
-  return { rg, jour, non, colle, remplacant };
+  // Kinés du moins rempli au plus rempli (à égalité : ordre alphabétique de la liste reçue)
+  // Réglage décoché : ordre alphabétique
+  const tauxVus = new Map(), taux = (t) => { if (rg.remplissage === false) return null; if (!tauxVus.has(t)) tauxVus.set(t, crTaux(t)); return tauxVus.get(t); };
+  // Kinés que le patient connaît, avant le remplissage : ceux de ses rendez-vous à venir (le plus proche d'abord : continuité des soins), puis le plus récemment vu
+  const siens = c.patientId ? agRdvPatient(c.patientId).filter((r) => agActif(r)) : [], vu = (r) => r.date < auj;
+  const connus = [...new Set([...siens.filter((r) => !vu(r)), ...siens.filter(vu).reverse()].map((r) => r.praticienId))];
+  const rang = (t) => { const i = connus.indexOf(t); return i < 0 ? connus.length : i; };
+  const classer = (l) => [...l].sort((a, b) => rang(a) - rang(b) || (taux(a) === taux(b) ? 0 : taux(a) - taux(b)));
+  // Même ordre, en coût : assez faible pour ne départager que des solutions équivalentes
+  const poids = (t) => 0.0005 * rang(t) + 0.0002 * Math.min(2, taux(t) || 0);
+  return { rg, jour, non, colle, remplacant, classer, poids };
 }
 
 // Séances restant à trouver, une fois comptées les dates déjà choisies (c.pris) : null si aucune, sinon
@@ -127,7 +161,7 @@ function crCases(M, c, prat, debut, prats = [prat], sems = null) {
       if (crVoisin(c, dates[0])) cout += 0.6;
       cout += change.reduce((s, x) => s + 0.8 + Math.min(3, x.cout) / 2, 0) / Math.max(1, semaines / 5) + deja.length / semaines;
       const toutes = [...seances, ...change].sort((a, b) => a.date.localeCompare(b.date));
-      out.push({ prat, dow, m, i, seances: toutes, dates: toutes.map((x) => x.date), partiel: semaines < c.semaines, change, deja, manque, feries, exact: !raisons.length, raisons, cout: cout + (M.colle(prat, libres[0], m) ? 0 : 0.3) });
+      out.push({ prat, dow, m, i, seances: toutes, dates: toutes.map((x) => x.date), partiel: semaines < c.semaines, change, deja, manque, feries, exact: !raisons.length, raisons, cout: cout + M.poids(prat) + (M.colle(prat, libres[0], m) ? 0 : 0.3) });
     }
   }
   return out;
@@ -226,6 +260,15 @@ function crJours(c) {
       if (!k) jr.kines.push(k = { prat: x.prat, tous: [], l: [] });
       k.tous.push(x);
     }
+    // Kinés demandés d'abord ; puis début des soins le plus proche, le plus de semaines libres au même horaire, les kinés du patient (à venir, puis déjà vus) et, en dernier, le moins rempli
+    const ordre = [...M.classer(tous.filter((t) => prats.includes(t))), ...M.classer(tous.filter((t) => !prats.includes(t)))];
+    for (const jr of out.values()) {
+      for (const k of jr.kines) {
+        const siennes = k.tous.map((x) => x.seances.filter((y) => y.prat === x.prat && y.m === x.m).map((y) => y.date));
+        k.debut = siennes.map((l) => l[0]).sort()[0]; k.libre = Math.max(...siennes.map((l) => l.length));
+      }
+      jr.kines.sort((a, b) => prats.includes(b.prat) - prats.includes(a.prat) || a.debut.localeCompare(b.debut) || b.libre - a.libre || ordre.indexOf(a.prat) - ordre.indexOf(b.prat));
+    }
     for (const jr of out.values()) for (const k of jr.kines) {
       k.tous.sort((a, b) => a.m - b.m);
       for (const x of [...k.tous.filter(plein), ...k.tous.filter((y) => !plein(y))]) if (!k.l.some((y) => Math.abs(y.m - x.m) < c.duree)) k.l.push(x);
@@ -243,7 +286,7 @@ function crJours(c) {
 
 // Une seule séance : tous les créneaux libres, jour après jour
 function crListe(c) {
-  const M = crMoteur(c), prats = c.prats.length ? c.prats : agPraticiens().map((t) => t.id), res = [], [g0, g1] = agBornes();
+  const M = crMoteur(c), prats = M.classer(agPraticiens().map((t) => t.id).filter((t) => !c.prats.length || c.prats.includes(t))), res = [], [g0, g1] = agBornes();
   for (let d = c.de, i = 0; i < 120 && res.length < 40; d = D.addDays(d, 1), i++) {
     if (!agOuvert(d)) continue;
     const dow = D.parse(d).getDay();
@@ -255,6 +298,13 @@ function crListe(c) {
   }
   return res;
 }
+
+// Un horaire répété (case) : semaines où il est libre, sur combien, ce qui change les autres semaines
+const crHeure = (h) => h.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ');
+const crNbLibre = (x) => x.seances.filter((y) => y.m === x.m && y.prat === x.prat).length, crNbSem = (x) => crNbLibre(x) + x.change.length + x.manque.length;
+const crDetail = (x) => { const jm = (d) => D.fr(d).slice(0, 5); return [...x.change.map((y) => `${jm(y.date)} : ${y.m !== x.m ? crHeure(agHm(y.m)) : 'même heure'}${y.prat !== x.prat ? ' avec ' + nomCourt(P.get(y.prat)) : ''}`), ...x.manque.map((d) => `${jm(d)} : pas de séance`)].join(' ; '); };
+// Ses séances ; fixe : même heure toutes les semaines, même prise
+const crSeances = (x, fixe) => (fixe ? [...new Set([...x.dates, ...x.manque])].map((date) => ({ date, prat: x.prat, heure: agHm(x.m) })) : x.seances.map((y) => ({ date: y.date, prat: y.prat, heure: agHm(y.m) })));
 
 // ====================================================================
 // Chercher un créneau : dans la fenêtre « Nouveau rendez-vous » (option « Trouver un créneau »),
@@ -281,7 +331,7 @@ function ouvrirCreneauLibre(pre = {}) {
 }
 function crCriteres(pre, dep = null) {
   const rg = agReglages();
-  return { patientId: pre.patientId || '', prats: pre.praticienId ? [pre.praticienId] : [], dispos: [{ jour: '', type: '', a: '17:00', b: '10:00' }], nb: 1, semaines: 1, duree: dep ? Number(dep.duree) || rg.duree : Number(pre.duree) || rg.duree, de: dep && dep.date > D.today() ? dep.date : pre.de && pre.de > D.today() ? pre.de : D.today(), jusque: '', materiels: dep ? [...(dep.materiels || [])] : [...(pre.materiels || [])], ...(dep ? { sauf: dep.id, actuel: dep.praticienId + dep.date + dep.heure } : {}), ...(pre.etat || {}) };
+  return { patientId: pre.patientId || '', prats: pre.praticienId ? [pre.praticienId] : [], dispos: [{ jours: [], type: '', a: '17:00', b: '10:00' }], indispos: [], nb: 1, semaines: 1, duree: dep ? Number(dep.duree) || rg.duree : Number(pre.duree) || rg.duree, de: dep && dep.date > D.today() ? dep.date : pre.de && pre.de > D.today() ? pre.de : D.today(), jusque: '', materiels: dep ? [...(dep.materiels || [])] : [...(pre.materiels || [])], ...(dep ? { sauf: dep.id, actuel: dep.praticienId + dep.date + dep.heure } : {}), ...(pre.etat || {}) };
 }
 // Critères et propositions, dessinés dans « el ». choisir(créneaux) : [{ date, prat, heure }], dans l'ordre
 function crPanneau(el, c, { dep = null, choisir }) {
@@ -289,12 +339,12 @@ function crPanneau(el, c, { dep = null, choisir }) {
   const jours = [1, 2, 3, 4, 5, 6, 0].filter((j) => rg.jours.includes(j));
   const heures = []; for (let m = g0; m <= g1; m += 30) heures.push(agHm(m));
   const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(String(k))}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
-  const hTxt = (h) => h.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ');
+  const hTxt = crHeure;
   el.innerHTML = `
       <div class="field" style="margin-top:12px"><span>Kinés <span class="hint">(un ou plusieurs)</span></span>
         <div class="chips" id="clPrats"><button type="button" class="chip" data-clp="">Tous</button>${pr.map((t) => `<button type="button" class="chip" data-clp="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(nomCourt(t))}</button>`).join('')}</div></div>
       <div class="field" style="margin-top:12px"><span>Disponibilités du patient <span class="hint">(l’une ou l’autre ; « avant 10 h » : séance terminée à 10 h)</span></span>
-        <div id="clDispos"></div><div><button type="button" class="link-btn" data-cldplus>+ Ajouter une possibilité</button></div></div>
+        <div id="clDispos"></div><div><button type="button" class="link-btn cr-oui" data-cldplus>+ Ajouter une disponibilité</button><button type="button" class="link-btn cr-non" data-clnplus>+ Ajouter une indisponibilité</button></div></div>
       <div class="cr-ligne ${dep ? 'cr-dep' : ''}">
         <label class="field"><span>Séances par semaine <b id="clDeja"></b></span><select id="clNb">${opt([1, 2, 3, 4, 5, 6].filter((n) => n <= jours.length).map((n) => [n, n]), 1)}</select></label>
         <label class="field"><span>Pendant</span><select id="clSem">${opt([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => [n, n === 1 ? 'une seule semaine' : n + ' semaines']), 1)}</select></label>
@@ -311,25 +361,43 @@ function crPanneau(el, c, { dep = null, choisir }) {
   $$('[data-clp]', el).forEach((b) => b.onclick = () => {
     const id = b.dataset.clp;
     c.prats = !id ? [] : c.prats.includes(id) ? c.prats.filter((x) => x !== id) : [...c.prats, id];
+    c.prats = pr.map((t) => t.id).filter((x) => c.prats.includes(x)); // même ordre que les boutons
     dessinerPrats(); relancer();
   });
+  const regle = (k) => (k[0] === 'n' ? c.indispos[Number(k.slice(1))] : c.dispos[Number(k)]);
+  const journeeNon = (j) => c.indispos.some((x) => !x.type && (x.tous || x.jours.includes(j)));
   const dessinerDispos = () => {
     const box = $('#clDispos', el);
-    box.innerHTML = c.dispos.map((x, i) => `<div class="cr-dispo">
-        <select data-dj="${i}" aria-label="Jour">${opt([['', 'Tous les jours'], ...jours.map((j) => [j, capitaliser(JOURS[j])])], x.jour)}</select>
-        <select data-dt="${i}" aria-label="Horaire">${opt([['', 'à toute heure'], ['avant', 'avant'], ['apres', 'après'], ['entre', 'entre']], x.type)}</select>
+    // Indisponibilités : mêmes lignes, clé « n0 », « n1 »…
+    // Ligne validée (x.ok) : résumée ; « Modifier » rouvre la saisie. Les propositions suivent la saisie sans attendre
+    const resume = (x, non) => { const l = jours.filter((j) => x.jours.includes(j)).map((j) => JOURS[j]); return `<b>${esc(l.length ? capitaliser(l.join(', ')) : 'Tous les jours')}</b> ${esc(x.type === 'avant' ? 'avant ' + hTxt(x.b) : x.type === 'apres' ? 'après ' + hTxt(x.a) : x.type === 'entre' ? `entre ${hTxt(x.a)} et ${hTxt(x.b)}` : non ? 'toute la journée' : 'à toute heure')}`; };
+    const ligne = (x, i, non) => { const vide = non && !x.tous && !x.jours.length; return `<div class="cr-dispo ${non ? 'non' : 'oui'}"><b class="cr-etat">${non ? 'Indisponible' : 'Disponible'}</b><div class="cr-saisie">${x.ok ? `<span class="cr-resume">${resume(x, non)}</span>` : `
+        <div class="ag-jours cr-dj" role="group" aria-label="${non ? 'Jours où le patient ne peut pas' : 'Jours'}"><label><input type="checkbox" data-djt="${i}" ${(non ? x.tous : !x.jours.length) ? 'checked' : ''}> Tous les jours</label>${jours.map((j) => `<label title="${esc(capitaliser(JOURS[j]))}"><input type="checkbox" data-dj="${i}" value="${j}" aria-label="${esc(capitaliser(JOURS[j]))}" ${x.jours.includes(j) ? 'checked' : ''}> ${esc(capitaliser(JOURS[j].slice(0, 3)))}</label>`).join('')}</div>
+        <span class="cr-hor"><select data-dt="${i}" aria-label="Horaire">${opt([['', non ? 'toute la journée' : 'à toute heure'], ['avant', 'avant'], ['apres', 'après'], ['entre', 'entre']], x.type)}</select>
         ${x.type === 'apres' || x.type === 'entre' ? `<select data-da="${i}" aria-label="Heure de début">${opt(heures.map((h) => [h, hTxt(h)]), x.a)}</select>` : ''}
         ${x.type === 'entre' ? '<span>et</span>' : ''}
         ${x.type === 'avant' || x.type === 'entre' ? `<select data-db="${i}" aria-label="Heure de fin">${opt(heures.map((h) => [h, hTxt(h)]), x.b)}</select>` : ''}
-        ${c.dispos.length > 1 ? `<button type="button" class="icon-btn" data-dx="${i}" title="Retirer cette possibilité" aria-label="Retirer cette possibilité">×</button>` : ''}</div>`).join('');
-    const lier = (att2, f) => $$(`[data-${att2}]`, box).forEach((s) => { s.onchange = () => { f(c.dispos[Number(s.getAttribute('data-' + att2))], s.value); dessinerDispos(); relancer(); }; });
-    lier('dj', (x, v) => { x.jour = v; });
+        ${vide ? '<span class="small cr-rouge">cochez au moins un jour</span>' : ''}</span>`}</div>
+        <div class="cr-bts"><button type="button" class="btn sm ${x.ok ? '' : 'primary'}" data-dok="${i}" ${vide ? 'disabled' : ''}>${x.ok ? 'Modifier' : 'Valider'}</button><button type="button" class="icon-btn cr-suppr" data-dx="${i}" title="Supprimer cette ligne" aria-label="Supprimer cette ligne">×</button></div></div>`; };
+    // Jours sans aucune condition alors que d'autres en ont : dit ce qu'il en sera
+    const oublies = !c.dispos.length || c.dispos.some((x) => !x.jours.length) ? [] : jours.filter((j) => !c.dispos.some((x) => x.jours.includes(j)) && !journeeNon(j));
+    box.innerHTML = c.dispos.map((x, i) => ligne(x, i, false)).join('') + c.indispos.map((x, i) => ligne(x, 'n' + i, true)).join('')
+      + (oublies.length ? `<div class="small muted cr-oublies">${esc(capitaliser(oublies.map((j) => JOURS[j]).join(', ')))} : proposé${oublies.length > 1 ? 's' : ''} seulement s’il n’y a pas assez de jours libres. Si le patient ne peut jamais, ajoutez une indisponibilité.</div>` : '');
+    const lier = (att2, f) => $$(`[data-${att2}]`, box).forEach((s) => { s.onchange = () => { f(regle(s.getAttribute('data-' + att2)), s.value); dessinerDispos(); relancer(); }; });
+    // Jours cochés ; aucun : « Tous les jours »
+    const cocher = (sl) => { dessinerDispos(); relancer(); const n = $(sl, box); if (n) n.focus(); };
+    $$('[data-dj]', box).forEach((k) => k.onchange = () => { const x = regle(k.dataset.dj), l = $$(`[data-dj="${k.dataset.dj}"]`, box).filter((y) => y.checked).map((y) => Number(y.value)); x.jours = l; x.tous = false; cocher(`[data-dj="${k.dataset.dj}"][value="${k.value}"]`); });
+    $$('[data-djt]', box).forEach((k) => k.onchange = () => { const x = regle(k.dataset.djt); x.jours = []; x.tous = k.checked; cocher(`[data-djt="${k.dataset.djt}"]`); });
     lier('dt', (x, v) => { x.type = v; if (v === 'entre' && agMin(x.b) <= agMin(x.a)) { x.a = heures[0]; x.b = agHm(Math.min(g1, agMin(heures[0]) + 240)); } });
     lier('da', (x, v) => { x.a = v; if (x.type === 'entre' && agMin(x.b) <= agMin(v)) x.b = agHm(Math.min(g1, agMin(v) + 120)); });
     lier('db', (x, v) => { x.b = v; if (x.type === 'entre' && agMin(x.a) >= agMin(v)) x.a = agHm(Math.max(g0, agMin(v) - 120)); });
-    $$('[data-dx]', box).forEach((b) => b.onclick = () => { c.dispos.splice(Number(b.dataset.dx), 1); dessinerDispos(); relancer(); });
+    $$('[data-dok]', box).forEach((b) => b.onclick = () => { const k = b.dataset.dok, x = regle(k); x.ok = !x.ok; dessinerDispos(); const n = $(x.ok ? `[data-dok="${k}"]` : `[data-djt="${k}"]`, box); if (n) n.focus(); });
+    $$('[data-dx]', box).forEach((b) => b.onclick = () => { const k = b.dataset.dx; if (k[0] === 'n') c.indispos.splice(Number(k.slice(1)), 1); else c.dispos.splice(Number(k), 1); dessinerDispos(); relancer(); });
   };
-  $('[data-cldplus]', el).onclick = () => { c.dispos.push({ jour: '', type: 'apres', a: '17:00', b: '10:00' }); dessinerDispos(); relancer(); };
+  // Ajouter une ligne valide celles en cours (sauf une indisponibilité sans jour, encore à remplir)
+  const validerLignes = () => { for (const x of c.dispos) x.ok = true; for (const x of c.indispos) x.ok = x.tous || x.jours.length > 0; };
+  $('[data-cldplus]', el).onclick = () => { validerLignes(); const vus = new Set(c.dispos.flatMap((x) => x.jours)), libres = jours.filter((j) => !vus.has(j) && !journeeNon(j)); c.dispos.push({ jours: vus.size ? libres : [], type: 'apres', a: '17:00', b: '10:00' }); dessinerDispos(); relancer(); };
+  $('[data-clnplus]', el).onclick = () => { validerLignes(); c.indispos.push({ jours: [], tous: false, type: '', a: '12:00', b: '14:00' }); dessinerDispos(); const n = $(`[data-dj="n${c.indispos.length - 1}"]`, el); if (n) n.focus(); };
 
   const jourMois = (d) => D.fr(d).slice(0, 5);
   const periode = (l) => (l.length > 1 ? `du ${jourMois(l[0])} au ${jourMois(l[l.length - 1])}` : 'le ' + jourMois(l[0]));
@@ -340,7 +408,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
     const notes = p.note ? [p.note] : [];
     const feries = [...new Set(p.l.flatMap((x) => x.feries))].sort();
     return `<div class="cr-carte ${genre}" style="--c:${couleurTitulaire(prats[0])}">
-      <div class="cr-corps"><div class="cr-kine">${prats.map((t) => esc(agNomPrat(t))).join(' + ')}${notes.map((n) => ` <span class="tag terre">${esc(n)}</span>`).join('')}</div>
+      <div class="cr-corps"><div class="cr-kine">${prats.map((t) => esc(agNomPrat(t))).sort((a, b) => norm(a).localeCompare(norm(b))).join(' + ')}${notes.map((n) => ` <span class="tag terre">${esc(n)}</span>`).join('')}</div>
         ${[...p.l].sort((a, b) => (c.semaines > 1 ? (a.dow + 6) % 7 - (b.dow + 6) % 7 : 0)).map((x) => `<div class="cr-seance"><b>${esc(capitaliser(c.semaines === 1 ? D.dayShort(x.dates[0]) : JOURS[x.dow]))} à ${esc(hTxt(agHm(x.m)))}</b>${prats.length > 1 ? ` <span class="muted">${esc(agNomPrat(x.prat))}</span>` : ''}${x.partiel ? ` <span class="muted small">${esc(periode(x.dates))}</span>` : ''}${x.raisons.map((r) => ` <span class="tag terre">${esc(r)}</span>`).join('')}${x.manque.length ? ` <span class="muted small">(sauf ${esc(x.manque.slice(0, 4).map(jourMois).join(', '))}${x.manque.length > 4 ? '…' : ''})</span>` : ''}${x.change.length ? `<div class="cr-change">sauf le ${x.change.map((s) => esc(autre(x, s))).join(', le ')}</div>` : ''}</div>`).join('')}
         ${c.semaines > 1 ? `<div class="muted small">${toutes.length} séances, du ${esc(D.fr(toutes[0]))} au ${esc(D.fr(toutes[toutes.length - 1]))}${feries.length ? ` ; rien le ${esc(feries.map(jourMois).join(', '))} (férié)` : ''}${deja.length ? ` ; déjà un rendez-vous le ${esc(deja.map(jourMois).join(', '))}` : ''}</div>` : ''}</div>
       <button type="button" class="btn ${genre === 'exact' ? 'primary' : ''}" data-cr="${genre}|${i}">Choisir</button></div>`;
@@ -348,16 +416,15 @@ function crPanneau(el, c, { dep = null, choisir }) {
   const prendre = (slots) => choisir(slots.sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)));
   // --- Horaires jour par jour : un horaire par jour, chacun choisi séparément
   let choix = new Map(), deplies = new Set(), fixe = false; // choix : n° du jour → créneau ; fixe : garder la même heure les semaines où elle est prise
-  const nbLibre = (x) => x.seances.filter((y) => y.m === x.m && y.prat === x.prat).length, nbSem = (x) => nbLibre(x) + x.change.length + x.manque.length;
-  const detail = (x) => [...x.change.map((y) => `${jourMois(y.date)} : ${y.m !== x.m ? hTxt(agHm(y.m)) : 'même heure'}${y.prat !== x.prat ? ' avec ' + nomCourt(P.get(y.prat)) : ''}`), ...x.manque.map((d) => `${jourMois(d)} : pas de séance`)];
-  const puce = (x, cle) => { const n = nbLibre(x), t = nbSem(x); return `<button type="button" class="chip cr-h ${n < t ? 'partiel' : ''}" data-crh="${cle}" aria-pressed="false" title="${esc(n < t ? `Libre ${n} semaine${n > 1 ? 's' : ''} sur ${t}. ${detail(x).join(' ; ')}` : t > 1 ? 'Libre toutes les semaines' : 'Libre')}">${esc(hTxt(agHm(x.m)))}${n < t ? ` <small>${n}/${t} sem.</small>` : ''}</button>`; };
+  const nbLibre = crNbLibre, nbSem = crNbSem, detail = crDetail;
+  const puce = (x, cle) => { const n = nbLibre(x), t = nbSem(x); return `<button type="button" class="chip cr-h ${n < t ? 'partiel' : ''}" data-crh="${cle}" aria-pressed="false" title="${esc(n < t ? `Libre ${n} semaine${n > 1 ? 's' : ''} sur ${t}. ${detail(x)}` : t > 1 ? 'Libre toutes les semaines' : 'Libre')}">${esc(hTxt(agHm(x.m)))}${n < t ? ` <small>${n}/${t} sem.</small>` : ''}</button>`; };
   const blocJours = (l, g) => l.map((j, a) => `<div class="cr-jour"><div class="cr-jour-t"><b>${esc(capitaliser(c.semaines === 1 ? D.dayShort(j.date) : JOURS[j.dow]))}</b>${c.semaines > 1 ? `<span class="muted small">dès le ${esc(jourMois(j.kines.flatMap((k) => k.tous.map((x) => x.dates[0])).sort()[0]))}</span>` : ''}</div>
       <div class="cr-jour-k">${j.kines.map((k, b) => { const cle = `${g}|${a}|${b}`, ouvert = deplies.has(cle), max = j.kines.length > 2 ? 8 : 24, l2 = ouvert ? k.tous : k.l.slice(0, max), r2 = [...new Set(k.tous.flatMap((x) => x.raisons.filter((y) => !/^pas libre/.test(y))))];
         return `<div class="cr-k"><span class="cr-k-n"><i class="pl-dot" style="--c:${couleurTitulaire(k.prat)}"></i>${esc(nomCourt(P.get(k.prat)))}${g === 'autres' ? (r2.length ? r2 : ['autre kiné']).map((y) => ` <span class="tag terre">${esc(y)}</span>`).join('') : ''}</span><div class="chips">${l2.map((x) => puce(x, `${cle}|${k.tous.indexOf(x)}`)).join('')}${!ouvert && k.tous.length > l2.length ? `<button type="button" class="link-btn small" data-crtous="${cle}">tous les horaires</button>` : ''}</div></div>`; }).join('')}</div></div>`).join('');
   const dessinerJours = (box, res, reste) => {
     const lire = (cle) => { const [g, a, b, n] = cle.split('|'); return res[g][Number(a)].kines[Number(b)].tous[Number(n)]; };
     box.innerHTML = `${res.jours.length ? `<h3>Horaires libres, jour par jour</h3>${blocJours(res.jours, 'jours')}` : '<h3>Aucun créneau ne correspond exactement</h3>'}
-      ${res.autres.length ? `<h3>Autres possibilités</h3>${blocJours(res.autres, 'autres')}` : res.jours.length ? '' : '<p class="muted">Rien d’approchant non plus : élargissez les horaires, ajoutez une possibilité ou un kiné, ou changez la date de départ.</p>'}
+      ${res.autres.length ? `<h3>Autres possibilités</h3>${blocJours(res.autres, 'autres')}` : res.jours.length ? '' : '<p class="muted">Rien d’approchant non plus : élargissez les horaires, ajoutez une disponibilité ou un kiné, ou changez la date de départ.</p>'}
       <button type="button" class="link-btn" data-crsuiv>${c.semaines === 1 ? 'Voir la semaine suivante' : 'Commencer une semaine plus tard'}</button>
       <div class="cr-choix" hidden></div>`;
     const maj = () => {
@@ -367,10 +434,10 @@ function crPanneau(el, c, { dep = null, choisir }) {
       if (!l.length) return;
       barre.innerHTML = `<div class="cr-choix-l">${l.map((x) => `<span class="chip on">${esc(capitaliser(JOURS[x.dow]))} à ${esc(hTxt(agHm(x.m)))} · ${esc(nomCourt(P.get(x.prat)))}<button type="button" data-crx="${x.i}" title="Retirer" aria-label="Retirer">×</button></span>`).join('')}${encore > 0 ? `<span class="muted small">encore ${encore} jour${encore > 1 ? 's' : ''} pour ${c.nb} séances par semaine</span>` : ''}</div>
         <button type="button" class="btn primary" data-crok>Ajouter ${l.length > 1 ? `ces ${l.length} jours` : 'ce jour'}</button>
-        ${reserve ? `<div class="cr-choix-s small">${fixe ? '' : l.filter((x) => nbLibre(x) < nbSem(x)).map((x) => `<div>${esc(capitaliser(JOURS[x.dow]))}, semaines où ${esc(hTxt(agHm(x.m)))} est pris : ${esc(detail(x).join(' ; '))}</div>`).join('')}<label class="check"><input type="checkbox" data-crfixe ${fixe ? 'checked' : ''}> <span>Garder la même heure toutes les semaines (conflits signalés, à déplacer ou à forcer)</span></label></div>` : ''}`;
+        ${reserve ? `<div class="cr-choix-s small">${fixe ? '' : l.filter((x) => nbLibre(x) < nbSem(x)).map((x) => `<div>${esc(capitaliser(JOURS[x.dow]))}, semaines où ${esc(hTxt(agHm(x.m)))} est pris : ${esc(detail(x))}</div>`).join('')}<label class="check"><input type="checkbox" data-crfixe ${fixe ? 'checked' : ''}> <span>Garder la même heure toutes les semaines (conflits signalés, à déplacer ou à forcer)</span></label></div>` : ''}`;
       $$('[data-crx]', barre).forEach((b) => b.onclick = () => { choix.delete(Number(b.dataset.crx)); maj(); });
       if (reserve) $('[data-crfixe]', barre).onchange = (e) => { fixe = e.target.checked; maj(); };
-      $('[data-crok]', barre).onclick = () => prendre(l.flatMap((x) => (fixe ? [...new Set([...x.dates, ...x.manque])].map((date) => ({ date, prat: x.prat, heure: agHm(x.m) })) : x.seances.map((y) => ({ date: y.date, prat: y.prat, heure: agHm(y.m) })))));
+      $('[data-crok]', barre).onclick = () => prendre(l.flatMap((x) => crSeances(x, fixe)));
     };
     $$('[data-crh]', box).forEach((b) => b.onclick = () => { const x = lire(b.dataset.crh); if (choix.get(x.i) === x) choix.delete(x.i); else choix.set(x.i, x); maj(); });
     $$('[data-crtous]', box).forEach((b) => b.onclick = () => { deplies.add(b.dataset.crtous); dessinerJours(box, res, reste); });
@@ -397,7 +464,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
     const jl = [...new Set(liste.map((x) => x.d))].slice(0, 12);
     const exactHTML = jl.map((d) => `<div class="ag-cl-jour"><b>${esc(capitaliser(D.dayShort(d)))}</b><div class="chips">${liste.filter((x) => x.d === d).map((x) => `<button type="button" class="chip" data-cl="${esc(x.d + '|' + x.t + '|' + x.h)}" style="border-left:4px solid ${couleurTitulaire(x.t)}">${esc(x.h)}${c.prats.length === 1 ? '' : ' · ' + esc(nomCourt(P.get(x.t)))}${x.abs ? ' <span class="muted">(rempl.)</span>' : ''}</button>`).join('')}</div></div>`).join('');
     box.innerHTML = `<h3>${exactHTML ? 'Créneaux libres' : 'Aucun créneau ne correspond exactement'}</h3>${exactHTML}
-      ${r.proche.length ? `<h3>Solutions approchantes</h3>${r.proche.map((p, i) => carte(p, i, 'proche')).join('')}` : exactHTML ? '' : '<p class="muted">Rien d’approchant non plus : élargissez les horaires, ajoutez une possibilité ou un kiné, ou changez la date de départ.</p>'}`;
+      ${r.proche.length ? `<h3>Solutions approchantes</h3>${r.proche.map((p, i) => carte(p, i, 'proche')).join('')}` : exactHTML ? '' : '<p class="muted">Rien d’approchant non plus : élargissez les horaires, ajoutez une disponibilité ou un kiné, ou changez la date de départ.</p>'}`;
     $$('[data-cl]', box).forEach((b) => b.onclick = () => { const [date, prat, heure] = b.dataset.cl.split('|'); prendre([{ date, prat, heure }]); });
     $$('[data-cr]', box).forEach((b) => b.onclick = () => { const [g, i] = b.dataset.cr.split('|'); prendre(r[g][Number(i)].l.flatMap((x) => x.seances.map((s) => ({ date: s.date, prat: s.prat, heure: agHm(s.m) })))); });
   };
@@ -429,4 +496,74 @@ function crPanneau(el, c, { dep = null, choisir }) {
     if (materiels) { c.materiels = [...materiels]; $$('[data-clm]', el).forEach((x) => { x.checked = materiels.includes(x.dataset.clm); }); }
     relancer();
   } };
+}
+
+// ====================================================================
+// « Trouver un créneau » dans l'application mobile : le téléphone envoie les critères et affiche, ce PC cherche et enregistre
+// ====================================================================
+function crCriteresMobile(d) {
+  const x = d.c || {}, rg = agReglages(), date = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || ''), heure = (v, s) => (/^\d{1,2}:\d{2}$/.test(v || '') ? v : s);
+  const dep = x.sauf ? AG.rdv.find((r) => r.id === x.sauf) : null;
+  if (x.sauf && !dep) throw new Error('Rendez-vous introuvable (supprimé sur le PC ?).');
+  const c = crCriteres({ patientId: agPatient(x.patientId) ? x.patientId : '' }, dep);
+  const lignes = (l) => (l || []).slice(0, 20).map((y) => ({ jours: (y.jours || []).map(Number), type: ['avant', 'apres', 'entre'].includes(y.type) ? y.type : '', a: heure(y.a, '17:00'), b: heure(y.b, '10:00') }));
+  return { ...c, prats: agPraticiens().map((t) => t.id).filter((t) => (x.prats || []).includes(t)), dispos: lignes(x.dispos),
+    nb: dep ? 1 : Math.max(1, Math.min(6, rg.jours.length, Number(x.nb) || 1)), semaines: dep ? 1 : Math.max(1, Math.min(52, Number(x.semaines) || 1)),
+    duree: Math.max(5, Math.min(480, Number(x.duree) || rg.duree)), de: date(x.de) && x.de > D.today() ? x.de : D.today() };
+}
+// Horaire répété, tel qu'envoyé au téléphone. Le choix revient avec les mêmes valeurs : s'il a changé entre-temps, il est refusé
+const crCaseMobile = (x) => { const n = crNbLibre(x), t = crNbSem(x); return { i: x.i, m: x.m, prat: x.prat, h: agHm(x.m), n, t, ...(n < t ? { d: crDetail(x) } : {}) }; };
+
+async function creneauxMobile(d) {
+  const rg = agReglages(), qui = telQui(d);
+  if (d.action === 'creneauxInit') {
+    const [g0, g1] = agBornes(), heures = []; for (let m = g0; m <= g1; m += 30) heures.push(agHm(m));
+    return { today: D.today(), praticiens: agPraticiens().map((t) => ({ id: t.id, nom: nomCourt(t), couleur: couleurTitulaire(t.id) })), jours: [1, 2, 3, 4, 5, 6, 0].filter((j) => rg.jours.includes(j)), heures, duree: rg.duree };
+  }
+  const c = crCriteresMobile(d), simple = c.nb === 1 && c.semaines === 1;
+  if (d.action === 'creneaux') {
+    const titre = (x) => capitaliser(D.dayShort(x));
+    if (!simple) {
+      const r = crJours(c);
+      const jours = (l, autres) => l.map((j) => ({ i: j.i, titre: c.semaines === 1 ? titre(j.date) : capitaliser(JOURS[j.dow]), des: c.semaines > 1 ? D.fr(j.kines.flatMap((k) => k.tous.map((x) => x.dates[0])).sort()[0]).slice(0, 5) : '',
+        kines: j.kines.map((k) => { const tags = [...new Set(k.tous.flatMap((x) => x.raisons.filter((y) => !/^pas libre/.test(y))))];
+          return { prat: k.prat, tags: autres ? (tags.length ? tags : ['autre kiné']) : [], l: k.tous.map((x) => ({ ...crCaseMobile(x), ...(k.l.includes(x) ? { k: 1 } : {}) })) }; }) }));
+      return { simple, jours: jours(r.jours), autres: jours(r.autres, true) };
+    }
+    const liste = crListe(c), limite = D.addDays(c.de, 14), dates = [...new Set(liste.map((x) => x.d))].slice(0, 12);
+    const proche = liste.filter((x) => x.d < limite).length < 3 ? crChercher(c).proche : [];
+    return { simple, jours: dates.map((q) => ({ date: q, titre: titre(q), l: liste.filter((x) => x.d === q).map((x) => ({ prat: x.t, h: x.h, ...(x.abs ? { rempl: 1 } : {}) })) })),
+      proche: proche.flatMap((p) => p.l.map((x) => ({ date: x.seances[0].date, titre: titre(x.seances[0].date), prat: x.seances[0].prat, h: agHm(x.seances[0].m), tags: [...(p.note ? [p.note] : []), ...x.raisons] }))) };
+  }
+  if (d.action !== 'creneauxPrendre' || c.sauf) throw new Error('Requête inconnue.');
+  // Prise des rendez-vous choisis
+  let slots;
+  if (simple) slots = (d.choix || []).slice(0, 1).map((x) => ({ date: x.date, prat: x.prat, heure: x.h }));
+  else {
+    const r = crJours(c), cases = [...r.jours, ...r.autres].flatMap((j) => j.kines.flatMap((k) => k.tous));
+    slots = (d.choix || []).flatMap((y) => {
+      const x = cases.find((z) => z.i === y.i && z.prat === y.prat && z.m === y.m), e = x && crCaseMobile(x);
+      if (!x || e.n !== y.n || e.t !== y.t || (e.d || '') !== (y.d || '')) return [null];
+      return crSeances(x, false);
+    });
+    if (slots.includes(null)) return { perime: true };
+  }
+  if (!slots.length || slots.some((s) => !/^\d{4}-\d{2}-\d{2}$/.test(s.date || '') || !/^\d{1,2}:\d{2}$/.test(s.heure || '') || !P.get(s.prat))) throw new Error('Créneau invalide.');
+  slots.sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
+  let patient = agPatient((d.c || {}).patientId);
+  if (!patient && !d.patient) throw new Error('Choisissez le patient.');
+  const now = agNow(), serieId = slots.length > 1 ? 'se' + uid() : undefined;
+  const l = slots.map((s) => ({ id: 'rv' + uid(), praticienId: s.prat, patientId: patient ? patient.id : '', type: '', libelle: '', date: s.date, heure: s.heure, duree: c.duree, materiels: [...new Set([...c.materiels, ...agMatsCreneau(s.prat, s.date, s.heure, c.duree)])],
+    motif: String(d.motif || '').trim(), note: String(d.note || '').trim(), domicile: false, statut: '', ...(serieId ? { serieId } : {}), creePar: qui, creeLe: now, maj: now }));
+  if (!d.force) {
+    const pb = l.map((r) => ({ r, p: agProblemes({ ...r, id: '' }) })).filter((x) => x.p.length), mj = patient ? l.filter((r) => !pb.some((x) => x.r === r) && agMemeJour(patient.id, r.date, '').length) : [];
+    const msgs = [...pb.map((x) => `${D.dayShort(x.r.date)} ${x.r.heure} : ${x.p.join(' ; ')}`), ...mj.map((r) => `${D.dayShort(r.date)} : ce patient a déjà un rendez-vous, ${agTexteMemeJour(agMemeJour(patient.id, r.date, ''))}`)];
+    if (msgs.length) return { aConfirmer: msgs.slice(0, 6).join('\n') + (msgs.length > 6 ? `\n… et ${msgs.length - 6} autres` : '') };
+  }
+  if (!patient) { patient = agNouveauPatientMobile(d.patient, l[0].praticienId, qui); for (const r of l) r.patientId = patient.id; }
+  AG.rdv.push(...l);
+  await agEnregistrer();
+  toast(`📱 ${qui} : ${l.length > 1 ? l.length + ' rendez-vous pris' : 'rendez-vous pris'} — ${agNomPatient(patient)}, ${l.length > 1 ? 'à partir du ' : ''}${D.dayShort(l[0].date)} à ${l[0].heure} (${[...new Set(l.map((r) => nomCourt(P.get(r.praticienId))))].join(', ')}).`, 'ok');
+  if (S.view === 'agenda' && !document.querySelector('.overlay:not([hidden])')) render();
+  return { ok: true, nb: l.length, date: l[0].date, praticienId: l[0].praticienId };
 }

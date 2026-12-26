@@ -910,7 +910,7 @@ async function rpEnvoyerRappels(l, canal) {
 }
 
 function rpChoixHTML(l) {
-  const prats = [...new Set(l.map((r) => r.praticienId))], mats = [...new Set(l.flatMap((r) => r.materiels || []))].filter(agMateriel), sans = l.some((r) => !(r.materiels || []).length);
+  const prats = [...new Set(l.map((r) => r.praticienId))].sort((a, b) => norm(agNomPrat(a)).localeCompare(norm(agNomPrat(b)))), mats = [...new Set(l.flatMap((r) => r.materiels || []))].filter(agMateriel), sans = l.some((r) => !(r.materiels || []).length);
   const g = (cle, lib) => `<label><input type="checkbox" data-evg="${esc(cle)}"> ${lib}</label>`;
   return `<div class="ev-choix"><div class="ag-jours ev-groupes">${g('tous|', '<b>Tous</b>')}<span class="muted small" id="evCompte"></span></div>
     ${prats.length > 1 ? `<div class="ag-jours ev-groupes"><span>Par kiné :</span>${prats.map((t) => g('prat|' + t, `<i class="pl-dot" style="--c:${couleurTitulaire(t)}"></i>${esc(agNomPrat(t))}`)).join('')}</div>` : ''}

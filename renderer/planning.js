@@ -47,6 +47,11 @@ function surveillerMenus() {
 // « DUPONT A. »
 // Affichage court (calendrier) : le surnom (titulaire ou remplaçant) s'il y en a un, sinon le prénom puis l'initiale du nom : « Paul M. »
 const nomCourt = (p) => (p ? (p.surnom && p.surnom.trim()) || [p.prenom, p.nom ? p.nom.trim()[0].toUpperCase() + '.' : ''].filter(Boolean).join(' ') || '?' : '?');
+// Dans un menu : deux personnes au même nom court sont distinguées par leur nom complet
+const nomMenu = (p, l) => nomCourt(p) + (l.some((x) => x !== p && norm(nomCourt(x)) === norm(nomCourt(p))) ? ` (${P.label(p)})` : '');
+// Personne d'un contrat enregistré : nom court de sa fiche, sinon le nom gardé dans le contrat
+const nomCtr = (id, nom) => (P.get(id) ? nomCourt(P.get(id)) : nom || '');
+const nomsCtr = (c) => `${nomCtr(c.titulaireId, c.titulaireNom)} / ${nomCtr(c.remplacantId, c.remplacantNom)}`;
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const estOuvre = (iso) => { const j = D.parse(iso).getDay(); return j >= 1 && j <= 5 && !D.holidayName(iso); };
 
@@ -85,7 +90,7 @@ function periodesAbsence(tIds, from, to) {
   for (const c of contrats.filter((x) => !utilises.has(x.id))) {
     out.push({ key: 'c' + c.id, contratId: c.id, titulaireId: c.titulaireId, debut: c.debut, fin: c.fin, motif: '', note: '', contrats: [c], couvert: 'total' });
   }
-  const nomT = (p) => norm(P.label(P.get(p.titulaireId)));
+  const nomT = (p) => norm(nomCourt(P.get(p.titulaireId)));
   return out.filter((x) => (!from || x.fin >= from) && (!to || x.debut <= to))
     .sort((a, b) => a.debut.localeCompare(b.debut) || nomT(a).localeCompare(nomT(b)));
 }
@@ -201,8 +206,8 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
         const c = p.contrats.find((x) => iso >= x.debut && iso <= x.fin);
         const hors = !c && p.pourvu; // pourvu hors application
         const sans = !c && p.sans; // pas de remplacement prévu : le nom seul, sans « non remplacé »
-        const etat = c ? 'remplacé par ' + c.remplacantNom : sans ? 'pas de remplacement' : hors ? 'remplacé' + (p.remplacantHors ? ' par ' + p.remplacantHors : '') + ' (contrat hors application)' : 'non remplacé';
-        const titre = `${P.display(T)}${p.motif ? ' — ' + p.motif : ''} — ${D.range(p.debut, p.fin)} — ${etat}`;
+        const etat = c ? 'remplacé par ' + nomRemplacant(c) : sans ? 'pas de remplacement' : hors ? 'remplacé' + (p.remplacantHors ? ' par ' + p.remplacantHors : '') + ' (contrat hors application)' : 'non remplacé';
+        const titre = `${nomCourt(T)}${p.motif ? ' — ' + p.motif : ''} — ${D.range(p.debut, p.fin)} — ${etat}`;
         const qui = c ? nomRemplacant(c) : hors ? p.remplacantHors : '';
         return `<div class="pl-ev ${c || hors ? '' : sans ? 'pl-sans' : 'pl-nr'}" style="--c:${couleurTitulaire(p.titulaireId)}" data-key="${p.key}" title="${esc(titre)}"><b>${esc(nomCourt(T))}</b>${qui ? ` <span>› ${esc(qui)}</span>` : hors ? ' <span>✓</span>' : ''}</div>`;
       }).join('')}
@@ -219,9 +224,9 @@ function moisHTML(y, m, periodes, { maxParJour = 4, ecran = false } = {}) {
 }
 
 function legendeHTML(tIds) {
-  const titus = P.list('titulaire', { parPrenom: true }).filter((t) => !tIds.length || tIds.includes(t.id));
+  const titus = P.list('titulaire', { court: true }).filter((t) => !tIds.length || tIds.includes(t.id));
   return `<div class="pl-leg">
-    ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}${t.surnom ? ` (${esc(t.surnom)})` : ''}</span>`).join('')}
+    ${titus.map((t) => `<span><i style="--c:${couleurTitulaire(t.id)}"></i>${esc(nomCourt(t))}</span>`).join('')}
     <span><i style="--c:#6b655c"></i>remplacé (› remplaçant)</span>
     <span><i class="pl-nr" style="--c:#6b655c"></i>non remplacé</span>
     <span><i class="pl-sans" style="--c:#6b655c"></i>pas de remplacement</span>
@@ -231,11 +236,11 @@ function legendeHTML(tIds) {
 function etatRemplacement(p) {
   if (p.couvert === 'sans') return '<span class="muted">Pas de remplacement</span>';
   if (p.pourvu) {
-    const noms = [...new Set([...p.contrats.map((c) => c.remplacantNom), p.remplacantHors].filter(Boolean))].map(esc).join(', ');
+    const noms = [...new Set([...p.contrats.map(nomRemplacant), p.remplacantHors].filter(Boolean))].map(esc).join(', ');
     return `${noms || 'Pourvu'} <span class="muted small">(contrat hors application)</span>`;
   }
   if (p.couvert === 'aucun') return '<span class="pl-nonr">Non remplacé</span>';
-  const noms = [...new Set(p.contrats.map((c) => c.remplacantNom))].map(esc).join(', ');
+  const noms = [...new Set(p.contrats.map(nomRemplacant))].map(esc).join(', ');
   return p.couvert === 'partiel' ? `<span class="pl-part">En partie</span> : ${noms}` : noms;
 }
 
@@ -248,7 +253,7 @@ function listeHTML(mois, periodes, { ecran = false } = {}) {
         ${ps.map((p) => {
           const T = P.get(p.titulaireId), n = joursOuvres(p.debut, p.fin);
           return `<tr>
-            <td><i class="pl-dot" style="--c:${couleurTitulaire(p.titulaireId)}"></i><b>${esc(P.label(T))}</b></td>
+            <td><i class="pl-dot" style="--c:${couleurTitulaire(p.titulaireId)}"></i><b>${esc(nomCourt(T))}</b></td>
             <td>${esc(D.range(p.debut, p.fin))}${p.debut < a ? ' <i class="muted">(suite)</i>' : ''}</td>
             <td>${n} jour${n > 1 ? 's' : ''} ouvré${n > 1 ? 's' : ''}</td>
             <td>${esc(p.motif || '—')}${p.note ? `<div class="muted small">${esc(p.note)}</div>` : ''}</td>
@@ -359,7 +364,7 @@ async function planningPDF(type) {
   const parPage = st.format === 'auto' ? (mois.length > 1 && maxSimultane(periodes, from, to) <= 4 ? 2 : 1) : Number(st.format);
   const [y0, m0] = mois[0], [y1, m1] = mois[mois.length - 1];
   const periodeTxt = mois.length > 1 ? `${MOIS[m0]} ${y0} à ${MOIS[m1]} ${y1}` : `${MOIS[m0]} ${y0}`;
-  const qui = st.tIds.length ? st.tIds.map((id) => P.display(P.get(id))).join(', ') : 'tous les titulaires';
+  const qui = st.tIds.length ? st.tIds.map((id) => nomCourt(P.get(id))).join(', ') : 'tous les titulaires';
   const titre = `${type === 'agenda' ? 'Planning des absences' : 'Absences par mois'} — ${periodeTxt}`;
   const sousTitre = `${capFirst(qui)} · édité le ${D.fr(D.today())}`;
   const html = type === 'agenda'
@@ -384,7 +389,7 @@ async function planningPDF(type) {
 // --------------------------------------------------------------------
 function renderPlanning(main) {
   const st = S.plan || (S.plan = { tIds: [], debut: D.today().slice(0, 7), nb: 12, vue: 'agenda', format: 'auto' });
-  const titus = P.list('titulaire', { parPrenom: true });
+  const titus = P.list('titulaire', { court: true });
   st.tIds = st.tIds.filter((id) => P.get(id)).slice(0, 1); // un seul titulaire (menu déroulant) ou tous
   const mois = listeMois(st.debut, st.nb);
   const [from, to] = bornesMois(mois);
@@ -402,7 +407,7 @@ function renderPlanning(main) {
         <div class="row" style="flex-wrap:wrap"><label class="muted small" for="plTitu">Titulaire :</label>
           <select id="plTitu" style="width:auto;min-width:240px;max-width:380px;flex:0 1 380px">
             <option value="">Tous les titulaires</option>
-            ${titus.map((t) => `<option value="${t.id}" ${st.tIds.length === 1 && st.tIds[0] === t.id ? 'selected' : ''}>${esc(P.display(t))}</option>`).join('')}
+            ${titus.map((t) => `<option value="${t.id}" ${st.tIds.length === 1 && st.tIds[0] === t.id ? 'selected' : ''}>${esc(nomMenu(t, titus))}</option>`).join('')}
           </select></div>
         <div class="row" style="flex-wrap:wrap;margin-top:12px;gap:10px">
           <div class="row" style="gap:4px"><button class="icon-btn" data-mshift="-1" title="Mois précédent">‹</button>
@@ -467,7 +472,7 @@ function cleRemplacant(id, nom) {
   const r = P.list('remplacant').find((p) => [P.display(p), P.label(p), nomCourt(p), p.surnom].some((x) => x && norm(x).trim() === n));
   return r ? 'id:' + r.id : 'nom:' + n;
 }
-function nomDeCle(cle, defaut) { const p = cle.startsWith('id:') && P.get(cle.slice(3)); return p ? P.display(p) : defaut; }
+function nomDeCle(cle, defaut) { const p = cle.startsWith('id:') && P.get(cle.slice(3)); return p ? nomCourt(p) : defaut; }
 function engagementsRemplacants() {
   const out = S.data.contrats.filter((c) => c.debut && c.fin).map((c) => ({ cle: cleRemplacant(c.remplacantId, c.remplacantNom), nom: c.remplacantNom, titulaireId: c.titulaireId, debut: c.debut, fin: c.fin, contratId: c.id, quoi: 'contrat' }));
   for (const a of S.data.absences) {
@@ -496,7 +501,7 @@ function conflitsRemplacants(depuis = D.today()) {
   }
   return out.sort((p, q) => p.de.localeCompare(q.de));
 }
-const nomTitu = (id) => { const t = P.get(id); return t ? P.display(t) : 'un titulaire'; };
+const nomTitu = (id) => { const t = P.get(id); return t ? nomCourt(t) : 'un titulaire'; };
 const quandCommun = (de, a) => (de === a ? 'le ' + D.fr(de) : 'du ' + D.fr(de) + ' au ' + D.fr(a));
 const engTexte = (e) => `<b>${esc(nomTitu(e.titulaireId))}</b> (${esc(D.range(e.debut, e.fin))}${e.quoi === 'hors' ? ', contrat hors application' : ''})`;
 function texteConflit(k) {
@@ -547,13 +552,13 @@ function finVendredi(debut, fin) {
 function openAbsenceEditor(abs, defaults = {}) {
   const isNew = !abs;
   const a = abs ? { ...abs } : { id: uid(), titulaireId: defaults.titulaireId || '', debut: defaults.debut || '', fin: defaults.fin || defaults.debut || '', motif: 'Congés', note: '' };
-  const titus = P.list('titulaire');
+  const titus = P.list('titulaire', { court: true });
   const m = modal({
     title: isNew ? 'Nouvelle absence' : 'Absence',
     body: `
       <div class="grid2">
         <label class="field full"><span>Titulaire absent</span>
-          <select id="abT"><option value="">— Choisir —</option>${titus.map((t) => `<option value="${t.id}" ${t.id === a.titulaireId ? 'selected' : ''}>${esc(P.label(t))}</option>`).join('')}</select></label>
+          <select id="abT"><option value="">— Choisir —</option>${titus.map((t) => `<option value="${t.id}" ${t.id === a.titulaireId ? 'selected' : ''}>${esc(nomMenu(t, titus))}</option>`).join('')}</select></label>
         <div class="field full"><span>Période</span><div id="abSum" class="muted"></div><div id="abCal"></div></div>
         <label class="field"><span>Début</span><input type="date" id="abDebut" value="${esc(a.debut)}"></label>
         <label class="field"><span>Fin</span><input type="date" id="abFin" value="${esc(a.fin)}"></label>
@@ -571,7 +576,7 @@ function openAbsenceEditor(abs, defaults = {}) {
   });
   const sum = () => { $('#abSum', m.el).textContent = a.debut ? `${capFirst(D.range(a.debut, a.fin || null))}${a.fin ? ` — ${joursOuvres(a.debut, a.fin)} jour(s) ouvré(s)` : ''}` : 'Cliquez sur le premier puis sur le dernier jour d’absence.'; };
   // Depuis 1.8.9 : une absence peut commencer ou finir un samedi ou un dimanche (plus de retour au vendredi)
-  const busy = () => (a.titulaireId ? S.data.contrats.filter((c) => c.titulaireId === a.titulaireId).map((c) => ({ debut: c.debut, fin: c.fin, label: c.remplacantNom })) : []);
+  const busy = () => (a.titulaireId ? S.data.contrats.filter((c) => c.titulaireId === a.titulaireId).map((c) => ({ debut: c.debut, fin: c.fin, label: nomRemplacant(c) })) : []);
   let enCours = false;
   const cal = new RangeCalendar($('#abCal', m.el), {
     start: a.debut || null, end: a.fin || null, busy: busy(),
@@ -618,7 +623,7 @@ function openAbsenceEditor(abs, defaults = {}) {
       m.close(); go('contrat', { reset: true, titulaireId: a.titulaireId, debut: a.debut, fin: a.fin });
     };
     $('[data-del]', m.el).onclick = async () => {
-      if (!await ask({ title: 'Supprimer cette absence ?', message: `Absence ${esc(D.range(a.debut, a.fin))} de ${esc(P.display(P.get(a.titulaireId)))}.<br>Les contrats éventuels ne sont pas supprimés.`, ok: 'Supprimer', danger: true })) return;
+      if (!await ask({ title: 'Supprimer cette absence ?', message: `Absence ${esc(D.range(a.debut, a.fin))} de ${esc(nomCourt(P.get(a.titulaireId)))}.<br>Les contrats éventuels ne sont pas supprimés.`, ok: 'Supprimer', danger: true })) return;
       S.data.absences = S.data.absences.filter((x) => x.id !== a.id);
       await persist(); m.close(); render();
     };

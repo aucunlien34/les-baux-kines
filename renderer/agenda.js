@@ -382,7 +382,7 @@ function agendaRecevoir(peerId, p) {
 // ---------------- Praticiens, jours ouverts, absences ----------------
 function agPraticiens() {
   const masques = agReglages().masques || [];
-  return P.list('titulaire', { parPrenom: true }).filter((t) => !masques.includes(t.id));
+  return P.list('titulaire', { court: true }).filter((t) => !masques.includes(t.id));
 }
 const agOuvert = (date) => !D.holidayName(date) && agReglages().jours.includes(D.parse(date).getDay());
 function agAbsence(tId, date) {
@@ -395,7 +395,9 @@ function agAbsence(tId, date) {
   if (p.pourvu) return { remplace: true, texte: 'Remplacé' + (p.remplacantHors ? ' par ' + p.remplacantHors : '') };
   return { remplace: false, texte: p.sans ? 'Absent (pas de remplacement)' : 'Absent, non remplacé' };
 }
-const agNomPrat = (id) => { const t = P.get(id); return t ? P.display(t) : '—'; };
+// Dans l'appli : surnom, sinon « Prénom N. ». Documents remis au patient : agNomPratLong
+const agNomPrat = (id) => { const t = P.get(id); return t ? nomCourt(t) : '—'; };
+const agNomPratLong = (id) => P.display(P.get(id));
 const agNomPatient = (p) => (p ? `${(p.nom || '').toUpperCase()} ${p.prenom || ''}`.trim() || '—' : 'Patient supprimé');
 function agAge(iso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
@@ -1305,7 +1307,7 @@ async function imprimerJournee(date, prat) {
     * { box-sizing: border-box; } body { font-family: 'Segoe UI', Arial, sans-serif; color: #2a2825; margin: 0; padding: 4mm 2mm; font-size: 12px; }
     h1 { font-family: Georgia, serif; font-size: 18px; color: #2f6f73; margin: 0 0 10px; border-bottom: 2px solid #2f6f73; padding-bottom: 6px; } h2 { font-size: 14px; margin: 14px 0 4px; }
     table { width: 100%; border-collapse: collapse; } td { padding: 5px 6px; border-bottom: 1px solid #ece6dc; vertical-align: top; } td.h { font-weight: 700; white-space: nowrap; width: 90px; } td.t { white-space: nowrap; width: 110px; } tr { break-inside: avoid; }
-  </style></head><body><h1>${esc(nom)}</h1>${kines.map((t) => `<h2>${esc(P.display(t))} (${agNbRdv(date, t.id)} rendez-vous)</h2><table><tbody>${agRdvDuJour(date, t.id).map((r) => { const p = agPatient(r.patientId); return `<tr><td class="h">${esc(r.heure)}–${esc(agFin(r))}</td><td><b>${esc(agLibelleRdv(r))}</b>${r.domicile ? ' (domicile)' : ''}</td><td class="t">${esc(p ? agTel(p.tel || p.tel2) : '')}</td><td>${esc([...(r.materiels || []).map(agMateriel).filter(Boolean).map((x) => x.nom), rg.motif ? r.motif : '', r.note].filter(Boolean).join(' · '))}</td></tr>`; }).join('')}</tbody></table>`).join('')}</body></html>`;
+  </style></head><body><h1>${esc(nom)}</h1>${kines.map((t) => `<h2>${esc(nomCourt(t))} (${agNbRdv(date, t.id)} rendez-vous)</h2><table><tbody>${agRdvDuJour(date, t.id).map((r) => { const p = agPatient(r.patientId); return `<tr><td class="h">${esc(r.heure)}–${esc(agFin(r))}</td><td><b>${esc(agLibelleRdv(r))}</b>${r.domicile ? ' (domicile)' : ''}</td><td class="t">${esc(p ? agTel(p.tel || p.tel2) : '')}</td><td>${esc([...(r.materiels || []).map(agMateriel).filter(Boolean).map((x) => x.nom), rg.motif ? r.motif : '', r.note].filter(Boolean).join(' · '))}</td></tr>`; }).join('')}</tbody></table>`).join('')}</body></html>`;
   try {
     const res = await agPdfTemp({ html, fileName: cleanName(`Agenda ${date}${prat ? ' ' + agNomPrat(prat) : ''}`) + '.pdf', footer: nom });
     if (!res.ok && !res.canceled) toast(res.error || 'La création du PDF a échoué.', 'err');
@@ -1526,7 +1528,7 @@ function ouvrirRdv(r0, { apres, onglet = '', option = 'dates', recherche = {} } 
   if (!heures.includes(r.heure)) heures.push(r.heure), heures.sort();
   const durees = [...new Set([...AG_DUREES, Number(r.duree) || rg.duree])].sort((a, b) => a - b);
   const motifs = [...new Set(AG.rdv.slice(-3000).map((x) => x.motif).filter(Boolean))].slice(0, 60);
-  const pratsChoix = P.list('titulaire', { parPrenom: true });
+  const pratsChoix = P.list('titulaire', { court: true });
   const rythme = !existe ? '' : `<div class="rdv-rythme" id="rdvRythme">
           <label class="field"><span>Séances par semaine</span><select id="rdvParSem">${[1, 2, 3, 4, 5].filter((n) => n <= rg.jours.length).map((n) => `<option>${n}</option>`).join('')}</select></label>
           <label class="field"><span>Jusqu’au</span><input type="date" id="rdvJusque" min="${esc(r.date)}"></label>
@@ -2411,7 +2413,7 @@ const ptChampsHTML = (p) => `
         <label class="field"><span>Téléphone</span><input type="tel" id="ptTel" value="${esc(p.tel)}"></label>
         <label class="field"><span>Autre téléphone</span><input type="tel" id="ptTel2" value="${esc(p.tel2)}"></label>
         <label class="field"><span>E-mail</span><input type="email" id="ptMail" value="${esc(p.email)}"></label>
-        <label class="field"><span>Kiné habituel</span><select id="ptKine"><option value="">—</option>${P.list('titulaire', { parPrenom: true }).map((t) => `<option value="${esc(t.id)}" ${t.id === p.kineId ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
+        <label class="field"><span>Kiné habituel</span><select id="ptKine"><option value="">—</option>${P.list('titulaire', { court: true }).map((t) => `<option value="${esc(t.id)}" ${t.id === p.kineId ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <label class="field"><span>Adresse</span><input type="text" id="ptAdr" value="${esc(p.adresse)}"></label>
         <label class="field full"><span>Note</span><textarea id="ptNote" rows="2" placeholder="Informations utiles à la prise de rendez-vous">${esc(p.note)}</textarea></label>
       </div>
@@ -2564,7 +2566,7 @@ function agTroisPlages(l) {
 const RG_CATS = [['cabinet', 'Cabinet', 'house'], ['kines', 'Horaires des kinés', 'people'], ['materiel', 'Matériel', 'gear'], ['affichage', 'Affichage', 'ecran'], ['rappels', 'Rappels SMS et e-mail', 'sms'], ['import', 'Import de données', 'transfert']];
 function ouvrirReglagesAgenda(cat = 'cabinet') {
   const rg = agReglages();
-  const titus = P.list('titulaire', { parPrenom: true });
+  const titus = P.list('titulaire', { court: true });
   const JOURS7 = [1, 2, 3, 4, 5, 6, 0];
   let materiels = rg.materiels.map((x) => ({ ...x }));
   const m = modal({
@@ -2592,6 +2594,8 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
       </section><section data-rg-cat="affichage"><h4 class="ag-rg-t">Affichage</h4>
         <label class="pm-ligne pm-coche"><b>Motif de consultation</b><input type="checkbox" id="rgMotif" ${rg.motif ? 'checked' : ''}></label>
         <p class="hint">Décoché : le motif n’est plus demandé ni affiché ; ceux déjà saisis sont conservés.</p>
+        <label class="pm-ligne pm-coche"><b>Proposer de remplir les plannings les plus disponibles en premier</b><input type="checkbox" id="rgRempli" ${rg.remplissage !== false ? 'checked' : ''}></label>
+        <p class="hint">Dans « Trouver un créneau », à début des soins et disponibilité égaux. Décoché : ordre alphabétique.</p>
       </section><section data-rg-cat="rappels"><h4 class="ag-rg-t">Rappels SMS et e-mail</h4><button class="btn" data-rgrappels>Régler les rappels…</button>
       </section><section data-rg-cat="import"><h4 class="ag-rg-t">Patients et rendez-vous de l’ancien logiciel</h4><button class="btn" data-import>Importer des données…</button></section></div></div>`,
     footer: '<button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Enregistrer</button>',
@@ -2613,7 +2617,7 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
   const dessinerHor = () => {
     if (!titus.length) return;
     const h = hor[kine], box = $('#rgHor', el);
-    $('#rgKines', el).innerHTML = titus.map((t) => `<button type="button" class="chip ${t.id === kine ? 'on' : ''}" data-hk="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(P.display(t))}</button>`).join('');
+    $('#rgKines', el).innerHTML = titus.map((t) => `<button type="button" class="chip ${t.id === kine ? 'on' : ''}" data-hk="${esc(t.id)}"><i class="pl-dot" style="--c:${couleurTitulaire(t.id)}"></i>${esc(nomCourt(t))}</button>`).join('');
     const pas = (j, i, k, v, on) => `<span class="hr-pas"><button type="button" data-pas="${j}:${i}:${k}:-15" ${on ? '' : 'disabled'} aria-label="15 minutes plus tôt">−</button><b>${hTxt(v)}</b><button type="button" data-pas="${j}:${i}:${k}:15" ${on ? '' : 'disabled'} aria-label="15 minutes plus tard">+</button></span>`;
     const ligne = (j) => {
       const d = h.jours[j];
@@ -2692,7 +2696,7 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
       if (h.jours) horaires[id] = Object.fromEntries(jours.map((j) => [j, deJour(h.jours[j])]).filter(([, l]) => l.length));
     }
     const mats = materiels.map((x, i) => ({ id: x.id, nom: String(x.nom || '').trim(), quantite: Math.max(1, Number(x.quantite) || 1), duree: agDureeMat(x), couleur: agCouleurMat(x, i), ...(x.favori ? { favori: true } : {}), ...(x.groupe ? { groupe: true } : {}), ...(x.groupe || (x.seances || []).length ? { seances: (x.seances || []).filter((se) => (se.jours || []).length && agLirePlages(se.horaires || '')).map((se) => ({ prat: se.prat || '', jours: [...se.jours].sort(), horaires: agTextePlages(agLirePlages(se.horaires)) })) } : {}) })).filter((x) => x.nom);
-    S.data.settings.agenda = { ...(S.data.settings.agenda || {}), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats, motif: $('#rgMotif', el).checked,
+    S.data.settings.agenda = { ...(S.data.settings.agenda || {}), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats, motif: $('#rgMotif', el).checked, remplissage: $('#rgRempli', el).checked,
       masques: Object.keys(hor).filter((id) => !hor[id].affiche) };
     await persist();
     m.close();
@@ -2715,11 +2719,20 @@ function agPatientMobile(p) {
   return { id: p.id, nom: agNomPatient(p), tel: p.tel || '', naissance: p.naissance ? D.fr(p.naissance) : '', prochain: pro ? `${D.dayShort(pro.date)} ${pro.heure}` : '', inactif: !pro, domicile: domDuPatient(p.id).some((x) => !x.termine) };
 }
 
+// Nouveau patient saisi sur le téléphone
+function agNouveauPatientMobile(np, kineId, qui) {
+  if (!String(np.nom || '').trim()) throw new Error('Indiquez le nom du nouveau patient.');
+  const now = agNow(), p = { id: 'pt' + uid(), civilite: '', nom: CAP.nom ? CAP.nom(String(np.nom).trim()) : String(np.nom).trim().toUpperCase(), prenom: CAP.prenom ? CAP.prenom(String(np.prenom || '').trim()) : String(np.prenom || '').trim(),
+    tel: String(np.tel || '').trim(), naissance: /^\d{4}-\d{2}-\d{2}$/.test(np.naissance || '') ? np.naissance : '', kineId, creeLe: now, maj: now, creePar: qui };
+  AG.patients.push(p);
+  return p;
+}
+
 async function agendaMobile(d) {
   if (!AG) throw new Error('Agenda pas encore chargé sur le PC : réessayez dans un instant.');
   const rg = agReglages();
   const qui = telQui(d);
-  const praticiens = agPraticiens().map((t) => ({ id: t.id, nom: P.display(t), court: nomCourt(t), couleur: couleurTitulaire(t.id) }));
+  const praticiens = agPraticiens().map((t) => ({ id: t.id, nom: nomCourt(t), court: nomCourt(t), couleur: couleurTitulaire(t.id) }));
   switch (d.action) {
     case 'jour': {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date : D.today();
@@ -2791,15 +2804,11 @@ async function agendaMobile(d) {
       }
       const now = agNow();
       if (!perso && !patient) {
-        const np = d.patient;
-        if (!String(np.nom || '').trim()) throw new Error('Indiquez le nom du nouveau patient.');
-        patient = { id: 'pt' + uid(), civilite: '', nom: CAP.nom ? CAP.nom(String(np.nom).trim()) : String(np.nom).trim().toUpperCase(), prenom: CAP.prenom ? CAP.prenom(String(np.prenom || '').trim()) : String(np.prenom || '').trim(),
-          tel: String(np.tel || '').trim(), naissance: /^\d{4}-\d{2}-\d{2}$/.test(np.naissance || '') ? np.naissance : '', kineId: x.praticienId, creeLe: now, maj: now, creePar: qui };
-        AG.patients.push(patient);
+        patient = agNouveauPatientMobile(d.patient, x.praticienId, qui);
       }
       const champs = perso
         ? { praticienId: x.praticienId, patientId: '', type: 'perso', libelle: String(x.libelle || '').trim() || 'Personnel', date: x.date, heure, duree, motif: '', note: String(x.note || '').trim(), domicile: false }
-        : { praticienId: x.praticienId, patientId: patient.id, type: '', libelle: '', date: x.date, heure, duree, motif: String(x.motif || '').trim(), note: String(x.note || '').trim(), domicile: !!x.domicile };
+        : { praticienId: x.praticienId, patientId: patient.id, type: '', libelle: '', date: x.date, heure, duree, motif: String(x.motif || '').trim(), note: String(x.note || '').trim(), domicile: x.domicile === undefined && cur ? !!cur.domicile : !!x.domicile };
       let r;
       if (cur) { const avant = cur.date + cur.heure; Object.assign(cur, champs, perso ? {} : { materiels: matsRdv }, { modifiePar: qui, maj: now }); agRappelAZero(cur, avant); if (cur.statut === 'annule') { cur.statut = ''; aiOublier(cur); } r = cur; }
       else { r = { id: 'rv' + uid(), ...champs, ...(perso ? {} : { materiels: matsRdv }), statut: '', creePar: qui, creeLe: now, maj: now }; AG.rdv.push(r); }
@@ -2836,6 +2845,7 @@ async function agendaMobile(d) {
     }
     default:
       if (/^abs/.test(d.action || '')) return absencesMobile(d);
+      if (/^creneaux/.test(d.action || '')) return creneauxMobile(d);
       if (typeof messagerieMobile === 'function' && /^msg/.test(d.action || '')) return messagerieMobile(d);
       if (typeof rappelsMobile === 'function' && /^(rappel|liste)/.test(d.action || '')) return rappelsMobile(d);
       throw new Error('Requête d’agenda inconnue.');
@@ -2978,7 +2988,7 @@ async function agActionGroupee(ids, action, apres) {
   } else if (action === 'kine' || action === 'heure' || action === 'duree') {
     const rg = agReglages(), [g0, g1] = agBornes(), heures = [];
     for (let mn = g0; mn < g1; mn += rg.pas) heures.push(agHm(mn));
-    const champ = action === 'kine' ? `<select id="agVal">${P.list('titulaire', { parPrenom: true }).map((t) => `<option value="${esc(t.id)}">${esc(nomCourt(t))}</option>`).join('')}</select>`
+    const champ = action === 'kine' ? `<select id="agVal">${P.list('titulaire', { court: true }).map((t) => `<option value="${esc(t.id)}">${esc(nomCourt(t))}</option>`).join('')}</select>`
       : action === 'heure' ? `<select id="agVal">${heures.map((h) => `<option>${h}</option>`).join('')}</select>`
       : `<select id="agVal">${AG_DUREES.map((d) => `<option value="${d}">${d} min</option>`).join('')}</select>`;
     const v = await new Promise((ok) => {

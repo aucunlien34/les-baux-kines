@@ -1,5 +1,28 @@
 # Nouveautés
 
+## 2.13.2
+
+**Trouver un créneau**
+- **Plusieurs jours par disponibilité** : cochez les jours concernés. « Lundi, mardi et vendredi après 17 h » ne demande plus qu’une seule ligne.
+- **« + Ajouter une indisponibilité »** (en rouge) : un jour ou un horaire où le patient ne peut jamais, par exemple le mercredi. Il n’est plus proposé, même parmi les « Autres possibilités ».
+- Chaque ligne porte une barre de couleur : **Disponible** en vert, **Indisponible** en rouge.
+- **« Valider »** en bout de ligne résume la ligne (« Lundi, mardi, vendredi après 17 h ») ; le bouton devient alors **« Modifier »**. Ajouter une autre ligne valide celle en cours. La croix rouge supprime la ligne.
+- **Ordre des kinés proposés** : début des soins le plus proche, puis le plus de semaines libres, puis **les kinés du patient** (ceux de ses rendez-vous à venir, puis ceux déjà vus, le plus récent d’abord) et enfin **le planning le plus disponible** sur les 2 semaines à venir. Option « Proposer de remplir les plannings les plus disponibles en premier » : Réglages de l’agenda › Affichage.
+- Les jours sans aucune condition sont signalés : ils ne sont proposés que s’il manque des jours libres.
+
+**Application mobile**
+- **« Trouver un créneau »** : le PC cherche, le téléphone affiche une version simplifiée (kiné, jours, horaire, séances par semaine, nombre de semaines, date de départ), depuis l’accueil, le menu de l’agenda, la fiche du patient ou un nouveau rendez-vous. Elle porte sur le **kiné actif** ; choisissez un autre kiné ou « Tous les kinés » au besoin. Touchez un horaire par jour voulu, puis « Prendre ».
+- **« Modifier / déplacer »** : la recherche propose aussi un nouveau créneau pour le rendez-vous à déplacer.
+- Modifier depuis le téléphone un rendez-vous à domicile ne lui retire plus la mention « domicile ».
+
+**Planning des patients chroniques**
+- **Taux de remplissage** : rendez-vous chroniques sur places totales de la semaine, pour le kiné affiché et pour chaque jour. Les créneaux à plusieurs patients et les séances en groupe comptent toutes leurs places.
+
+**Noms des kinés**
+- Le **surnom** (à défaut, prénom et initiale du nom) est utilisé partout : agenda, menus, messages d’avertissement, planning des absences, soins à domicile, messagerie, historique des contrats, listes imprimées du cabinet et application mobile.
+- Les listes de kinés sont **triées par ordre alphabétique du nom affiché**.
+- Le nom complet reste dans l’annuaire, les contrats, les fiches envoyées, et tout ce qui est remis aux patients (SMS, e-mails, rendez-vous imprimés).
+
 ## 2.13.1
 
 **Nouveau rendez-vous**

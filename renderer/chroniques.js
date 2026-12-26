@@ -439,6 +439,26 @@ const chAPlacer = (prat) => chListe().filter((c) => c.praticienId === prat && ch
   .filter(([d, r]) => d >= D.today() && !r.startsWith(CH_FERIE) && (!c.fin || d <= c.fin)).map(([date, raison]) => ({ c, date, raison }))).sort((a, b) => a.date.localeCompare(b.date));
 async function chOublierSaut(c, date) { const g = chGen(c.id); if (!g || !g.sautes[date]) return; g.sautes = { ...g.sautes }; delete g.sautes[date]; g.maj = agNow(); await agEnregistrer(); chRendre(); }
 
+// Horaires habituels d'un kiné un jour de la semaine : [[début, fin]] en minutes
+function chPlagesJour(prat, j) {
+  const rg = agReglages();
+  return (rg.horaires[prat] ? rg.horaires[prat][j] || [] : agPlagesCabinet()).map(([a, b]) => [agMin(a), agMin(b)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+}
+// Places d'une journée type : une par durée habituelle de séance, davantage avec plusieurs patients au même horaire ou un matériel en groupe (comme agOuvertures)
+function chPlaces(prat, j) {
+  const rg = agReglages(), duree = Number(rg.duree) || 30;
+  const multi = (rg.multiples || []).filter((x) => x.prat === prat && x.jour === j).map((x) => ({ a: agMin(x.a), b: agMin(x.b), places: Number(x.places) || 1 }));
+  const sc = rg.materiels.flatMap((mt) => (mt.seances || []).filter((s) => (!s.prat || s.prat === prat) && (s.jours || []).includes(j)).flatMap((s) => agLirePlages(s.horaires || '') || []).map(([h0, h1]) => ({ mt, a: agMin(h0), b: agMin(h1) })));
+  let n = 0;
+  for (const [a, b] of chPlagesJour(prat, j)) for (let t = a; t + duree <= b; t += duree) {
+    const ici = (l) => l.filter((x) => x.a <= t && t < x.b), s = ici(sc);
+    n += Math.max(1, Math.max(0, ...ici(multi).map((x) => x.places), new Set(s.filter((g) => !g.mt.groupe).map((g) => g.mt.id)).size) + s.filter((g) => g.mt.groupe).reduce((k, g) => k + (Number(g.mt.quantite) || 1), 0));
+  }
+  return n;
+}
+// Taux de remplissage par les chroniques : rendez-vous de chaque semaine / places totales. { n, places, pc }
+const chTaux = (n, places) => ({ n, places, pc: places ? Math.round(n / places * 100) + ' %' : '' });
+
 function renderChroniques(box) {
   const rg = agReglages(), [d0, d1] = agBornes(), pr = agPraticiens();
   document.body.classList.add('vue-agenda');
@@ -452,7 +472,8 @@ function renderChroniques(box) {
   const sans = AG.patients.filter((p) => p.chronique && !avecCreneau.has(p.id) && (!p.kineId || p.kineId === prat || !pr.some((t) => t.id === p.kineId)));
   const lignes = [], heures = [];
   for (let m = d0; m < d1; m += 15) { const q = (m % 60) / 15; lignes.push(`<div class="ag-l q${q}" style="top:${(m - d0) * AG_PX}px"></div>`); if (!q) heures.push(m); }
-  const plagesJour = (j) => (rg.horaires[prat] ? rg.horaires[prat][j] || [] : agPlagesCabinet()).map(([a, b]) => [agMin(a), agMin(b)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  const plagesJour = (j) => chPlagesJour(prat, j), places = new Map(jours.map((j) => [j, chPlaces(prat, j)]));
+  const taux = chTaux(miens.length, [...places.values()].reduce((a, b) => a + b, 0));
   // Créneaux réservés à un matériel chaque semaine ; en groupe : par ½ heure, avec les places prises par des patients chroniques
   const seances = (j, l) => rg.materiels.flatMap((mt) => (mt.seances || []).filter((s) => (!s.prat || s.prat === prat) && (s.jours || []).includes(j)).flatMap((s) => agLirePlages(s.horaires || '') || []).flatMap(([h0, h1]) => {
     const a = agMin(h0), b = agMin(h1), out = [];
@@ -472,6 +493,7 @@ function renderChroniques(box) {
       <h2 class="ag-titre">Planning patients chroniques</h2>
       <select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select>
       <span class="muted small">${nbPat} patient${nbPat > 1 ? 's' : ''}, ${miens.length} rendez-vous par semaine</span>
+      ${taux.pc ? `<span class="ch-taux" title="${taux.n} rendez-vous chroniques sur ${taux.places} places par semaine"><b>${taux.pc}</b> rempli <span class="muted">${taux.n}/${taux.places}</span></span>` : ''}
       <span style="flex:1"></span>
       ${icoBtn('data-chimprimer', 'imprimer', 'Imprimer la liste des patients chroniques')}
       <button class="btn" data-chnouveau>${ico('calplus')}Chronique / report auto</button>
@@ -481,7 +503,7 @@ function renderChroniques(box) {
     ${placer.length ? `<details class="notice warn ch-placer" ${AGX.chPlacer ? 'open' : ''}><summary><b>${placer.length} rendez-vous non reporté${placer.length > 1 ? 's' : ''}, à placer à la main</b> (kiné absent ou créneau déjà pris)</summary>
       ${placer.map((x, i) => `<div class="ch-saut"><span><b>${esc(capitaliser(D.dayShort(x.date)))} à ${esc(x.c.heure)}</b> · ${esc(agNomPatient(agPatient(x.c.patientId)))} <span class="small">(${esc(x.raison)})</span></span><button type="button" class="btn sm" data-chplacer="${i}">Placer</button><button type="button" class="btn sm" data-chignorer="${i}" title="Pas de rendez-vous cette semaine-là">Ignorer</button></div>`).join('')}</details>` : ''}
     <div class="ag-grille ch-grille" style="--n:${jours.length}">
-      <div class="ag-tete"><div class="ag-coin"></div>${jours.map((j) => { const n = miens.filter((c) => c.jour === j).length, pl = plagesJour(j); return `<div class="ag-th" style="--c:${couleurTitulaire(prat)}"><b>${esc(capitaliser(JOURS[j]))}</b><span class="ag-th-info muted">${pl.length ? `${n} rdv · ${esc(agTextePlages(pl.map(([a, b]) => [agHm(a), agHm(b)])))}` : 'ne travaille pas'}</span></div>`; }).join('')}</div>
+      <div class="ag-tete"><div class="ag-coin"></div>${jours.map((j) => { const n = miens.filter((c) => c.jour === j).length, pl = plagesJour(j), tx = chTaux(n, places.get(j)); return `<div class="ag-th" style="--c:${couleurTitulaire(prat)}"><b>${esc(capitaliser(JOURS[j]))}${tx.pc ? ` <span class="ch-taux-j" title="${n} sur ${tx.places} places">${tx.pc}</span>` : ''}</b><span class="ag-th-info muted">${pl.length ? `${n} rdv · ${esc(agTextePlages(pl.map(([a, b]) => [agHm(a), agHm(b)])))}` : 'ne travaille pas'}</span></div>`; }).join('')}</div>
       <div class="ag-corps" id="agCorps"><div class="ag-zone" style="height:${(d1 - d0) * AG_PX}px">
         <div class="ag-lignes">${lignes.join('')}</div>
         <div class="ag-heures">${heures.map((m) => `<span style="top:${(m - d0) * AG_PX}px">${agHm(m)}</span>`).join('')}</div>
@@ -592,7 +614,7 @@ async function chImprimer(prat) {
     * { box-sizing: border-box; } body { font-family: 'Segoe UI', Arial, sans-serif; color: #2a2825; margin: 0; padding: 4mm 2mm; font-size: 13px; }
     h1 { font-family: Georgia, serif; font-size: 18px; color: #2f6f73; margin: 0 0 10px; border-bottom: 2px solid #2f6f73; padding-bottom: 6px; } h2 { font-size: 14.5px; margin: 18px 0 4px; break-after: avoid; }
     .l { display: flex; gap: 8px; padding: 5px 4px; border-bottom: 1px solid #ece6dc; break-inside: avoid; } .l i { font-style: normal; width: 26px; text-align: right; color: #6b655c; } .l span { flex: 1; } .l em { font-style: normal; font-weight: 700; white-space: nowrap; }
-  </style></head><body><h1>Patients chroniques</h1>${kines.map(({ t, l }) => `<h2>${esc(P.display(t))} (${l.length} patient${l.length > 1 ? 's' : ''})</h2>${l.map((x, i) => `<div class="l"><i>${i + 1}.</i><span><b>${esc(x.nom)}</b>. ${esc(x.quand)}</span><em>${x.n}x/semaine</em></div>`).join('')}`).join('')}</body></html>`;
+  </style></head><body><h1>Patients chroniques</h1>${kines.map(({ t, l }) => `<h2>${esc(nomCourt(t))} (${l.length} patient${l.length > 1 ? 's' : ''})</h2>${l.map((x, i) => `<div class="l"><i>${i + 1}.</i><span><b>${esc(x.nom)}</b>. ${esc(x.quand)}</span><em>${x.n}x/semaine</em></div>`).join('')}`).join('')}</body></html>`;
   try {
     const res = await agPdfTemp({ html, fileName: cleanName(`Patients chroniques${prat ? ' ' + agNomPrat(prat) : ''} ${D.today()}`) + '.pdf', footer: 'Patients chroniques, ' + D.fr(D.today()) });
     if (!res.ok && !res.canceled) toast(res.error || 'La création du PDF a échoué.', 'err');
