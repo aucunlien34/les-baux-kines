@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.13.1
+
+**Nouveau rendez-vous**
+- **« + Ajouter un jour »** : pour avoir plusieurs séances par semaine. Le planning du kiné s’ouvre ; changez de semaine ou de kiné si besoin, cliquez sur un horaire libre, et vous revenez à la saisie avec le nouveau jour.
+- **Durée des soins** (en semaines) et **fin des soins** : une seule fois, au-dessus des jours, pour tous les jours à la fois. L’heure, la durée de séance, le kiné et le matériel restent propres à chaque jour.
+- Les **jours de la semaine** ne se cochent plus : ils rappellent les jours choisis.
+- Bouton **« Choisir le matériel »** : la liste s’ouvre au clic, la fenêtre reste lisible même avec beaucoup de matériel. Les matériels cochés **« favori »** (Réglages de l’agenda › Matériel) restent affichés directement.
+- **Bouton imprimante** à côté d’« Enregistrer » : il enregistre les rendez-vous, puis demande lesquels imprimer : **nouveaux**, **à venir** (par défaut), **passés** ou **sur une période**.
+
 ## 2.13.0
 
 **Calendrier des dates**

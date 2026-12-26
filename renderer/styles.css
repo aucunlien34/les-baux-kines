@@ -1146,8 +1146,18 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .rdv-jours { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; }
 .rdv-jours .ag-jours { min-height: 36px; align-items: center; }
 .rdv-jours select { width: 110px; }
+.rdv-j { padding: 3px 10px; border-radius: 999px; color: var(--ink-2); font-size: 13px; }
+.rdv-j.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.mat-choix { position: relative; }
+.mat-choix summary { list-style: none; cursor: pointer; }
+.mat-choix summary::-webkit-details-marker { display: none; }
+.mat-liste { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; gap: 5px; min-width: 210px; max-height: 260px; overflow-y: auto; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 28px rgba(40, 30, 15, .2); }
+.mat-pris { display: inline-flex; align-items: center; align-self: center; flex-wrap: wrap; gap: 4px; }
+.mat-pris .ag-mat { font-size: 12px; padding: 2px 8px; }
+.rdv-soins { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 16px; margin-top: 12px; }
+.rdv-soins .field { margin: 0; }
 #rdvLignes { margin-top: 10px; }
-.rdv-lg { display: grid; grid-template-columns: 74px 134px 78px 86px minmax(90px, 1fr) 118px 134px 34px 32px; gap: 8px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.rdv-lg { display: grid; grid-template-columns: 84px 140px 84px 92px minmax(90px, 1fr) 34px 32px; gap: 8px; align-items: end; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 #rdvLignes { display: flex; flex-direction: column; gap: 6px; }
 .rdv-lg-m { grid-column: 2 / -1; }
 .ag-jours.rdv-lg-m .mat-case { padding: 2px 9px 2px 6px; border-width: 1px; font-size: 12.5px; }

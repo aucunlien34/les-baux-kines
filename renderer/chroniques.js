@@ -315,7 +315,7 @@ function chForm(el, { base, c = null, patient, des = '', arretRdv = null }) {
       ${autres.length ? `<label class="check" id="chFinTousBox" style="margin-top:8px" hidden><input type="checkbox" id="chFinTous"> <span>Appliquer cette fin à toutes ses chroniques <span class="muted small">(${esc(autres.map((x) => `${JOURS[x.jour]} ${x.heure}`).join(', '))})</span></span></label>` : ''}
       ${des ? `<div class="notice info" id="chDes">Changement à partir du ${esc(D.long(des))}.</div>` : ''}
       <div class="row" style="margin-top:10px;gap:18px;align-items:flex-start"><label class="check"><input type="checkbox" id="chDom" ${base.domicile ? 'checked' : ''}> <span>Soin à domicile</span></label>
-        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${agCasesMat('data-chmat', base.materiels || [])}</div><span class="hint" id="chMatAuto"></span></div>` : ''}</div>
+        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${agChoixMat('data-chmat', base.materiels || [])}</div><span class="hint" id="chMatAuto"></span></div>` : ''}</div>
       <div id="chInfo" aria-live="polite"></div>`;
   const val = (s) => $(s, el).value;
   let forcer = false, sonPour = null, matChoisi = Array.isArray(base.materiels) && base.materiels.length > 0;
@@ -331,6 +331,7 @@ function chForm(el, { base, c = null, patient, des = '', arretRdv = null }) {
     if (matChoisi) return;
     const auto = agMatsCreneau(val('#chPrat'), effet(), val('#chHeure'), val('#chDuree'));
     $$('[data-chmat]', el).forEach((x) => { x.checked = auto.includes(x.dataset.chmat); });
+    agMajMat(el);
     if ($('#chMatAuto', el)) $('#chMatAuto', el).textContent = auto.length ? 'd’après le créneau' : '';
   };
   const finTous = () => !!($('#chFinTous', el) || {}).checked && !!val('#chFin');

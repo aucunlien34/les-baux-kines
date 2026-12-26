@@ -112,12 +112,40 @@ async function lrPdf({ titre, sous, colonnes, lignes, pied = '', fichier }) {
 
 // Rendez-vous d'un patient, à lui remettre (PDF ouvert, prêt à imprimer)
 function imprimerRdvPatient(p, choix, coches = false) {
-  const liste = [...choix].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
+  const liste = lrOrdre(choix);
   if (!liste.length) return toast('Aucun rendez-vous à imprimer.', 'err');
+  lrImprimer(p, `<p><b>${liste.length} rendez-vous</b>${coches ? ` coché${liste.length > 1 ? 's' : ''}` : ''}, du ${esc(D.fr(liste[0].date))} au ${esc(D.fr(liste[liste.length - 1].date))}.</p>`, () => liste);
+}
+const lrOrdre = (l) => [...l].sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
+
+// Après « Enregistrer et imprimer » : nouveaux (ceux qui viennent d'être pris), à venir, passés, ou une période ; sans les annulés
+function imprimerRdvChoix(p, nouveaux) {
+  const auj = D.today(), ids = new Set(nouveaux.map((r) => r.id)), siens = agRdvPatient(p.id).filter((r) => agActif(r) && r.type !== 'perso');
+  let anciens = []; // archives (plus d'un an), lues pour « Passés » et « Sur une période »
+  const tous = () => lrOrdre([...siens, ...anciens]), dernier = tous().pop();
+  const LISTES = { nouveaux: () => tous().filter((r) => ids.has(r.id)), avenir: () => tous().filter((r) => r.date >= auj), passes: () => tous().filter((r) => r.date < auj),
+    periode: () => { const a = $('#ipDu', el).value, b = $('#ipAu', el).value; return !a || !b ? [] : tous().filter((r) => r.date >= a && r.date <= b); } };
+  const el = lrImprimer(p, `<div class="ag-jours" role="radiogroup" aria-label="Rendez-vous à imprimer" style="flex-direction:column;align-items:flex-start;gap:8px">
+      ${[['nouveaux', 'Nouveaux rendez-vous'], ['avenir', 'Rendez-vous à venir'], ['passes', 'Rendez-vous passés'], ['periode', 'Sur une période']].map(([k, t]) => `<label><input type="radio" name="ipQuoi" value="${k}" ${k === 'avenir' ? 'checked' : ''}> ${t} <b data-ipn="${k}"></b></label>`).join('')}</div>
+    <div class="grid2" id="ipPeriode" style="margin-top:10px" hidden><label class="field"><span>Du</span><input type="date" id="ipDu" value="${esc(auj)}"></label><label class="field"><span>Au</span><input type="date" id="ipAu" value="${esc(dernier && dernier.date > auj ? dernier.date : auj)}"></label></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">`, () => LISTES[quoi()]());
+  const quoi = () => $('[name="ipQuoi"]:checked', el).value;
+  const maj = () => {
+    for (const k of Object.keys(LISTES)) $(`[data-ipn="${k}"]`, el).textContent = k === 'periode' && quoi() !== k ? '' : `(${LISTES[k]().length})`;
+    $('#ipPeriode', el).hidden = quoi() !== 'periode';
+    $('[data-ok]', el).disabled = !LISTES[quoi()]().length;
+  };
+  $$('[name="ipQuoi"], #ipDu, #ipAu', el).forEach((c) => { c.onchange = maj; });
+  maj();
+  agRdvArchives(p.id).then((l) => { const vus = new Set(siens.map((r) => r.id)); anciens = l.filter((r) => agActif(r) && r.type !== 'perso' && !vus.has(r.id)); if (anciens.length && el.isConnected) maj(); }).catch(() => {});
+}
+
+// Fenêtre d'impression : choix (HTML), puis colonnes ; lire() → rendez-vous à imprimer. Renvoie l'élément de la fenêtre
+function lrImprimer(p, choix, lire) {
   const pref = (() => { try { return JSON.parse(localStorage.getItem('lbk-impr-rdv') || '{}'); } catch { return {}; } })();
   const m = modal({
     title: 'Imprimer les rendez-vous de ' + agNomPatient(p), boite: true,
-    body: `<p><b>${liste.length} rendez-vous</b>${coches ? ` coché${liste.length > 1 ? 's' : ''}` : ''}, du ${esc(D.fr(liste[0].date))} au ${esc(D.fr(liste[liste.length - 1].date))}.</p>
+    body: `${choix}
       <div class="ag-jours" style="flex-direction:column;align-items:flex-start;gap:6px">
         <label><input type="checkbox" id="ipPrat" ${pref.prat !== false ? 'checked' : ''}> Praticien</label>
         <label><input type="checkbox" id="ipMat" ${pref.mat !== false ? 'checked' : ''}> Matériel réservé</label>
@@ -126,6 +154,8 @@ function imprimerRdvPatient(p, choix, coches = false) {
   });
   $('[data-c]', m.el).onclick = () => m.close();
   $('[data-ok]', m.el).onclick = async () => {
+    const liste = lire();
+    if (!liste.length) return toast('Aucun rendez-vous à imprimer.', 'err');
     const o = { prat: $('#ipPrat', m.el).checked, mat: $('#ipMat', m.el).checked, motif: $('#ipMotif', m.el).checked }, tel = rpReglages().tel;
     try { localStorage.setItem('lbk-impr-rdv', JSON.stringify(o)); } catch {}
     m.close();
@@ -135,6 +165,7 @@ function imprimerRdvPatient(p, choix, coches = false) {
       colonnes: ['Date', 'Heure', 'Durée', ...(o.prat ? ['Praticien'] : []), ...(o.mat ? ['Matériel'] : []), ...(o.motif ? ['Motif'] : []), ...(etats ? [''] : [])],
       lignes: liste.map((r) => `<tr class="${r.date < D.today() ? 'passe' : ''} ${agActif(r) ? '' : 'ann'}"><td>${esc(capitaliser(D.long(r.date)))}</td><td class="h">${esc(r.heure)}</td><td>${esc(String(r.duree || ''))} min</td>${o.prat ? `<td>${esc(agNomPrat(r.praticienId))}</td>` : ''}${o.mat ? `<td>${esc(lrMats(r))}</td>` : ''}${o.motif ? `<td>${esc(r.motif || '')}</td>` : ''}${etats ? `<td class="e">${r.statut && r.statut !== 'venu' ? esc(agStatutTexte(r)) : ''}</td>` : ''}</tr>`) });
   };
+  return m.el;
 }
 
 // Listes du cabinet (rappels, annulations) : l = [{ r, p, etat }]

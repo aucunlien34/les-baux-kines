@@ -307,7 +307,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
         <label class="field"><span>Durée</span><select id="clDuree">${opt([...new Set([...AG_DUREES, rg.duree, c.duree])].sort((a, b) => a - b).map((d) => [d, d + ' min']), c.duree)}</select></label>
         <label class="field"><span>À partir du</span><input type="date" id="clDe" value="${esc(c.de)}"></label>
       </div>
-      ${rg.materiels.length ? `<div class="field" style="margin-top:12px"><span>Avec le matériel</span><div class="ag-jours">${agCasesMat('data-clm', c.materiels)}</div></div>` : ''}
+      ${rg.materiels.length ? `<div class="field" style="margin-top:12px"><span>Avec le matériel</span><div class="ag-jours">${agChoixMat('data-clm', c.materiels)}</div></div>` : ''}
       <div id="clRes" class="cr-res" aria-live="polite"></div>`;
   let att = 0;
   const relancer = () => { plus = false; clearTimeout(att); att = setTimeout(chercher, 60); };
