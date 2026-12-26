@@ -1071,7 +1071,14 @@ async function agPoser(r, c0) {
 }
 async function agConfirmerPose(r, c) {
   const pb = agProblemes({ ...r, ...c }), quand = `${capitaliser(D.dayShort(c.date))} à ${c.heure}${c.praticienId !== r.praticienId ? ' avec ' + agNomPrat(c.praticienId) : ''}`;
-  const ligne = AGX.deplacer && AGX.deplacer.ligne;
+  const dep = AGX.deplacer, ligne = dep && dep.ligne;
+  if (dep && dep.poser) {
+    // Séances de la saisie, et rendez-vous du patient, le même jour : signalés, jamais bloquants
+    const j = [...(dep.serie || []).filter((x) => x.date === c.date && !x.ici && !x.sienne), ...(r.patientId ? agMemeJour(r.patientId, c.date, r.id).filter((x) => !agChevauche(x, { ...r, ...c }) && !(dep.serie || []).some((y) => y.id && y.id === x.id)) : [])];
+    if (j.length) pb.unshift('déjà un rendez-vous ce jour-là : ' + agTexteMemeJour(j));
+    if (c.date < D.today()) pb.unshift('cette date est passée');
+    return !pb.length || ask({ title: j.length ? 'Déjà un rendez-vous ce jour-là' : 'À vérifier', message: `<b>${esc(quand)}</b><br><br>${pb.map((x) => '• ' + esc(x)).join('<br>')}`, ok: 'Mettre quand même', cancel: 'Revenir' });
+  }
   return !pb.length || ask({ title: ligne ? 'Prendre quand même ?' : 'Déplacer quand même ?', message: `${ligne ? '' : esc(agLibelleRdv(r)) + ' → '}<b>${esc(quand)}</b><br><br>${pb.map((x) => '• ' + esc(x)).join('<br>')}`, ok: ligne ? 'Prendre quand même' : 'Déplacer quand même' });
 }
 // Rendez-vous en cours de déplacement : enregistré, ou séance d'une série pas encore prise (AGX.deplacer.r)
@@ -1691,24 +1698,27 @@ ${agMenuHTML(cats, `
   };
   let panneau = null, opt = 'dates';
   const relancerCher = () => { if (panneau && opt === 'cher') panneau.relancer(patient ? patient.id : ''); };
-  // Nouveau rendez-vous : { date (la 1re), heure, duree, prat, sem, mats, dates (Set) }, un jour de semaine par ligne ; mats : null = d'après le créneau
+  // Nouveau rendez-vous : { date (la 1re), heure, duree, prat, sem, mats, dates (Set) }, un jour de semaine par ligne (deux lignes peuvent avoir le même jour) ; mats : null = d'après le créneau
+  // Séance = clé : « AAAA-MM-JJ », puis « AAAA-MM-JJ~2 »… pour une autre séance le même jour (jr : sa date)
+  const jr = (k) => k.slice(0, 10), clesDu = (d) => [...sel].filter((k) => jr(k) === d);
+  const cle = (d) => { let k = d, n = 1; while (sel.has(k) || (existe && k === $('#rdvDate', el).value)) k = `${d}~${++n}`; return k; };
+  const cleDe = (l) => [...l.dates].find((k) => jr(k) === l.date && (place.get(k) || {}).lig) || [...l.dates].find((k) => jr(k) === l.date) || l.date;
   const lignes = [], dureeBase = Number(r.duree) || rg.duree;
   const matsAuto = (d, heure, prat, duree) => (type === 'perso' ? [] : [...new Set([...matSiens, ...agMatsCreneau(prat, d, heure, duree)])]);
   const matsLigne = (l) => l.mats || matsAuto(l.date, l.heure, l.prat, l.duree);
   if (!existe) lignes.push({ date: r.date, heure: r.heure, duree: dureeBase, prat: r.praticienId, sem: 1, mats: null, dates: new Set([r.date]) });
-  const rangJour = (l) => (D.parse(l.date).getDay() + 6) % 7, parJour = () => [...lignes].sort((a, b) => rangJour(a) - rangJour(b));
-  // Jours de la semaine : simple rappel de ceux des lignes (rien à cocher) ; « Ajouter un jour » tant qu'il reste un jour
+  const rangJour = (l) => (D.parse(l.date).getDay() + 6) % 7, parJour = () => [...lignes].sort((a, b) => rangJour(a) - rangJour(b) || a.heure.localeCompare(b.heure));
+  // Jours de la semaine : simple rappel de ceux des lignes (rien à cocher)
   const dessinerJours = () => {
     const js = lignes.map((l) => D.parse(l.date).getDay());
     $('#rdvJours', el).innerHTML = [1, 2, 3, 4, 5, 6, 0].filter((j) => rg.jours.includes(j) || js.includes(j)).map((j) => `<span class="rdv-j ${js.includes(j) ? 'on' : ''}"${js.includes(j) ? ` title="Jour choisi"` : ''}>${capitaliser(JOURS[j])}</span>`).join('');
-    $('#rdvPlus', el).hidden = !jourSuivant();
   };
   // Prochain jour ouvert sans ligne, dans les 7 jours de la première séance : après la dernière si possible, et où le kiné travaille
   const jourSuivant = () => {
-    const l0 = lignes[0], der = lignes[lignes.length - 1].date;
-    const l = [1, 2, 3, 4, 5, 6].map((n) => D.addDays(l0.date, n)).filter((d) => rg.jours.includes(D.parse(d).getDay()) && !ligneDuJour(D.parse(d).getDay()));
+    const l0 = lignes[0], der = lignes[lignes.length - 1].date, js = new Set(lignes.map((l) => D.parse(l.date).getDay()));
+    const l = [1, 2, 3, 4, 5, 6].map((n) => D.addDays(l0.date, n)).filter((d) => rg.jours.includes(D.parse(d).getDay()) && !js.has(D.parse(d).getDay()));
     const bon = l.filter((d) => { const a = agAbsence(l0.prat, d); return agPlages(l0.prat, d).length && !(a && !a.remplace) && !(l0.sem === 1 && D.holidayName(d)); });
-    return bon.find((d) => d > der) || bon[0] || l.find((d) => d > der) || l[0] || '';
+    return bon.find((d) => d > der) || bon[0] || l.find((d) => d > der) || l[0] || l0.date;
   };
   const dessinerLignes = () => {
     dessinerJours();
@@ -1721,13 +1731,13 @@ ${agMenuHTML(cats, `
         <button type="button" class="icon-btn" data-lga title="Choisir l’horaire dans l’agenda de ce jour" aria-label="Agenda de ce jour">${ico('calplus', 17)}</button>
         ${lignes.length > 1 ? `<button type="button" class="icon-btn" data-lgx title="Retirer ce jour" aria-label="Retirer ce jour">×</button>` : ''}
         ${rg.materiels.length ? `<div class="ag-jours rdv-lg-m" role="group" aria-label="Matériel">${agChoixMat('data-lgm', matsLigne(l))}</div>` : ''}</div>`; }).join('');
-    $$('[data-lg]', el).forEach((b) => { const l = lignes[Number(b.dataset.lg)]; $$('[data-lgc]', b).forEach((c) => c.onchange = () => changerLigne(l, c.dataset.lgc, c.value)); $('[data-lga]', b).onclick = () => placerLigne(l); $$('[data-lgm]', b).forEach((c) => c.onchange = () => changerMats(l, b, c.checked)); const x = $('[data-lgx]', b); if (x) x.onclick = () => retirerLigne(l); });
+    $$('[data-lg]', el).forEach((b) => { const l = lignes[Number(b.dataset.lg)]; $$('[data-lgc]', b).forEach((c) => { c.onchange = () => changerLigne(l, c.dataset.lgc, c.value, c); if (c.type === 'date') { c.onkeydown = (e) => { if (/^\d$/.test(e.key)) c.dataset.tape = '1'; }; c.onpointerdown = () => { delete c.dataset.tape; }; } }); $('[data-lga]', b).onclick = () => placerLigne(l); $$('[data-lgm]', b).forEach((c) => c.onchange = () => changerMats(l, b, c.checked)); const x = $('[data-lgx]', b); if (x) x.onclick = () => retirerLigne(l); });
     majLignes();
   };
   // Valeurs des lignes, sans les redessiner (le curseur reste en place)
   const majLignes = () => { majSoins(); $$('[data-lg]', el).forEach((b) => {
     const l = lignes[Number(b.dataset.lg)], ch = (k) => $(`[data-lgc="${k}"]`, b);
-    b.style.order = rangJour(l); b.classList.toggle('prem', parJour()[0] === l); // date changée : la ligne prend sa place sans perdre la saisie en cours
+    b.style.order = parJour().indexOf(l); b.classList.toggle('prem', parJour()[0] === l); // date changée : la ligne prend sa place sans perdre la saisie en cours
     $('.rdv-lg-j', b).textContent = capitaliser(JOURS[D.parse(l.date).getDay()]);
     if (ch('date').value !== l.date) ch('date').value = l.date;
     if (![...ch('heure').options].some((o) => o.value === l.heure)) ch('heure').add(new Option(l.heure));
@@ -1764,24 +1774,23 @@ ${agMenuHTML(cats, `
   const oublierDate = (d) => { sel.delete(d); refuse.delete(d); place.delete(d); lignes.forEach((l) => l.dates.delete(d)); };
   // Dates d'une ligne : chaque semaine, sans les jours fériés. Séances déplacées et dates refusées gardées, sauf « neuf »
   const genererLigne = (l, neuf = false) => {
-    const fin = D.addDays(l.date, 7 * (l.sem - 1)), non = [...l.dates].filter((d) => refuse.has(d)), jour = D.parse(l.date).getDay();
+    const fin = D.addDays(l.date, 7 * (l.sem - 1)), non = new Set([...l.dates].filter((d) => refuse.has(d)).map(jr)), jour = D.parse(l.date).getDay();
     const gardees = neuf ? [] : [...l.dates].map((d) => [d, place.get(d)]).filter(([, o]) => !o.lig && (!o.de || (o.de >= l.date && o.de <= fin && D.parse(o.de).getDay() === jour)));
     [...l.dates].forEach(oublierDate);
     for (const [d, o] of gardees) { sel.add(d); l.dates.add(d); place.set(d, o); }
     const faites = new Set(gardees.map(([, o]) => o.de));
-    const poser = (d) => { sel.add(d); l.dates.add(d); place.set(d, { heure: l.heure, prat: l.prat, lig: true }); };
-    for (let w = 0; w < l.sem; w++) { const d = D.addDays(l.date, 7 * w); if (!sel.has(d) && !faites.has(d) && !(l.sem > 1 && D.holidayName(d))) poser(d); }
+    const poser = (d) => { const k = cle(d); sel.add(k); l.dates.add(k); place.set(k, { heure: l.heure, prat: l.prat, lig: true }); };
+    for (let w = 0; w < l.sem; w++) { const d = D.addDays(l.date, 7 * w); if (!faites.has(d) && ![...l.dates].some((k) => jr(k) === d) && !(l.sem > 1 && D.holidayName(d))) poser(d); }
     if (!l.dates.size) poser(l.date);
-    if (!neuf) non.forEach((d) => { if (l.dates.has(d)) refuse.add(d); });
+    if (!neuf) l.dates.forEach((k) => { if (non.has(jr(k))) refuse.add(k); });
   };
   // Lignes vides retirées ; une ligne dont il ne reste qu'une séance à un autre horaire prend cet horaire
   const rangerLignes = () => {
     for (const l of [...lignes]) {
       const ds = [...l.dates].sort(), os = ds.map((d) => place.get(d));
       if (ds.length && (os.some((o) => o.lig) || (ds.length > 1 && os.some((o) => o.de)))) continue;
-      const autre = ds.length && lignes.find((y) => y !== l && D.parse(y.date).getDay() === D.parse(ds[0]).getDay());
-      if (!ds.length || autre) { if (autre) ds.forEach((d) => { autre.dates.add(d); delete place.get(d).de; }); lignes.splice(lignes.indexOf(l), 1); continue; }
-      Object.assign(l, { date: ds[0], heure: os[0].heure, prat: os[0].prat, sem: 1 });
+      if (!ds.length) { lignes.splice(lignes.indexOf(l), 1); continue; }
+      Object.assign(l, { date: jr(ds[0]), heure: os[0].heure, prat: os[0].prat, sem: 1 });
       os.forEach((o) => { if (o.heure === l.heure && o.prat === l.prat) { o.lig = true; delete o.de; } });
       etendre(l);
     }
@@ -1789,7 +1798,7 @@ ${agMenuHTML(cats, `
     if (lignes.length) suivreSoins();
   };
   // Début et nombre de semaines d'après les dates de la ligne
-  const etendre = (l) => { const f = [...l.dates].map((d) => (place.get(d).lig ? d : place.get(d).de)).filter(Boolean).sort(); if (f.length) { l.date = f[0]; l.sem = Math.floor(D.diffDays(f[0], f[f.length - 1]) / 7) + 1; } };
+  const etendre = (l) => { const f = [...l.dates].map((d) => (place.get(d).lig ? jr(d) : place.get(d).de)).filter(Boolean).sort(); if (f.length) { l.date = f[0]; l.sem = Math.floor(D.diffDays(f[0], f[f.length - 1]) / 7) + 1; } };
   const trierLignes = () => lignes.sort((a, b) => a.date.localeCompare(b.date));
   const ligneDuJour = (j) => lignes.find((l) => D.parse(l.date).getDay() === j);
   const ajouterLigne = (date) => { const l = { date, heure: lignes[0].heure, duree: lignes[0].mats && lignes[0].mats.length ? dureeBase : lignes[0].duree, prat: lignes[0].prat, sem: 1, mats: null, dates: new Set() }; lignes.push(l); trierLignes(); return l; };
@@ -1797,11 +1806,7 @@ ${agMenuHTML(cats, `
   // « Ajouter un jour » : planning du kiné de la première séance (semaine, autre kiné… au choix) ; le créneau cliqué devient une ligne, au retour dans la fenêtre
   const ajouterJour = () => {
     const x = lire(), l0 = lignes[0], d = jourSuivant();
-    if (!d) return;
     agPlacerSurPlanning({ ...x, date: d, heure: l0.heure, praticienId: l0.prat, duree: l0.duree, materiels: [], id: '', patientId: type !== 'perso' && patient ? patient.id : '' }, datesChoisies().map((y) => avec(x, y)), (c) => {
-      const j = D.parse(c.date).getDay();
-      if (c.date < D.today()) { toast('Cette date est passée.', 'err'); return false; }
-      if (ligneDuJour(j)) { toast(`Le ${JOURS[j]} est déjà choisi : prenez un autre jour.`, 'err'); return false; }
       pose = true;
       m.fen.sale = true;
       const l = ajouterLigne(c.date);
@@ -1826,52 +1831,66 @@ ${agMenuHTML(cats, `
     pose = true; soins.fin = v; if (!v) soins.sem = 1;
     appliquerSoins(); majLignes(); verifier();
   };
-  const changerLigne = (l, k, val) => {
+  const demanderMemeJour = (l) => ask({ title: 'Déjà un rendez-vous ce jour-là', message: `<ul class="ag-restants">${l.map((y) => `<li><b>${esc(capitaliser(D.dayShort(y.date)))}</b> : ${esc(y.heure)} avec ${esc(agNomPrat(y.praticienId))}</li>`).join('')}</ul>`, ok: 'Mettre quand même', cancel: 'Revenir' });
+  const changerLigne = async (l, k, val, champ) => {
     pose = true;
     if (k === 'duree') { l.duree = Number(val); return verifier(); }
     if (k === 'heure' || k === 'prat') { l[k] = val; for (const d of l.dates) if ((place.get(d) || {}).lig) place.set(d, { heure: l.heure, prat: l.prat, lig: true }); return verifier(); }
     if (!val || val < '2000') return;
-    const autre = ligneDuJour(D.parse(val).getDay());
-    if (autre && autre !== l) { toast('Ce jour a déjà sa ligne.', 'err'); return majLignes(); }
+    // Une autre ligne a déjà une séance ces jours-là : avertissement, puis « Mettre quand même »
+    const avant = l.date;
+    if (val === avant) return;
+    l.date = val;
+    const n = semLigne(l), ds = new Set(Array.from({ length: n }, (_, w) => D.addDays(val, 7 * w)));
+    l.date = avant;
+    const pris = datesChoisies().filter((y) => ds.has(jr(y)) && !l.dates.has(y));
+    if (pris.length) {
+      // Date tapée au clavier : question posée une fois le champ quitté
+      if (champ && champ.dataset.tape) await new Promise((ok) => setTimeout(ok, 0)); // le focus n'est à jour qu'après l'évènement
+      if (champ && champ.dataset.tape && champ === document.activeElement) { champ.onblur = () => { champ.onblur = null; delete champ.dataset.tape; changerLigne(l, 'date', champ.value, champ); }; return; }
+      const x = lire();
+      if (!await demanderMemeJour(pris.map((y) => avec(x, y)))) return majLignes();
+      if (!lignes.includes(l)) return;
+    }
     l.date = val; calRef = D.parse(val);
     if (soins.fin && val > soins.fin) soins.fin = '';
     appliquerSoins(l); dessinerJours(); majLignes(); verifier();
   };
-  // Dates cochées ou retirées dans le calendrier : les lignes suivent
+  // Dates cochées, ou séances retirées (clés) : les lignes suivent
   const basculerDates = (ds, oui) => {
     pose = true;
     m.fen.sale = true;
     for (const d of ds) {
       if (!oui) { oublierDate(d); continue; }
-      if (sel.has(d)) continue;
+      if (clesDu(d).length) continue;
       const l = ligneDuJour(D.parse(d).getDay()) || ajouterLigne(d);
       sel.add(d); l.dates.add(d); place.set(d, { heure: l.heure, prat: l.prat, lig: true });
     }
-    for (const l of lignes) if (ds.some((d) => D.parse(d).getDay() === D.parse(l.date).getDay())) etendre(l);
+    for (const l of lignes) if (ds.some((d) => D.parse(jr(d)).getDay() === D.parse(l.date).getDay())) etendre(l);
     rangerLignes();
     dessinerLignes(); verifier();
   };
   // Créneaux trouvés par la recherche, ajoutés aux dates déjà choisies : une ligne par jour, les semaines à un autre horaire restent à part
   const poserCreneaux = async (trouves, c) => {
-    const groupes = new Map(), pareil = (x) => { const o = place.get(x.date); return !!o && o.heure === x.heure && o.prat === x.prat; }, avant = pose ? sel.size : 0;
+    const groupes = new Map(), pareil = (x) => clesDu(x.date).some((k) => { const o = place.get(k); return o.heure === x.heure && o.prat === x.prat; }), avant = pose ? sel.size : 0;
     let slots = pose ? trouves.filter((x) => !pareil(x)) : trouves;
     if (!slots.length) toast(trouves.length > 1 ? 'Ces créneaux sont déjà choisis.' : 'Ce créneau est déjà choisi.', 'ok');
-    const memes = pose ? slots.filter((x) => sel.has(x.date)) : [];
+    const memes = pose ? slots.filter((x) => clesDu(x.date).length) : [];
     if (memes.length) {
-      const v = await choice({ title: memes.length > 1 ? `${memes.length} jours déjà choisis` : 'Jour déjà choisi', message: `<ul class="ag-restants">${memes.map((x) => { const o = place.get(x.date); return `<li><b>${esc(capitaliser(D.dayShort(x.date)))}</b> : ${esc(o.heure)} (${esc(agNomPrat(o.prat))}) → ${esc(x.heure)} (${esc(agNomPrat(x.prat))})</li>`; }).join('')}</ul>`,
-        options: [['neuf', memes.length > 1 ? 'Prendre les nouveaux' : 'Prendre le nouveau', true], ['ancien', memes.length > 1 ? 'Garder les anciens' : 'Garder l’ancien'], ['', 'Revenir']] });
+      const v = await choice({ title: 'Déjà un rendez-vous ce jour-là', message: `<ul class="ag-restants">${memes.map((x) => { const l = clesDu(x.date).map((k) => place.get(k)); return `<li><b>${esc(capitaliser(D.dayShort(x.date)))}</b> : ${l.map((o) => `${esc(o.heure)} (${esc(agNomPrat(o.prat))})`).join(', ')} → ${esc(x.heure)} (${esc(agNomPrat(x.prat))})</li>`; }).join('')}</ul>`,
+        options: [['deux', 'Mettre quand même', true], ['neuf', 'Remplacer'], ['ancien', memes.length > 1 ? 'Garder les anciens' : 'Garder l’ancien'], ['', 'Revenir']] });
       if (!v || !el.isConnected) return;
-      if (v === 'neuf') memes.forEach((x) => oublierDate(x.date)); else slots = slots.filter((x) => !sel.has(x.date));
+      if (v === 'neuf') memes.forEach((x) => clesDu(x.date).forEach(oublierDate)); else if (v === 'ancien') slots = slots.filter((x) => !clesDu(x.date).length);
     }
     if (!pose) { sel.clear(); refuse.clear(); place.clear(); lignes.length = 0; }
     for (const x of slots) { const j = D.parse(x.date).getDay(); if (!groupes.has(j)) groupes.set(j, []); groupes.get(j).push(x); }
     for (const [j, g] of groupes) {
       g.sort((a, b) => a.date.localeCompare(b.date));
-      const deja = lignes.find((l) => l.dates.size && D.parse(l.date).getDay() === j);
+      const deja = lignes.find((l) => l.dates.size && D.parse(l.date).getDay() === j && !g.some((x) => [...l.dates].some((k) => jr(k) === x.date)));
       const nb = (x) => g.filter((y) => y.heure === x.heure && y.prat === x.prat).length, h = deja || g.reduce((a, b) => (nb(b) > nb(a) ? b : a));
       if (deja && deja.duree !== c.duree) toast(`Séances du ${JOURS[j]} : ${deja.duree} min.`, 'ok');
       const l = deja || { date: g[0].date, heure: h.heure, duree: c.duree, prat: h.prat, mats: c.materiels.length ? [...c.materiels] : null, sem: Math.floor(D.diffDays(g[0].date, g[g.length - 1].date) / 7) + 1, dates: new Set() };
-      for (const x of g) { if (sel.has(x.date)) continue; sel.add(x.date); l.dates.add(x.date); place.set(x.date, { heure: x.heure, prat: x.prat, ...(x.heure === h.heure && x.prat === h.prat ? { lig: true } : deja ? {} : { de: x.date }) }); }
+      for (const x of g) { const k = cle(x.date); sel.add(k); l.dates.add(k); place.set(k, { heure: x.heure, prat: x.prat, ...(x.heure === h.heure && x.prat === h.prat ? { lig: true } : deja ? {} : { de: x.date }) }); }
       if (deja) etendre(l); else lignes.push(l);
     }
     rangerLignes(); calRef = D.parse((slots[0] || lignes[0]).date); m.fen.sale = true; pose = true;
@@ -1881,14 +1900,14 @@ ${agMenuHTML(cats, `
     $('.body', el).scrollTop = 0;
   };
   // Dates déjà choisies, comptées par la recherche dans les séances de la semaine (avec les semaines sautées : jour férié)
-  const prisCher = () => (!pose ? [] : [...new Set([...datesChoisies().filter((d) => !refuse.has(d)), ...lignes.flatMap((l) => Array.from({ length: l.sem }, (_, w) => D.addDays(l.date, 7 * w)).filter((d) => l.sem > 1 && D.holidayName(d)))])].sort());
+  const prisCher = () => (!pose ? [] : [...new Set([...datesChoisies().filter((d) => !refuse.has(d)).map(jr), ...lignes.flatMap((l) => Array.from({ length: l.sem }, (_, w) => D.addDays(l.date, 7 * w)).filter((d) => l.sem > 1 && D.holidayName(d)))])].sort());
   let prisVus = '';
   // Rappel des dates déjà choisies, en haut de la recherche
   const dessinerPris = () => {
     if (panneau && opt === 'cher') panneau.relancer(undefined, { pris: prisCher() });
     const b = $('#rdvPris', el), ds = pose ? datesChoisies() : [];
     b.hidden = !ds.length;
-    b.innerHTML = ds.length ? `<span>Déjà choisi${ds.length > 1 ? 's' : ''} (${ds.length})</span><div class="chips">${ds.map((d) => { const o = place.get(d); return `<span class="chip"><i class="pl-dot" style="--c:${couleurTitulaire(o.prat)}"></i>${esc(capitaliser(D.dayShort(d)))} à ${esc(o.heure)} · ${esc(nomCourt(P.get(o.prat)))}<button type="button" data-prisx="${d}" title="Retirer" aria-label="Retirer">×</button></span>`; }).join('')}</div>` : '';
+    b.innerHTML = ds.length ? `<span>Déjà choisi${ds.length > 1 ? 's' : ''} (${ds.length})</span><div class="chips">${ds.map((d) => { const o = place.get(d); return `<span class="chip"><i class="pl-dot" style="--c:${couleurTitulaire(o.prat)}"></i>${esc(capitaliser(D.dayShort(jr(d))))} à ${esc(o.heure)} · ${esc(nomCourt(P.get(o.prat)))}<button type="button" data-prisx="${d}" title="Retirer" aria-label="Retirer">×</button></span>`; }).join('')}</div>` : '';
     $$('[data-prisx]', b).forEach((x) => x.onclick = () => { if (sel.size > 1) return basculerDates([x.dataset.prisx], false); pose = false; m.fen.sale = true; dessinerPris(); });
   };
   const choisirOption = (o) => {
@@ -1909,7 +1928,7 @@ ${agMenuHTML(cats, `
   blocPatient();
   $$('[data-opt]', el).forEach((b) => b.onclick = () => choisirOption(b.dataset.opt));
   if ($('[data-manuel]', el)) $('[data-manuel]', el).onclick = () => {
-    const x = lire(), slots = pose ? datesChoisies().map((d) => { const y = avec(x, d); const l = ligneDe(d); return { date: d, prat: y.praticienId, heure: y.heure, ...(y.duree !== lignes[0].duree ? { duree: y.duree } : {}), ...(l && l.mats ? { mats: [...l.mats] } : {}) }; }) : [];
+    const x = lire(), slots = pose ? datesChoisies().map((d) => { const y = avec(x, d); const l = ligneDe(d); return { date: jr(d), prat: y.praticienId, heure: y.heure, ...(y.duree !== lignes[0].duree ? { duree: y.duree } : {}), ...(l && l.mats ? { mats: [...l.mats] } : {}) }; }) : [];
     m.close();
     AGV.onglet = 'agenda';
     AGV.selection = { slots, patientId: patient ? patient.id : '', duree: lignes[0].duree, materiels: [...matSiens] };
@@ -1981,7 +2000,7 @@ ${agMenuHTML(cats, `
   const verifier = () => {
     if (!$('#rdvDate', el).value) return;
     autoMat(); agMajMat($('[data-rg-cat="rdv"]', el));
-    const x = existe ? lire() : avec(lire(), lire().date), msgs = [];
+    const x = existe ? lire() : avec(lire(), cleDe(lignes[0])), msgs = [];
     memeJour(x);
     if (existe) trBandeau($('#rdvFin', el), actuel());
     const conf = agConflits(x);
@@ -2021,11 +2040,15 @@ ${agMenuHTML(cats, `
   const place = new Map(); // horaire et kiné propres à une date : { heure, prat, lig } ; lig : ceux de sa ligne (sinon, déplacée)
   const ligneDe = (d) => lignes.find((l) => l.dates.has(d));
   // Durée et matériel : ceux de la ligne ; matériel d'après le créneau de chaque date, tant qu'il n'a pas été choisi à la main
-  const avec = (x, d) => { const o = place.get(d), l = ligneDe(d); return { ...x, date: d, ...(o ? { heure: o.heure, praticienId: o.prat } : {}), ...(o && l ? { duree: l.duree, materiels: l.mats || matsAuto(d, o.heure, o.prat, l.duree) } : {}) }; };
+  const avec = (x, d) => { const o = place.get(d), l = ligneDe(d); return { ...x, date: jr(d), ...(o ? { heure: o.heure, praticienId: o.prat } : {}), ...(o && l ? { duree: l.duree, materiels: l.mats || matsAuto(jr(d), o.heure, o.prat, l.duree) } : {}) }; };
   let calRef = D.parse(r.date);
-  const pbDate = (x0, d) => {
-    const out = [], x = avec(x0, d), mh = patient ? agMemeHeure({ ...x, type: '', patientId: patient.id, date: d }) : [];
+  // Autres séances de la saisie le même jour (sans celles refusées)
+  const memeJourSaisie = (x0, k) => [...clesDu(jr(k)).filter((y) => y !== k && !refuse.has(y)).map((y) => ({ ...avec(x0, y), k: y })), ...(existe && jr(k) === x0.date ? [{ ...x0, k: '' }] : [])];
+  const pbDate = (x0, k) => {
+    const out = [], x = avec(x0, k), d = x.date, mh = patient ? agMemeHeure({ ...x, type: '', patientId: patient.id, date: d }) : [];
     if (mh.length) out.push(agTexteMemeHeure(mh));
+    const ms = memeJourSaisie(x0, k).filter((y) => y.k < k && agChevauche(x, y)); // signalé sur une seule des deux
+    if (ms.length) out.push('même heure qu’une autre séance (' + ms.map((y) => y.heure).join(', ') + ')');
     const c = agConflits({ ...x, date: d });
     if (c.length) out.push('créneau pris par ' + c.map((y) => `${agLibelleRdv(y)} (${y.heure})`).join(', '));
     const cm = agConflitsMateriel({ ...x, date: d });
@@ -2038,7 +2061,7 @@ ${agMenuHTML(cats, `
     else if (x.heure && !agDansPlages(x.praticienId, d, agMin(x.heure), agMin(x.heure) + x.duree)) out.push('hors horaires du kiné');
     return out;
   };
-  const datesChoisies = () => [...sel].sort();
+  const datesChoisies = () => { const t = (k) => jr(k) + ((place.get(k) || {}).heure || ''); return [...sel].sort((a, b) => t(a).localeCompare(t(b)) || a.localeCompare(b)); };
   const caseJour = (iso, x, ptDates) => {
     const dt = D.parse(iso), dow = dt.getDay(), cls = ['cal-day'];
     if (dow === 0 || dow === 6) cls.push('we');
@@ -2050,8 +2073,9 @@ ${agMenuHTML(cats, `
     const cur = existe && iso === x.date;
     let pb = [];
     if (cur) cls.push('ag-mc-cur');
-    else if (sel.has(iso)) { pb = pbDate(x, iso); cls.push('ag-mc-sel'); if (pb.length) cls.push(refuse.has(iso) ? 'ag-mc-conf' : 'ag-mc-acc'); }
-    const titre = [cur ? 'Ce rendez-vous' : '', D.holidayName(iso), ptDates.has(iso) ? 'Le patient a déjà un rendez-vous ce jour-là' : '', ...pb].filter(Boolean).join(' · ');
+    const ks = clesDu(iso);
+    if (!cur && ks.length) { const kp = ks.filter((k) => pbDate(x, k).length); pb = [...new Set(kp.flatMap((k) => pbDate(x, k)))]; cls.push('ag-mc-sel'); if (kp.length) cls.push(kp.every((k) => refuse.has(k)) ? 'ag-mc-conf' : 'ag-mc-acc'); }
+    const titre = [ks.length > (cur ? 0 : 1) ? `${ks.length + (cur ? 1 : 0)} séances ce jour-là` : '', cur ? 'Ce rendez-vous' : '', D.holidayName(iso), ptDates.has(iso) ? 'Le patient a déjà un rendez-vous ce jour-là' : '', ...pb].filter(Boolean).join(' · ');
     return `<button type="button" class="${cls.join(' ')}" data-iso="${iso}" ${titre ? `title="${esc(titre)}"` : ''}>${dt.getDate()}</button>`;
   };
   const renderCal = () => {
@@ -2080,17 +2104,21 @@ ${agMenuHTML(cats, `
         if (new Date(y, mo, d).getDay() === dow && iso >= D.today() && !(existe && iso === x.date)) ds.push(iso);
       }
       if (!ds.length) return toast('Plus aucun de ces jours à venir dans ce mois.', 'err');
-      if (!existe) { const tous = ds.every((d) => sel.has(d)); return tous && ds.length === sel.size ? toast('Il faut au moins une date.', 'err') : basculerDates(ds, !tous); }
-      if (ds.every((d) => sel.has(d))) {
-        ds.forEach((d) => { sel.delete(d); refuse.delete(d); });
-      } else ds.forEach((d) => sel.add(d));
+      if (!existe) { const tous = ds.every((d) => clesDu(d).length), ks = ds.flatMap(clesDu); return tous && ks.length === sel.size ? toast('Il faut au moins une date.', 'err') : basculerDates(tous ? ks : ds, !tous); }
+      if (ds.every((d) => clesDu(d).length)) ds.flatMap(clesDu).forEach(oublierDate);
+      else ds.forEach((d) => { if (!clesDu(d).length) sel.add(d); });
       verifier();
     });
-    $$('.cal-day', box).forEach((b) => b.onclick = () => {
+    $$('.cal-day', box).forEach((b) => b.onclick = async () => {
       const iso = b.dataset.iso;
       if (existe && iso === lire().date) return;
-      if (sel.has(iso)) { if (!existe && sel.size === 1) return toast('Il faut au moins une date.', 'err'); if (!existe) return basculerDates([iso], false); sel.delete(iso); refuse.delete(iso); }
-      else { if (iso < D.today()) return toast('Cette date est passée.', 'err'); if (!existe) return basculerDates([iso], true); sel.add(iso); }
+      const ks = clesDu(iso);
+      if (ks.length) { if (!existe && sel.size === ks.length) return toast('Il faut au moins une date.', 'err'); if (!existe) return basculerDates(ks, false); ks.forEach(oublierDate); }
+      else {
+        if (iso < D.today() && !await ask({ title: 'Date passée', message: `${esc(capitaliser(D.long(iso)))} est déjà passé.`, ok: 'Mettre quand même', cancel: 'Revenir' })) return;
+        if (!existe) return basculerDates([iso], true);
+        sel.add(iso);
+      }
       verifier();
     });
   };
@@ -2104,8 +2132,8 @@ ${agMenuHTML(cats, `
       if (pb.length) { nConf++; if (!refuse.has(d)) nAcc++; }
       const y = avec(x, d);
       return `<div class="ag-mc-l ${pb.length ? (refuse.has(d) ? 'conf' : 'acc') : 'ok'}">
-          <div class="ag-mc-d"><b>${esc(capitaliser(D.dayShort(d)))}</b>${d.slice(0, 4) !== D.today().slice(0, 4) ? '/' + d.slice(0, 4) : ''} à ${esc(y.heure)}${kines || y.praticienId !== x.praticienId ? ' · ' + esc(nomCourt(P.get(y.praticienId))) : ''}${dureesD ? ` · ${y.duree} min` : ''}${existe ? '' : y.materiels.map((id) => agMateriel(id)).filter(Boolean).map((t) => ` <span class="ag-mat" style="--m:${agCouleurMat(t)}">${esc(t.nom)}</span>`).join('')}
-            ${pb.length ? `<div class="small ag-mc-pb">${esc(pb.join(' ; '))}</div><label class="check small"><input type="checkbox" data-acc="${d}" ${refuse.has(d) ? '' : 'checked'}> <span>Prendre quand même</span></label>` : '<div class="small muted">libre</div>'}${(() => { const mj = type === 'perso' || !patient ? [] : agMemeJour(patient.id, d, r.id); return mj.length ? `<div class="small ag-mj-l ${mj.some((z) => agChevauche(y, z)) ? 'rouge' : ''}">⚠ déjà ce jour-là : ${esc(agTexteMemeJour(mj))}</div>` : ''; })()}</div>
+          <div class="ag-mc-d"><b>${esc(capitaliser(D.dayShort(jr(d))))}</b>${d.slice(0, 4) !== D.today().slice(0, 4) ? '/' + d.slice(0, 4) : ''} à ${esc(y.heure)}${kines || y.praticienId !== x.praticienId ? ' · ' + esc(nomCourt(P.get(y.praticienId))) : ''}${dureesD ? ` · ${y.duree} min` : ''}${existe ? '' : y.materiels.map((id) => agMateriel(id)).filter(Boolean).map((t) => ` <span class="ag-mat" style="--m:${agCouleurMat(t)}">${esc(t.nom)}</span>`).join('')}
+            ${pb.length ? `<div class="small ag-mc-pb">${esc(pb.join(' ; '))}</div><label class="check small"><input type="checkbox" data-acc="${d}" ${refuse.has(d) ? '' : 'checked'}> <span>Prendre quand même</span></label>` : '<div class="small muted">libre</div>'}${(() => { const mj = [...(type === 'perso' || !patient ? [] : agMemeJour(patient.id, jr(d), r.id)), ...memeJourSaisie(x, d)]; return mj.length ? `<div class="small ag-mj-l ${mj.some((z) => agChevauche(y, z)) ? 'rouge' : ''}">⚠ déjà ce jour-là : ${esc(agTexteMemeJour(mj))}</div>` : ''; })()}</div>
           <button type="button" class="btn sm ${pb.length ? 'primary' : ''}" data-placer="${d}" title="Choisir un autre horaire sur le planning de cette semaine">${ico('calplus', 15)}Déplacer</button>
           ${!existe && ds.length === 1 ? '' : `<button type="button" class="icon-btn" data-rm="${d}" title="Retirer cette date">×</button>`}</div>`;
     }).join('') : `<div class="muted small">${existe ? 'Cliquez sur des jours du calendrier pour copier ce rendez-vous à la même heure.' : ''}</div>`;
@@ -2118,43 +2146,36 @@ ${agMenuHTML(cats, `
     if (!av.hidden) { av.innerHTML = `<div class="notice warn"><span><b>${nConf} date${nConf > 1 ? 's' : ''} en conflit</b> sur ${ds.length}.</span> <button type="button" class="btn sm">Voir et déplacer</button></div>`; $('button', av).onclick = voirDates; }
     $$('[data-placer]', box).forEach((b) => b.onclick = () => placer(b.dataset.placer));
     $$('[data-acc]', box).forEach((c) => c.onchange = () => { if (c.checked) refuse.delete(c.dataset.acc); else refuse.add(c.dataset.acc); majDates(); });
-    $$('[data-rm]', box).forEach((b) => b.onclick = () => { if (!existe) return basculerDates([b.dataset.rm], false); sel.delete(b.dataset.rm); refuse.delete(b.dataset.rm); verifier(); });
+    $$('[data-rm]', box).forEach((b) => b.onclick = () => { if (!existe) return basculerDates([b.dataset.rm], false); oublierDate(b.dataset.rm); verifier(); });
   };
   const voirDates = () => { if (existe) return montrer('serie'); montrer('rdv'); choisirOption('dates'); $('#rdvSerieBox', el).scrollIntoView({ block: 'start' }); };
   // Une séance de la série : planning de sa semaine, puis retour ici
   const placer = (d) => {
     const x = lire();
-    agPlacerSurPlanning({ ...avec(x, d), id: '', patientId: patient ? patient.id : '' }, datesChoisies().filter((y) => y !== d).map((y) => avec(x, y)), (c) => {
-      if (c.date !== d && (sel.has(c.date) || (existe && c.date === x.date))) { toast('La série a déjà une séance ce jour-là.', 'err'); return false; }
-      const l = existe ? null : lignes.find((y) => y.dates.has(d)), autre = l && ligneDuJour(D.parse(c.date).getDay());
+    agPlacerSurPlanning({ ...avec(x, d), id: '', patientId: patient ? patient.id : '' }, [...(existe ? [x] : []), ...datesChoisies().filter((y) => y !== d).map((y) => avec(x, y))], (c) => {
+      const l = existe ? null : lignes.find((y) => y.dates.has(d));
       pose = true;
-      if (l && l.dates.size === 1 && (!autre || autre === l)) { Object.assign(l, { date: c.date, heure: c.heure, prat: c.praticienId, sem: 1 }); genererLigne(l, true); trierLignes(); suivreSoins(); dessinerLignes(); }
+      if (l && l.dates.size === 1) { Object.assign(l, { date: c.date, heure: c.heure, prat: c.praticienId, sem: 1 }); genererLigne(l, true); trierLignes(); suivreSoins(); dessinerLignes(); }
       else if (l) {
-        const o = place.get(d), de = o.lig ? d : o.de; // de : date d'origine dans la ligne
-        oublierDate(d); l.dates.add(c.date); sel.add(c.date);
-        place.set(c.date, { heure: c.heure, prat: c.praticienId, ...(de === c.date && c.heure === l.heure && c.praticienId === l.prat ? { lig: true } : de ? { de } : {}) });
+        const o = place.get(d), de = o.lig ? jr(d) : o.de; // de : date d'origine dans la ligne
+        oublierDate(d); const k = cle(c.date); l.dates.add(k); sel.add(k);
+        place.set(k, { heure: c.heure, prat: c.praticienId, ...(de === c.date && c.heure === l.heure && c.praticienId === l.prat ? { lig: true } : de ? { de } : {}) });
         rangerLignes(); dessinerLignes();
       }
-      else { sel.delete(d); refuse.delete(d); place.delete(d); sel.add(c.date); }
-      if (existe &&  (c.heure !== x.heure || c.praticienId !== x.praticienId)) place.set(c.date, { heure: c.heure, prat: c.praticienId });
+      else { oublierDate(d); const k = cle(c.date); sel.add(k); if (k !== c.date || c.heure !== x.heure || c.praticienId !== x.praticienId) place.set(k, { heure: c.heure, prat: c.praticienId }); }
       m.fen.sale = true;
       verifier();
     });
   };
   // Horaire d'une ligne : agenda du kiné à sa première date, puis retour ici ; un autre kiné peut y être choisi
   const placerLigne = (l) => {
-    const x = lire(), d = [...l.dates].sort().find((y) => (place.get(y) || {}).lig) || l.date;
-    agPlacerSurPlanning({ ...avec(x, d), date: d, heure: l.heure, praticienId: l.prat, id: '', patientId: type !== 'perso' && patient ? patient.id : '' }, datesChoisies().filter((y) => y !== d).map((y) => avec(x, y)), (c) => {
-      if (c.date !== d) {
-        const autre = ligneDuJour(D.parse(c.date).getDay());
-        if (c.date < D.today()) { toast('Cette date est passée.', 'err'); return false; }
-        if ((autre && autre !== l) || (sel.has(c.date) && !l.dates.has(c.date))) { toast('Ce jour a déjà sa ligne.', 'err'); return false; }
-      }
+    const x = lire(), k0 = [...l.dates].sort().find((y) => (place.get(y) || {}).lig) || cleDe(l), d = jr(k0);
+    agPlacerSurPlanning({ ...avec(x, k0), date: d, heure: l.heure, praticienId: l.prat, id: '', patientId: type !== 'perso' && patient ? patient.id : '' }, datesChoisies().filter((y) => y !== k0).map((y) => ({ ...avec(x, y), sienne: l.dates.has(y) })), (c) => {
       pose = true;
       Object.assign(l, { heure: c.heure, prat: c.praticienId });
       if (c.date !== d) { l.date = c.date; calRef = D.parse(c.date); if (soins.fin && l.date > soins.fin) soins.fin = ''; appliquerSoins(l); trierLignes(); }
       for (const y of l.dates) if ((place.get(y) || {}).lig) place.set(y, { heure: l.heure, prat: l.prat, lig: true });
-      refuse.delete(c.date);
+      for (const y of l.dates) if (jr(y) === c.date) refuse.delete(y);
       m.fen.sale = true;
       dessinerLignes(); verifier();
     }, true);
@@ -2238,18 +2259,19 @@ ${agMenuHTML(cats, `
     // Conflits restants dans la série : les prendre quand même, ou pas
     const restants = [...(dates.length > 1 ? dates : []), ...extra].filter((d) => !refuse.has(d) && pbDate(x, d).length);
     if (restants.length) {
-      const v = await choice({ title: `${restants.length} séance${restants.length > 1 ? 's' : ''} en conflit`, message: `<ul class="ag-restants">${restants.map((d) => `<li><b>${esc(capitaliser(D.dayShort(d)))} à ${esc(avec(x, d).heure)}</b> : ${esc(pbDate(x, d).join(' ; '))}</li>`).join('')}</ul>`,
+      const v = await choice({ title: `${restants.length} séance${restants.length > 1 ? 's' : ''} en conflit`, message: `<ul class="ag-restants">${restants.map((d) => `<li><b>${esc(capitaliser(D.dayShort(jr(d))))} à ${esc(avec(x, d).heure)}</b> : ${esc(pbDate(x, d).join(' ; '))}</li>`).join('')}</ul>`,
         options: [['tous', 'Prendre quand même', true], ['sans', 'Ne pas les prendre'], ['', 'Revenir']] });
       if (!v) return voirDates();
       if (v === 'sans') { restants.forEach((d) => refuse.add(d)); majDates(); }
     }
     if (dates.length === 1) {
-      const prises = dates.filter((d) => agConflits({ ...x, date: d }).length || agConflitsMateriel({ ...x, date: d }).length);
-      const absent = dates.filter((d) => { const a = agAbsence(x.praticienId, d); return a && !a.remplace; });
-      const doubles = type === 'perso' || !patient || (existe && ['date', 'heure'].every((k) => x[k] === r[k]) && Number(x.duree) === Number(r.duree)) ? [] : agMemeHeure({ ...x, type: '', patientId: patient.id, date: dates[0] });
-      if (doubles.length && !await ask({ title: 'Patient déjà pris à la même heure', message: `<div class="ag-meme-jour rouge" style="margin:0">${ico('bell', 26)}<div><b>${esc(agNomPatient(patient))}</b><span>${esc(capitaliser(D.long(dates[0])))} : ${esc(agTexteMemeJour(doubles))}</span></div></div>`, ok: 'Prendre quand même', cancel: 'Revenir', danger: true, focusCancel: true })) return;
+      const jour = [jr(dates[0])];
+      const prises = jour.filter((d) => agConflits({ ...x, date: d }).length || agConflitsMateriel({ ...x, date: d }).length);
+      const absent = jour.filter((d) => { const a = agAbsence(x.praticienId, d); return a && !a.remplace; });
+      const doubles = type === 'perso' || !patient || (existe && ['date', 'heure'].every((k) => x[k] === r[k]) && Number(x.duree) === Number(r.duree)) ? [] : agMemeHeure({ ...x, type: '', patientId: patient.id, date: jour[0] });
+      if (doubles.length && !await ask({ title: 'Patient déjà pris à la même heure', message: `<div class="ag-meme-jour rouge" style="margin:0">${ico('bell', 26)}<div><b>${esc(agNomPatient(patient))}</b><span>${esc(capitaliser(D.long(jour[0])))} : ${esc(agTexteMemeJour(doubles))}</span></div></div>`, ok: 'Prendre quand même', cancel: 'Revenir', danger: true, focusCancel: true })) return;
       if (prises.length || absent.length) {
-        const d = dates[0], c = agConflits({ ...x, date: d }), a = agAbsence(x.praticienId, d), cm = agConflitsMateriel({ ...x, date: d });
+        const d = jour[0], c = agConflits({ ...x, date: d }), a = agAbsence(x.praticienId, d), cm = agConflitsMateriel({ ...x, date: d });
         const ligne = `<li>${esc(D.dayShort(d))} : ${c.length ? 'créneau pris par ' + esc(c.map((y) => agLibelleRdv(y)).join(', ')) : ''}${cm.length ? (c.length ? ' ; ' : '') + esc(cm.map((y) => y.nom + ' déjà utilisé').join(', ')) : ''}${c.length && a && !a.remplace ? ' ; ' : ''}${a && !a.remplace ? esc(a.texte.toLowerCase()) : ''}</li>`;
         const v = await choice({ title: 'À vérifier', message: `<ul style="margin:0;padding-left:18px">${ligne}</ul>`, options: [['tous', 'Prendre quand même', true], ['', 'Revenir']] });
         if (!v) return;
@@ -2259,7 +2281,7 @@ ${agMenuHTML(cats, `
       if (!garder.length) return toast('Toutes les dates sont marquées « non prises ».', 'err');
     }
     const extraGarder = extra.filter((d) => !refuse.has(d) || !pbDate(x, d).length);
-    const ailleurs = (d) => { const o = place.get(d); if (!o) return { date: d }; const y = avec(x, d); return { date: d, heure: o.heure, praticienId: o.prat, ...(existe ? {} : { duree: y.duree, materiels: y.materiels, matLibre: matLibre(y) || undefined }) }; };
+    const ailleurs = (d) => { const o = place.get(d); if (!o) return { date: jr(d) }; const y = avec(x, d); return { date: jr(d), heure: o.heure, praticienId: o.prat, ...(existe ? {} : { duree: y.duree, materiels: y.materiels, matLibre: matLibre(y) || undefined }) }; };
     // Rendez-vous d'une chronique changé d'horaire : cette semaine seulement, ou les suivantes aussi
     const chroModif = !!chroForm && type !== 'perso' && chroForm.modifie(), rdvBouge = existe && (['date', 'heure', 'praticienId'].some((k) => x[k] !== r[k]) || Number(x.duree) !== Number(r.duree));
     let suivants = false;
@@ -2320,13 +2342,13 @@ ${agMenuHTML(cats, `
       await agEnregistrer();
       const ns = tous.flatMap((t) => Object.values(t.sautes)).filter((y) => !y.startsWith(CH_FERIE)).length;
       toast(`${agNomPatient(patient)} : ${tous.map((t) => chTexte(t.c)).join(' ; ')}${res.c.fin ? ', jusqu’au ' + D.fr(res.c.fin) : ''}.${ns ? ` ${ns} semaine${ns > 1 ? 's' : ''} à placer à la main (onglet Chroniques).` : ''}`, 'ok', [['Annuler le report', () => chRestaurer(av, patient.id)]]);
-      if (!existe) AGV.date = garder[0];
+      if (!existe) AGV.date = jr(garder[0]);
       fini();
       return imprimer(tous.map((t) => t.c.id));
     }
     await agEnregistrer();
-    toast(existe ? (extraGarder.length ? `Rendez-vous enregistré, et ${extraGarder.length} copie${extraGarder.length > 1 ? 's' : ''} à ${x.heure}.` : 'Rendez-vous enregistré.') : garder.length > 1 ? `${garder.length} rendez-vous pris (${D.range(garder[0], garder[garder.length - 1])}).` : `Rendez-vous pris : ${D.dayShort(garder[0])} à ${avec(x, garder[0]).heure}.`, 'ok');
-    if (!existe) AGV.date = garder[0];
+    toast(existe ? (extraGarder.length ? `Rendez-vous enregistré, et ${extraGarder.length} copie${extraGarder.length > 1 ? 's' : ''} à ${x.heure}.` : 'Rendez-vous enregistré.') : garder.length > 1 ? `${garder.length} rendez-vous pris (${D.range(jr(garder[0]), jr(garder[garder.length - 1]))}).` : `Rendez-vous pris : ${D.dayShort(jr(garder[0]))} à ${avec(x, garder[0]).heure}.`, 'ok');
+    if (!existe) AGV.date = jr(garder[0]);
     fini();
     imprimer();
   };
