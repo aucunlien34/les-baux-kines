@@ -1508,7 +1508,7 @@ const capitaliser = (s) => String(s || '').charAt(0).toUpperCase() + String(s ||
 // Fenêtre d'un rendez-vous (nouveau ou existant)
 // ====================================================================
 // serie : séances proposées [{ date, heure, prat }], la première étant r0 ; celles en conflit peuvent être déplacées une par une
-// Nouveau rendez-vous, deux options : « dates » (un ou plusieurs jours, chacun son heure et ses semaines) ou « cher » (chercher un créneau)
+// Nouveau rendez-vous, trois options : « dates » (un ou plusieurs jours), « cher » (trouver un créneau, jour par jour) ou pointer sur le planning
 function ouvrirRdv(r0, { apres, onglet = '', option = 'dates', recherche = {} } = {}) {
   if (r0 && r0.id && fenReprendre('rdv:' + r0.id, onglet)) return;
   const rg = agReglages();
@@ -1552,7 +1552,7 @@ function ouvrirRdv(r0, { apres, onglet = '', option = 'dates', recherche = {} } 
 ${agMenuHTML(cats, `
       <section data-rg-cat="rdv">
       <div class="rdv-haut"><div class="seg" id="rdvType"><button type="button" data-type="patient" class="${type === 'patient' ? 'on' : ''}">Rendez-vous</button><button type="button" data-type="perso" class="${type === 'perso' ? 'on' : ''}">Personnel</button></div>
-      ${existe ? '' : `<div class="rdv-opts" id="rdvOpts"><button type="button" data-opt="dates">${ico('calendar', 18)}<b>Dates et heures</b></button><button type="button" data-opt="cher">${ico('loupe', 18)}<b>Chercher un créneau</b></button><span style="flex:1"></span><button type="button" class="btn sm" data-manuel title="Cocher les créneaux sur le planning">${ico('calplus', 16)}Sur le planning</button></div>`}</div>
+      ${existe ? '' : `<div class="rdv-opts" id="rdvOpts"><button type="button" data-opt="dates">${ico('calendar', 18)}<b>Dates et heures</b></button><button type="button" data-opt="cher">${ico('loupe', 18)}<b>Trouver un créneau</b></button><button type="button" data-manuel title="Ouvre le planning : cliquez les rendez-vous un par un, puis Valider">${ico('calplus', 18)}<b>Pointer sur le planning</b></button></div>`}</div>
       <div class="field" id="rdvBlocPatient" ${type === 'perso' ? 'hidden' : ''}><span>Patient</span><div id="rdvPatient"></div></div>
       <label class="field" id="rdvBlocPerso" ${type === 'perso' ? '' : 'hidden'}><span>Libellé</span><input type="text" id="rdvLibelle" list="rdvLibelles" value="${esc(r.libelle || '')}" placeholder="Réunion, pause déjeuner, formation, personnel…">
         <datalist id="rdvLibelles">${['Réunion', 'Pause déjeuner', 'Formation', 'Personnel', 'Administratif', 'Visites à domicile'].map((x) => `<option value="${x}">`).join('')}</datalist></label>
@@ -1932,7 +1932,8 @@ ${agMenuHTML(cats, `
     m.close();
     AGV.onglet = 'agenda';
     AGV.selection = { slots, patientId: patient ? patient.id : '', duree: lignes[0].duree, materiels: [...matSiens] };
-    if (slots.length) AGV.date = slots[0].date;
+    AGV.date = slots.length ? slots[0].date : lignes[0].date;
+    AGV.prat = lignes[0].prat;
     if (S.view === 'agenda') render(); else go('agenda');
   };
   $$('#rdvType [data-type]', el).forEach((b) => b.onclick = () => {
@@ -2847,12 +2848,12 @@ function bandeauSelection() {
   const sel = AGV.selection, rg = agReglages(), p = agPatient(sel.patientId);
   const durees = [...new Set([...AG_DUREES, Number(sel.duree) || rg.duree])].sort((a, b) => a - b);
   return `<div class="ag-bandeau-sel">
-      <div><b>Prise de rendez-vous</b><span class="aide"> — cliquez les créneaux voulus sur le planning ; un second clic retire le créneau.</span></div>
+      <div><b>Pointez les rendez-vous un par un</b> <span class="small">un second clic retire le rendez-vous</span></div>
       <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px">
         ${p ? `<span class="ag-sel-pat">👤 <b>${esc(agNomPatient(p))}</b> <button class="link-btn small" data-selpat-x>changer</button></span>`
           : `<div class="ag-cherche" style="min-width:240px;max-width:340px"><input type="search" id="selPat" placeholder="Patient : ses rendez-vous ressortiront" autocomplete="off"><div class="ag-resultats" id="selRes" hidden></div></div>`}
         <label class="small">Durée <select id="selDuree" style="width:auto">${durees.map((d) => `<option value="${d}" ${d === Number(sel.duree) ? 'selected' : ''}>${d} min</option>`).join('')}</select></label>
-        <span class="muted small">${sel.slots.length} créneau${sel.slots.length > 1 ? 'x' : ''} coché${sel.slots.length > 1 ? 's' : ''}</span>
+        <span class="muted small">${sel.slots.length} rendez-vous pointé${sel.slots.length > 1 ? 's' : ''}</span>
         <span style="flex:1"></span>
         <button class="btn" data-sel-annuler>Annuler</button>
         <button class="btn primary" data-sel-valider ${sel.slots.length ? '' : 'disabled'}>Valider</button>
@@ -2882,7 +2883,7 @@ function validerSelection() {
     body: `<div class="field"><span>Patient</span><div id="vsPatient"></div></div>
       <div class="grid2" style="margin-top:10px">
         <label class="field" ${rg.motif ? '' : 'hidden'}><span>Motif (facultatif)</span><input type="text" id="vsMotif" placeholder="ex. rééducation genou"></label>
-        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${agCasesMat('data-vmat', sel.materiels)}</div></div>` : '<span></span>'}
+        ${rg.materiels.length ? `<div class="field"><span>Matériel</span><div class="ag-jours">${agChoixMat('data-vmat', sel.materiels)}</div></div>` : '<span></span>'}
       </div>
       <div class="rdv-rythme">
         <label class="field"><span>Séances par semaine</span><output id="vsParSem"></output></label>
