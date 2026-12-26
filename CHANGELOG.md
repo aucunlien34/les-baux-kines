@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2.14.1
+
+- Application mobile : la tuile « Agenda » affiche le nombre de rendez-vous **du kiné actif**, et non de tout le cabinet. Ce nombre et les messages non lus se mettent à jour tant que l’accueil reste ouvert.
+- Changements du jour même : le kiné est prévenu jusqu’à **30 minutes après l’heure du rendez-vous** ; au-delà, ni message ni notification.
+
 ## 2.14.0
 
 **Planning**

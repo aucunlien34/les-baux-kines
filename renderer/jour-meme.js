@@ -13,9 +13,11 @@ const JM = { vu: null, date: '', t: 0, delai: 5000, session: Math.random().toStr
 // ---------------- Planning du jour : avant / après ----------------
 function jmPhoto() {
   const m = new Map();
-  for (const r of agRdvDuJour(D.today())) if (r.type !== 'perso') m.set(r.id, { prat: r.praticienId, heure: r.heure, duree: Number(r.duree) || 0, pat: r.patientId });
+  for (const r of agRdvDuJour(D.today())) if (r.type !== 'perso') m.set(r.id, { prat: r.praticienId, heure: r.heure, pat: r.patientId });
   return m;
 }
+// Rendez-vous prévus aujourd'hui (kine vide : tout le cabinet)
+const jmNb = (kine) => agRdvDuJour(D.today()).filter((r) => agActif(r) && r.type !== 'perso' && (!kine || r.praticienId === kine)).length;
 function jmReprendre() { clearTimeout(JM.t); JM.t = 0; JM.date = D.today(); JM.vu = jmPhoto(); }
 function jmPrevoir() { if (JM.vu && !JM.t) JM.t = setTimeout(() => jmVerifier().catch(() => {}), JM.delai); }
 // Qui a fait le changement : le nom noté sur le rendez-vous, sinon la personne de ce PC
@@ -24,13 +26,13 @@ function jmAuteur(r) {
   return p ? p.id : agMoi();
 }
 // Lignes à envoyer : [{ kine, par, h, texte }]
-function jmDifferences(avant, apres, auj) {
-  const out = [], n = new Date(), mnt = n.getHours() * 60 + n.getMinutes();
-  const fini = (x) => !x || agMin(x.heure) + x.duree <= mnt;
+function jmDifferences(avant, apres, auj, d = new Date()) {
+  const out = [], mnt = d.getHours() * 60 + d.getMinutes();
+  const passe = (x) => !x || mnt - agMin(x.heure) > 30; // heure passée de plus de 30 minutes
   for (const id of new Set([...avant.keys(), ...apres.keys()])) {
     const a = avant.get(id), b = apres.get(id);
     if (a && b && a.prat === b.prat && a.heure === b.heure && a.pat === b.pat) continue;
-    if (fini(a) && fini(b)) continue; // déjà passé : simple mise à jour du planning
+    if (passe(a) && passe(b)) continue;
     const r = AG.rdv.find((x) => x.id === id), par = jmAuteur(r), nom = agNomPatient(agPatient((b || a).pat));
     const dire = (kine, h, texte) => out.push({ kine, par, h, texte: `${h} ${nom} : ${texte}` });
     if (!a) dire(b.prat, b.heure, 'nouveau rendez-vous');

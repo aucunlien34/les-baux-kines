@@ -109,7 +109,7 @@ async function etatMobile(d = {}) {
   try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
-  const agenda = AG ? { aujourdhui: agRdvDuJour(D.today()).length, ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length } : {}) } : null;
+  const agenda = AG ? { aujourdhui: jmNb(''), parKine: Object.fromEntries(agPraticiens().map((t) => [t.id, jmNb(t.id)])), ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length } : {}) } : null;
   const tel = telFiche(d.telephoneId);
   // Toutes les adresses où joindre un PC du cabinet (l'appli hébergée essaie chacune)
   const hotes = [...new Set([...(d.hotes || []), ...pairs.map((p) => p.addr && (/:\d+$/.test(p.addr) ? p.addr : p.addr + ':' + ((S.lan && S.lan.port) || 47812)))].filter(Boolean))];

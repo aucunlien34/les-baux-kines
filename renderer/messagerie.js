@@ -120,7 +120,7 @@ function messagerieMobile(d) {
     case 'msgParticipants': return { participants: parts };
     case 'msgListe': {
       const convs = msgConvs(moi).map((c) => { const der = msgDe(c.id).pop(); return { ...c, nonLus: msgNonLus(c.id, moi), dernier: der ? versMobile(der) : null }; });
-      return { participants: parts, convs, total: convs.reduce((s, c) => s + c.nonLus, 0) };
+      return { participants: parts, convs, total: convs.reduce((s, c) => s + c.nonLus, 0), rdvJour: jmNb(moi === 'secretariat' ? '' : moi) };
     }
     case 'msgConv': {
       const c = msgConvs(moi).find((x) => x.id === d.conv);

@@ -502,10 +502,10 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') { cacheeLe = Date.now(); return; }
   if (!S.etat || S.pages.length) return;
   const haut = S.pile[S.pile.length - 1];
-  // Rouverte après un moment : agenda du jour du kiné, comme au lancement
+  // Rouverte après un moment : menu principal, comme au lancement
   if (haut && monKine() && cacheeLe && Date.now() - cacheeLe > 900000 && [accueil, ecranAgenda].includes(haut[0])) {
     if (HEB) return location.reload(); // dernière version de l'appli
-    if (await charger()) { S.pile = []; aller(accueil); if (monKine()) monAgenda(); }
+    if (await charger()) { S.pile = []; aller(accueil); }
     return;
   }
   if (haut && [ecranAgenda, ecranMessagerie, ecranConversation, ecranRappelsSms].includes(haut[0])) { haut[0](...haut[1]); return; }
@@ -536,7 +536,7 @@ function accueil() {
     ${!HEB && !IOS && /Android/.test(navigator.userAgent) && e.hotes ? `<div class="notice"><b>Nouvelle application Android</b><br>S’ouvre au cabinet sans Tailscale, et ailleurs avec. Installez-la avec Chrome, puis supprimez cette icône.<br><a class="btn primary" id="versWeb" style="margin-top:8px" target="_blank" href="${esc(lienWeb())}">Ouvrir la nouvelle application</a></div>` : lienTailscale() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Tailscale activé, ouvrez cette adresse et ajoutez-la à l’écran d’accueil.<br><a class="btn" id="versTs" style="margin-top:8px" target="_blank" href="${esc(lienTailscale())}">Ouvrir l’adresse valable partout</a></div>` : ''}
     ${e.agenda && e.tel ? `<button class="moi-tel" id="tMoi" style="--c:${esc((monIdentite() || {}).couleur || '')}"><i></i><span>${monIdentite() ? esc(monIdentite().nom) : 'Qui utilise ce téléphone ?'}</span><b>${monIdentite() ? 'Changer' : 'Choisir'}</b></button>` : ''}
     <h2 class="acc-theme">Patients et rendez-vous</h2><div class="tuiles">
-    ${e.agenda ? tuile('tAgenda', 'calendrier', 'Agenda', e.agenda.aujourdhui + ' rendez-vous aujourd’hui') + (crPossible() ? tuile('tCren', 'recherche', 'Trouver un créneau') : '') + tuile('tPat', 'patient', 'Patients') : ''}
+    ${e.agenda ? tuile('tAgenda', 'calendrier', 'Agenda', `<span id="tAgInfo">${nbJour(monKine() && e.agenda.parKine ? e.agenda.parKine[monKine()] || 0 : e.agenda.aujourdhui)}</span>`) + (crPossible() ? tuile('tCren', 'recherche', 'Trouver un créneau') : '') + tuile('tPat', 'patient', 'Patients') : ''}
     ${tuile('tDom', 'maison', 'Soins à domicile', aPourvoir ? `<b class="rouge">${aPourvoir} à pourvoir</b>` : 'Aucun à pourvoir')}
     ${e.agenda ? tuile('tMsg', 'message', 'Messagerie', '<span id="tMsgInfo"></span>') : ''}
     ${e.agenda && e.agenda.rappelsSms !== undefined ? tuile('tSms', 'sms', 'Rappels SMS', e.agenda.smsAttente ? `${e.agenda.smsAttente} en attente` : 'Aucun en attente') : ''}</div>
@@ -1971,10 +1971,13 @@ async function ecranConversation(conv) {
 }
 
 // Nombre de messages non lus (tuile de l'accueil)
+const nbJour = (n) => n + ' rendez-vous aujourd’hui';
+// Accueil resté ouvert : messages et nombre de rendez-vous à jour
+setInterval(() => { if (document.visibilityState === 'visible' && S.etat && !$('#verrou') && S.pile.length && S.pile[S.pile.length - 1][0] === accueil) majTuileMessages(); }, 15000);
 async function majTuileMessages() {
   const el = $('#tMsgInfo');
   if (!el || !M_.moi) return;
-  try { const d = await agApi({ action: 'msgListe', moi: M_.moi }); if ($('#tMsgInfo')) $('#tMsgInfo').innerHTML = d.total ? `<b style="color:var(--danger)">${d.total} message${d.total > 1 ? 's' : ''} non lu${d.total > 1 ? 's' : ''}</b>` : ''; } catch {}
+  try { const d = await agApi({ action: 'msgListe', moi: M_.moi }); if ($('#tAgInfo') && d.rdvJour !== undefined) $('#tAgInfo').textContent = nbJour(d.rdvJour); if ($('#tMsgInfo')) $('#tMsgInfo').innerHTML = d.total ? `<b style="color:var(--danger)">${d.total} message${d.total > 1 ? 's' : ''} non lu${d.total > 1 ? 's' : ''}</b>` : ''; } catch {}
 }
 
 // ---------------- Rappels SMS (téléphone du cabinet) ----------------
