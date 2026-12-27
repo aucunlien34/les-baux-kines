@@ -1180,11 +1180,19 @@ document.addEventListener('keydown', (e) => {
   AGX.frappeLe = Date.now();
   agTrouver(true);
 });
-// Planning au clavier : ← → jour ou semaine d'avant, d'après ; ↓ ou Espace : aujourd'hui. Aussi pendant le pointage ou un déplacement
+// Planning au clavier : ← → jour ou semaine d'avant, d'après ; Espace : aujourd'hui ; ↑ ↓ début, fin de journée (planning Chroniques compris). Aussi pendant le pointage ou un déplacement
 document.addEventListener('keydown', (e) => {
-  const quoi = { ArrowLeft: 'dec', ArrowRight: 'inc', ArrowDown: 'auj', ' ': 'auj' }[e.key], c = e.target;
-  if (!quoi || e.defaultPrevented || e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.isComposing || S.view !== 'agenda' || AGV.onglet !== 'agenda' || $('.overlay:not([hidden])') || $('.menu-tel')) return;
+  const quoi = { ArrowLeft: 'dec', ArrowRight: 'inc', ArrowUp: 'haut', ArrowDown: 'bas', ' ': 'auj' }[e.key], c = e.target, vertical = quoi === 'haut' || quoi === 'bas';
+  if (!quoi || e.defaultPrevented || e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.isComposing || S.view !== 'agenda' || !(AGV.onglet === 'agenda' || (vertical && AGV.onglet === 'chroniques')) || $('.overlay:not([hidden])') || $('.menu-tel')) return;
   if (c.matches && (c.matches('input, textarea, select, [contenteditable]') || (e.key === ' ' && c.matches('button:focus-visible, a:focus-visible, summary')))) return;
+  if (vertical) {
+    const corps = $('#agCorps');
+    if (!corps) return;
+    e.preventDefault();
+    masquerSurvol();
+    corps.scrollTop = quoi === 'haut' ? 0 : corps.scrollHeight;
+    return;
+  }
   const b = $(`#agContenu [data-${quoi}]`);
   if (!b) return;
   e.preventDefault();

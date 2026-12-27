@@ -55,7 +55,10 @@ await ev("$$('.toast button').filter(b=>b.textContent==='Annuler').pop().click()
 // 4. Clavier
 await ev("AGV.date=D.today();AGV.vue='semaine';AGV.prat=K[0];render();document.activeElement.blur()"); await sleep(300);
 await touche('ArrowRight'); await ok('AGV.date===D.addDays(D.today(),7)', '→ : semaine suivante'); await touche('ArrowRight'); await touche('ArrowLeft'); await ok('AGV.date===D.addDays(D.today(),7)', '← : semaine d’avant');
-await touche('ArrowDown'); await ok('AGV.date===D.today()', '↓ : cette semaine');
+await touche(' '); await ok('AGV.date===D.today()', 'Espace : cette semaine');
+const FIN = "$('#agCorps').scrollHeight>$('#agCorps').clientHeight+20&&$('#agCorps').scrollTop>=$('#agCorps').scrollHeight-$('#agCorps').clientHeight-2", DEBUT = "$('#agCorps').scrollTop===0";
+const avantV = await ev('AGV.date'); await touche('ArrowDown'); await ok(FIN, '↓ : fin de journée'); await touche('ArrowUp'); await ok(DEBUT, '↑ : début de journée'); await ok(`AGV.date==='${avantV}'`, '↑ ↓ : le jour ne change pas');
+await ev("AGV.onglet='chroniques';render()"); await sleep(500); await touche('ArrowDown'); await ok(FIN, 'Chroniques, ↓ : fin de journée'); await touche('ArrowUp'); await ok(DEBUT, 'Chroniques, ↑ : début de journée'); await ev("AGV.onglet='agenda';render()"); await sleep(500);
 await ev("AGV.vue='jour';render()"); await touche('ArrowLeft'); await ok('AGV.date===D.addDays(D.today(),-1)', '← : la veille'); await touche(' '); await ok('AGV.date===D.today()', 'Espace : aujourd’hui');
 await clic('#agCherche'); await touche('ArrowRight'); await ok('AGV.date===D.today()', 'dans la recherche : rien ne bouge'); await ev('document.activeElement.blur()');
 await ev("ouvrirRdv({date:LU,heure:'12:00',praticienId:K[0],patientId:ZP[4].id})"); await sleep(400); await clic('[data-manuel]'); await sleep(500);

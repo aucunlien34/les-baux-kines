@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 2.21.1
+
+- **Planning au clavier** : ↑ montre le début de la journée, ↓ la fin (planning Chroniques compris). Espace revient à aujourd’hui.
+
 ## 2.21.0
 
 **Patients**
