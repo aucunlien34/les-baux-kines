@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2.21.2
+
+- **Places par créneau** : clic droit › Ajouter ou Modifier le créneau, avec un matériel en groupe (piscine…) : le nombre de places se choisit pour ce créneau, chaque semaine ou ce jour seulement (les autres semaines ne changent pas). Aussi dans les réglages, par séance.
+- **Matériel « en groupe »** : 5 places par défaut.
+
 ## 2.21.1
 
 - **Planning au clavier** : ↑ montre le début de la journée, ↓ la fin (planning Chroniques compris). Espace revient à aujourd’hui.

@@ -448,11 +448,11 @@ function chPlagesJour(prat, j) {
 function chPlaces(prat, j) {
   const rg = agReglages(), duree = Number(rg.duree) || 30;
   const multi = (rg.multiples || []).filter((x) => x.prat === prat && x.jour === j).map((x) => ({ a: agMin(x.a), b: agMin(x.b), places: Number(x.places) || 1 }));
-  const sc = rg.materiels.flatMap((mt) => (mt.seances || []).filter((s) => (!s.prat || s.prat === prat) && (s.jours || []).includes(j)).flatMap((s) => agLirePlages(s.horaires || '') || []).map(([h0, h1]) => ({ mt, a: agMin(h0), b: agMin(h1) })));
+  const sc = rg.materiels.flatMap((mt) => (mt.seances || []).filter((s) => (!s.prat || s.prat === prat) && (s.jours || []).includes(j)).flatMap((s) => (agLirePlages(s.horaires || '') || []).map(([h0, h1]) => ({ mt, a: agMin(h0), b: agMin(h1), places: agPlacesMat(mt, s) }))));
   let n = 0;
   for (const [a, b] of chPlagesJour(prat, j)) for (let t = a; t + duree <= b; t += duree) {
     const ici = (l) => l.filter((x) => x.a <= t && t < x.b), s = ici(sc);
-    n += Math.max(1, Math.max(0, ...ici(multi).map((x) => x.places), new Set(s.filter((g) => !g.mt.groupe).map((g) => g.mt.id)).size) + s.filter((g) => g.mt.groupe).reduce((k, g) => k + (Number(g.mt.quantite) || 1), 0));
+    n += Math.max(1, Math.max(0, ...ici(multi).map((x) => x.places), new Set(s.filter((g) => !g.mt.groupe).map((g) => g.mt.id)).size) + s.filter((g) => g.mt.groupe).reduce((k, g) => k + g.places, 0));
   }
   return n;
 }
@@ -477,10 +477,10 @@ function renderChroniques(box) {
   const plagesJour = (j) => chPlagesJour(prat, j), places = new Map(jours.map((j) => [j, chPlaces(prat, j)]));
   const taux = chTaux(miens.length, [...places.values()].reduce((a, b) => a + b, 0));
   // Créneaux réservés à un matériel chaque semaine ; en groupe : par ½ heure, avec les places prises par des patients chroniques
-  const seances = (j, l) => rg.materiels.flatMap((mt) => (mt.seances || []).filter((s) => (!s.prat || s.prat === prat) && (s.jours || []).includes(j)).flatMap((s) => agLirePlages(s.horaires || '') || []).flatMap(([h0, h1]) => {
+  const seances = (j, l) => rg.materiels.flatMap((mt) => (mt.seances || []).filter((s) => (!s.prat || s.prat === prat) && (s.jours || []).includes(j)).flatMap((s) => (agLirePlages(s.horaires || '') || []).map((x) => [...x, agPlacesMat(mt, s)])).flatMap(([h0, h1, places]) => {
     const a = agMin(h0), b = agMin(h1), out = [];
     if (!mt.groupe) return [{ mt, a, b }];
-    for (let t = a; t < b; t += rg.duree) out.push({ mt, a: t, b: Math.min(t + rg.duree, b), n: l.filter((c) => (c.materiels || []).includes(mt.id) && agMin(c.heure) < t + rg.duree && t < agMin(c.heure) + Number(c.duree)).length });
+    for (let t = a; t < b; t += rg.duree) out.push({ mt, places, a: t, b: Math.min(t + rg.duree, b), n: l.filter((c) => (c.materiels || []).includes(mt.id) && agMin(c.heure) < t + rg.duree && t < agMin(c.heure) + Number(c.duree)).length });
     return out;
   }));
   const carte = ({ r: c, a, b, lane, n }) => {
@@ -518,7 +518,7 @@ function renderChroniques(box) {
           const pos = (a, b) => `top:${(a - d0) * AG_PX}px;height:${(b - a) * AG_PX}px`;
           return `<div class="ag-col" data-jour="${j}" style="--c:${couleurTitulaire(prat)}">${off.map(([a, b]) => `<div class="ag-off" style="${pos(a, b)}"></div>`).join('')}
             ${multi.map((z) => `<div class="ag-multi" style="${pos(z.a, z.b)}" title="Jusqu’à ${z.places} patients en même temps"><span>×${z.places}</span></div>`).join('')}
-            ${seances(j, l).map((g) => `<div class="ag-grp" style="--m:${agCouleurMat(g.mt)};${pos(g.a, g.b)}" ${g.mt.groupe ? `data-a="${g.a}"` : ''}><span>${esc(g.mt.nom)}${g.mt.groupe ? ` · ${g.n}/${Number(g.mt.quantite) || 1}` : ''}</span></div>`).join('')}
+            ${seances(j, l).map((g) => `<div class="ag-grp" style="--m:${agCouleurMat(g.mt)};${pos(g.a, g.b)}" ${g.mt.groupe ? `data-a="${g.a}"` : ''}><span>${esc(g.mt.nom)}${g.mt.groupe ? ` · ${g.n}/${g.places}` : ''}</span></div>`).join('')}
             ${agLanes(l).map((e) => { const z = multi.find((x) => e.a >= x.a && e.a < x.b); return carte(z && e.n < z.places ? { ...e, n: e.n + 1 } : e); }).join('')}</div>`;
         }).join('')}
       </div></div>
