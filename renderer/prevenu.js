@@ -79,6 +79,9 @@ async function pvSecretariat(r0, moyen, qui = agMoiNom()) {
   if (!agActif(r) && r.annulationId) return aiPrevenu(r.annulationId, r.patientId, !!moyen, qui, moyen);
   if (!agActif(r)) { delete r.absMoyen2; if (moyen) Object.assign(r, { absPrevenu: now, absMoyen: moyen }); else { delete r.absPrevenu; delete r.absMoyen; } }
   else if (moyen) r.depPrevenu = { quand: r.date + r.heure, le: now, moyen, par: qui }; else delete r.depPrevenu;
+  // Rétabli après une annulation annoncée : c'est réglé (ou de nouveau à dire)
+  const m = agActif(r) && r.maintenu;
+  if (m) for (const x of AG.rdv) if (x.maintenu && x.maintenu.id === m.id) { const { fait, faitLe, par, ...nu } = x.maintenu; x.maintenu = moyen ? { ...nu, fait: moyen, faitLe: now, par: qui } : nu; x.maj = now; }
   r.maj = now; r.modifiePar = qui;
   await agEnregistrer();
 }

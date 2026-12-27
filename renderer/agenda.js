@@ -210,7 +210,7 @@ const agAnnulePar = (r) => (r.statut !== 'annule' ? '' : r.annulePar || (r.annul
 // Motif donné par le patient (pour le cabinet : jamais dans un message ni une impression)
 const agMotifAnnul = (r) => (r.statut === 'annule' && r.annuleMotif ? ' : ' + r.annuleMotif : '');
 const agStatutTexte = (r) => AG_STATUTS[r.statut || ''] + ({ patient: ' par le patient', cabinet: ' par le cabinet' }[agAnnulePar(r)] || '');
-function agMarquerAnnules(l, par, qui = agMoiNom(), motif = '') { const now = agNow(); for (const r of l) { Object.assign(r, { statut: 'annule', annulePar: par, annuleLe: now, modifiePar: qui, maj: now }); if (motif) r.annuleMotif = motif; else delete r.annuleMotif; } }
+function agMarquerAnnules(l, par, qui = agMoiNom(), motif = '') { const now = agNow(); for (const r of l) { Object.assign(r, { statut: 'annule', annulePar: par, annuleLe: now, maintenu: null, modifiePar: qui, maj: now }); if (motif) r.annuleMotif = motif; else delete r.annuleMotif; } }
 // Masqués auparavant : à nouveau barrés sur le planning
 const agAnnulesMasques = (date, pratId) => (AGX.jour.get(date) || []).filter((r) => !agActif(r) && r.type !== 'perso' && (r.annulePar || r.annulationId) && r.annuleEfface && (!pratId || r.praticienId === pratId));
 async function agMontrerAnnules(l) {
@@ -239,12 +239,14 @@ async function agRetablir(r) {
   AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
   await agEnregistrer();
   if (S.view === 'agenda') render();
-  toast(prevenu ? 'Rendez-vous rétabli. Le patient a été prévenu de l’annulation : rappelez-le.' : 'Rendez-vous rétabli.', prevenu ? 'alerte' : 'ok');
+  rpCompteurs();
+  toast(prevenu ? 'Rendez-vous rétabli. Le patient avait été averti de l’annulation : il est dans « À prévenir ».' : 'Rendez-vous rétabli.', prevenu ? 'alerte' : 'ok');
 }
 // Icônes « prévenu » (prevenu.js), ou « à prévenir » pour une annulation pas encore annoncée
 function agBadge(r) {
   const l = pvMoyens(r), e = agActif(r) ? null : aiEtatRdv(r);
   if (e && e.appel) return '<span class="ag-aprev" title="Patient pas encore prévenu de l’annulation">à prévenir</span>' + pvIcones(l);
+  if (r.maintenu && !r.maintenu.fait && aiMaintiens().some((x) => x.id === r.maintenu.id)) return '<span class="ag-aprev" title="Rétabli : le patient croit son rendez-vous annulé">à prévenir</span>' + pvIcones(l);
   return pvIcones(l);
 }
 
@@ -1660,17 +1662,27 @@ function masquerSurvol() { const el = $('#agSurvol'); if (el) el.hidden = true; 
 // Écran redessiné sous la souris : l'élément survolé a disparu sans prévenir, sa bulle aussi doit partir
 document.addEventListener('mouseover', (e) => { const el = $('#agSurvol'), d = AGX.survolDe; if (el && !el.hidden && d && !(d.isConnected && d.contains(e.target))) masquerSurvol(); });
 // Nom d'un patient, partout où il est affiché : un clic ouvre sa fiche ; la fermer ramène là d'où l'on vient
-const agNomLien = (p, texte = '') => { const t = esc(texte || (p ? agNomPatient(p) : '')); return p && p.id ? `<b class="nom-p" data-nomp="${esc(p.id)}" title="Fiche du patient">${t}</b>` : `<b>${t}</b>`; };
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('[data-nomp]'), p = b && AG && agPatient(b.dataset.nomp);
-  if (!p) return;
+// Numéros et e-mail du patient, au survol. quoi : 'sms' (le portable), 'tel' (ses numéros), 'mail', '' (tout)
+function agContactTitre(p, quoi = '') {
+  if (!p) return '';
+  const tels = [...new Set([p.tel, p.tel2].filter(Boolean))].map(agTel).join(' · '), mail = String(p.email || '').trim();
+  return quoi === 'sms' ? agTel(rpMobile(p)) || tels || 'Pas de téléphone' : quoi === 'tel' ? tels || 'Pas de téléphone' : quoi === 'mail' ? mail || 'Pas d’e-mail' : [tels || 'Pas de téléphone', mail || 'Pas d’e-mail'].join('\n');
+}
+// Date d'un rendez-vous : un clic l'ouvre, le fermer ramène d'où l'on vient
+const agRdvLien = (r, texte, p = agPatient(r && r.patientId)) => (r && r.id ? `<span class="rdv-l" role="button" tabindex="0" data-rdvo="${esc(r.id)}" title="${esc(agContactTitre(p, 'tel'))}">${esc(texte)}</span>` : esc(texte));
+const agNomLien = (p, texte = '') => { const t = esc(texte || (p ? agNomPatient(p) : '')); return p && p.id ? `<b class="nom-p" data-nomp="${esc(p.id)}" title="${esc(agContactTitre(p))}">${t}</b>` : `<b>${t}</b>`; };
+const agOuvrirLien = (e) => {
+  const b = AG && e.target.closest && e.target.closest('[data-nomp], [data-rdvo]'), p = b && b.dataset.nomp && agPatient(b.dataset.nomp), r = b && b.dataset.rdvo && AG.rdv.find((x) => x.id === b.dataset.rdvo);
+  if (!p && !r) return;
   e.preventDefault(); e.stopPropagation();
   masquerSurvol();
   const avant = fenHaut();
-  ouvrirPatient(p, { onglet: 'fiche' });
+  if (r) ouvrirRdv(r); else ouvrirPatient(p, { onglet: 'fiche' });
   const f = fenHaut();
   if (f && f !== avant) f.retour = true;
-}, true);
+};
+document.addEventListener('click', agOuvrirLien, true);
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-rdvo]')) agOuvrirLien(e); }, true);
 const capitaliser = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 
 // Rendez-vous d'une fenêtre masquée, pas encore pris : « en attente » sur le planning ; un clic rouvre la fenêtre
@@ -2554,7 +2566,7 @@ ${agMenuHTML(cats, `
       delete cur.matLibre;
       Object.assign(cur, champs, { date: x.date, statut, modifiePar: agMoiNom(), maj: now });
       agRappelAZero(cur, avant);
-      if (AI_CHAMPS.some((k) => k in cur) && aiOublier(cur)) toast('Le patient a été prévenu de l’annulation : rappelez-le.', 'alerte');
+      if (AI_CHAMPS.some((k) => k in cur) && aiOublier(cur)) toast('Le patient avait été averti de l’annulation : il est dans « À prévenir ».', 'alerte');
       if (chroModif) {
         const rdvModif = rdvBouge || champs.note !== (r.note || '') || champs.motif !== (r.motif || '');
         // Garde ce rendez-vous tel qu'il vient d'être modifié, à la place de celui recréé la même semaine

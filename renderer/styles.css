@@ -202,7 +202,8 @@ table.list { width: 100%; min-width: 760px; border-collapse: collapse; backgroun
 /* ---------- Modale ---------- */
 .overlay { position: fixed; inset: 0; background: rgba(30, 25, 18, .42); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
 .modal { background: var(--surface); border-radius: 14px; width: min(760px, 100%); max-height: calc(100vh - 32px); min-height: 0; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .25); }
-.modal.wide { width: min(920px, 100%); height: calc(100vh - 32px); }
+.modal.wide { width: min(920px, 100%); }
+.modal:has(iframe) { height: calc(100vh - 32px); }
 .modal header { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
 .modal header h2 { margin: 0; font-family: Georgia, serif; font-size: 19px; }
 .modal header, .modal footer { flex: none; }
@@ -859,7 +860,6 @@ body.sombre .ch-quand { color: #f0cf94; }
 .ch-grille { user-select: none; }
 
 /* Absence imprévue : annuler une période de soins */
-.ai-ops { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .ai-dh { display: flex; gap: 8px; }
 .ai-dh > * { flex: 1; min-width: 0; }
 .ai-tete { margin: 10px 0 6px; }
@@ -966,7 +966,7 @@ body.sombre .msg-de { color: color-mix(in srgb, var(--c) 50%, #fff); }
 @keyframes brille { 50% { box-shadow: 0 0 0 5px rgba(224, 123, 0, .55), 0 0 18px rgba(224, 123, 0, .6); } }
 @media (prefers-reduced-motion: reduce) { .btn.brille { animation: none; } }
 .btn .nav-nb { top: -7px; right: -7px; }
-.rg-fiche { grid-template-columns: 220px minmax(0, 1fr); min-height: 440px; }
+.rg-fiche { grid-template-columns: 220px minmax(0, 1fr); min-height: 0; }
 .rg-nb { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .rg-fiche .pm-nav button { width: 100%; }
 @media (max-width: 860px) { .rg-fiche { grid-template-columns: minmax(0, 1fr); min-height: 0; } .rg-fiche .pm-nav button { width: auto; } }
@@ -1061,8 +1061,10 @@ td.ag-plus { width: 1%; text-align: right; }
 .rp-compteur.plein { background: var(--warn-soft); border-color: var(--warn); }
 .rp-compteur.plein .rp-jauge i { background: var(--warn); }
 
-/* Notifications : jamais sur les boutons d'une fenêtre ouverte */
-body:has(.overlay:not([hidden])) .toasts { bottom: 92px; }
+/* Notifications : le clic passe au travers (sauf sur leurs boutons) ; avec une fenêtre ouverte, en bas au centre, loin de ses boutons */
+.toasts { pointer-events: none; }
+.toast button { pointer-events: auto; }
+body:has(.overlay:not([hidden])) .toasts { left: 50%; right: auto; bottom: 14px; transform: translateX(-50%); width: max-content; align-items: center; }
 
 /* ---------- 2.8.0 : horaires libres, séries fixes, fin de traitement, mots des messages ---------- */
 .sync-badge:not([hidden]) + .fen-m { margin-left: 0; }
@@ -1347,8 +1349,6 @@ body.sombre .ag-cal, body.sombre button.ag-plus { background: var(--surface-2); 
 .ag-survol .ag-sv-tel { font-size: 18px; line-height: 1.4; }
 .ag-survol .ag-sv-tel .muted { font-size: 14px; font-weight: 400; }
 /* Annulations (formulaire et suivi dans une fenêtre), patient prévenu dans la fiche du rendez-vous */
-.ai-ops .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.ai-ops select { width: auto; max-width: 220px; }
 .as-t { width: 100%; border-collapse: collapse; }
 .as-t th { padding: 6px 4px 0; font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; white-space: nowrap; }
 .as-t td { padding: 7px 6px; vertical-align: middle; }
@@ -1366,7 +1366,6 @@ body.sombre .ag-cal, body.sombre button.ag-plus { background: var(--surface-2); 
 .rdv-pv-e { gap: 6px 8px; }
 #rdvAnnulDit:not(:empty) { margin-top: 8px; }
 .notice.warn .pv-sec { border-left-color: currentColor; }
-body.sombre .ai-ops .btn.on { background: #2c7579; border-color: #2c7579; }
 body.sombre .as-x { color: #c3cccf; }
 body.sombre .as-x.on, body.sombre .as-x:not(:disabled):hover { color: #ffb5aa; border-color: #ffb5aa; }
 
@@ -1452,3 +1451,13 @@ footer:has(.an-ok) { align-items: flex-end; }
 .ms-prop button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); font-size: 12.5px; }
 .ms-prop button.on, .ms-prop button:hover { background: var(--accent-soft); }
 .ms-prop b { flex: none; color: var(--accent); }
+
+/* 2.20.0 : date d'un rendez-vous, cliquable */
+.rdv-l { cursor: pointer; }
+.rdv-l:hover, .rdv-l:focus-visible { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 2.20.0 : grandes fenêtres à la hauteur de leur contenu (haut placé par fenPlacer) ; pied sans bouton visible : retiré */
+.overlay:has(> .modal.wide) { align-items: flex-start; }
+.modal.wide .body { min-height: min(180px, 40vh); }
+.modal.wide .body:has(.ag-resultats:not([hidden]):not(:empty)) { min-height: min(440px, 100vh - 190px); }
+.modal footer:not(:has(> :not([hidden], span:empty))) { display: none; }

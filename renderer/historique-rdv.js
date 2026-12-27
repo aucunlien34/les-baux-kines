@@ -82,6 +82,7 @@ function hiLignes(r) {
   else if ((rpRetire(r) || rpEfface(r)) && r.rappelClasseLe) ligne(r.rappelClasseLe, 'corbeille', 'Rappel retiré', '', r.rappelTraitePar);
   if (r.depPrevenu) ligne(r.depPrevenu.le, r.depPrevenu.moyen === 'pers' ? 'patient' : 'appel', h.some((x) => x.q === 'dep' && x.le <= r.depPrevenu.le) ? 'Prévenu du déplacement' : 'Prévenu du rendez-vous', hiMoyen(r.depPrevenu.moyen) + (r.depPrevenu.quand !== r.date + r.heure ? `, pour le ${lrDate(r.depPrevenu.quand.slice(0, 10))} à ${r.depPrevenu.quand.slice(10)}` : ''), r.depPrevenu.par, { genre: 'ok' });
   for (const v of aiVoix(r)) ligne(r.absPrevenu, v === 'pers' ? 'patient' : 'appel', 'Prévenu de l’annulation', hiMoyen(v), r.modifiePar, { genre: 'ok' });
+  if (r.maintenu && r.maintenu.fait) ligne(r.maintenu.faitLe, r.maintenu.fait === 'sans' ? 'corbeille' : r.maintenu.fait === 'pers' ? 'patient' : 'appel', r.maintenu.fait === 'sans' ? 'Patient non prévenu du maintien' : 'Prévenu du maintien', r.maintenu.fait === 'sans' ? 'choix du cabinet' : hiMoyen(r.maintenu.fait), r.maintenu.par, { genre: r.maintenu.fait === 'sans' ? '' : 'ok' });
   if (r.absSans) ligne(r.absSans, 'calx', 'Patient non prévenu', 'choix du cabinet', r.modifiePar);
   for (const e of hiEnvois(r)) {
     const mail = e.type === 'mail', fait = mail ? e.rappelMail : e.rappelSms, echec = e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3);

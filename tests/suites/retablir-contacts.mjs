@@ -1,0 +1,36 @@
+// Rétablir un rendez-vous annulé : à prévenir seulement si le patient avait été averti ; Rappels : numéros et e-mail au survol, rendez-vous ouvert d'un clic
+import { ev, shot, ok, sleep, clic, touche, fermerTout, sansDebord, bilan } from '../harnais.mjs';
+const R = (id) => `AG.rdv.find(r=>r.id==='${id}')`, noms = "rpTaches().map(x=>x.nom.split(' ')[0]+':'+x.groupe.cle+':'+x.cat).sort().join()", retablir = async (id) => { await ev(`agRetablir(${R(id)})`); await sleep(300); };
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];AG.supprimes={};const A=S.data.settings.agenda;A.horaires={};A.creneaux=[];A.jours=[0,1,2,3,4,5,6];S.data.absences=[];S.data.contrats=[];
+window.K=agPraticiens().map(t=>t.id);window.z_env=[];api.mailSend=async(x)=>{z_env.push(x);return{ok:true}};
+S.data.settings.rappels={...rpReglages(),sms:true,mail:false,delai:1,smsHeure:'23:59',smsSoir:'',tel:'0465710000'};S.data.settings.rappelsMail={actif:false,host:'smtp.x',from:'a@b.fr'};
+AG.patients.forEach(p=>{p.tel='';p.tel2='';p.email='';p.sansRappel=false;p.chronique=false});window.ZP=AG.patients;
+['Alpha','Bravo','Charly','Delta','Echo','Fox','Golf'].forEach((n,i)=>{ZP[i].nom=n;ZP[i].prenom='Test';ZP[i].tel='063998000'+i});ZP[0].tel2='0490112233';ZP[0].email='alpha@example.com';ZP[3].email='delta@example.com';
+window.AB=D.addDays(D.today(),10);const vieux='2026-01-01T08:00:00.000Z',mk=(id,i,date,heure)=>({id,praticienId:K[0],patientId:ZP[i].id,type:'',date,heure,duree:30,motif:'',note:'',statut:'',materiels:[],creeLe:vieux,creePar:'Secrétariat',maj:vieux});
+for(let i=0;i<7;i++)AG.rdv.push(mk('a'+i,i,AB,agHm(540+30*i)));AG.rdv.push(mk('b0',0,D.addDays(AB,1),'09:00'));
+JM.delai=300;agIndex();await persist();await agEnregistrer();AGV.date=AB;AGV.vue='semaine';AGV.prat=K[0];go('agenda');render();
+window.ann=(ids,moyens)=>aiAnnulerRdvs(ids.map(i=>AG.rdv.find(r=>r.id===i)),{genre:'annulation',moyens},'x');
+await ann(['a0','b0'],{[ZP[0].id]:['sms']});await ann(['a1'],{[ZP[1].id]:[]});await ann(['a2'],{[ZP[2].id]:['sms']});await ann(['a3'],{[ZP[3].id]:['tel']});await ann(['a4'],{[ZP[4].id]:['sms']});await ann(['a6'],{[ZP[6].id]:['sms']});
+agMarquerAnnules([${R('a5')}],'patient');AG.envois.push({id:'enP',type:'sms',patientId:ZP[5].id,patientNom:'FOX Test',tel:'0639980005',texte:'x',le:agNow(),maj:agNow(),genre:'annulation',pourRdv:'a5'});
+await rpMarquer([AG.envois.find(e=>e.patientId===ZP[4].id).id],'sms');await rpMarquer([AG.envois.find(e=>e.patientId===ZP[6].id).id],'sms');AG.envois.find(e=>e.patientId===ZP[6].id).rappelSmsEtat='nonrecu';render()})()`); await sleep(1200);
+
+// 1. Pas averti : rien à lui dire
+await retablir('a0'); await ok("AG.envois.filter(e=>e.patientId===ZP[0].id).length===1&&AG.envois.find(e=>e.patientId===ZP[0].id).nb===1&&!AG.envois.find(e=>e.patientId===ZP[0].id).texte.includes(aiJour(AB))", 'un sur deux rétabli : le message en attente ne cite plus que l’autre'); await retablir('b0');
+await retablir('a1'); await retablir('a2'); await retablir('a5'); await retablir('a6'); await ok("rpTaches().length===0&&rpAPrevenir()===0&&AG.envois.filter(e=>!e.rappelSms).length===0||" + noms, 'pas averti (à appeler, SMS en attente, SMS non reçu) : rien dans « À prévenir »'); await ok("!$('.ag-aprev')&&!/[1-9]/.test($('[data-rappels]').textContent)", 'planning : aucun « à prévenir »');
+
+// 2. Averti : à prévenir que c'est maintenu
+await retablir('a3'); await ok("/À prévenir/.test($$('.toast').pop().innerText)", 'notification'); await retablir('a4'); await ok(`${noms}==='DELTA:maintien:tel,ECHO:maintien:tel'&&rpAPrevenir()===2||${noms}`, 'averti par téléphone ou par SMS : « Rendez-vous maintenus »'); await ok("$$('.ag-aprev').length===2", 'planning : « à prévenir »'); await shot('01-planning');
+await ev('ouvrirRappels()'); await sleep(900); await shot('02-maintenus'); await ok("/Rendez-vous maintenus/.test($('.rp-plier').innerText)&&$$('.rp-l').length===2", 'groupe'); await sansDebord('sans débordement');
+await ev("$$('.toast').forEach(t=>t.remove())"); await clic("[data-rpa^=\"sms|tel|\"]:not(:disabled)"); await sleep(600); await ok("(()=>{const e=AG.envois.filter(e=>e.maintien);return e.length===1&&/maintenu/.test(e[0].texte)&&rpTaches().length===2&&rpTaches().filter(x=>x.groupe.cle==='maintien'&&x.cat==='sms').length===1})()", 'SMS : message « maintenu » en attente, une seule ligne');
+await ev("(async()=>{const e=AG.envois.find(e=>e.maintien);await rpMarquer([e.id],'sms');e.rappelSmsEtat='nonrecu';rpCompteurs()})()"); await sleep(500); await ok("rpTaches().filter(x=>x.type==='maintien').length===2&&rpTaches().some(x=>/échec/.test(x.etat))", 'SMS non reçu : de nouveau à annoncer'); await ev("AG.envois.find(e=>e.maintien).rappelSmsEtat='recu';rpCompteurs()"); await sleep(300); await ok("rpTaches().length===1", 'SMS reçu : réglé');
+await clic('.rp-l [data-rpa^="pers|"]'); await sleep(500); await ok("rpTaches().length===0&&AG.rdv.some(r=>r.maintenu&&r.maintenu.fait==='pers')", 'prévenu en personne : réglé'); await ev("[...$$('.toast button')].filter(b=>/Annuler/.test(b.innerText)).pop().click()"); await sleep(500); await ok("rpTaches().length===1", '« Annuler » le remet'); await ev("$$('.toast').forEach(t=>t.remove())"); await clic('.rp-l [data-rpa^="pers|"]'); await sleep(500);
+await clic('[data-rg="historique"]'); await sleep(500); await shot('03-archive'); await ok("/Rendez-vous maintenus/.test($('#rpHisto').innerText)&&$$('#rpHisto .rp-l').filter(t=>t.dataset.gr==='maintien').length===2", 'archive : même groupe'); await fermerTout();
+await ev("(async()=>{window.OP=(await ann(['a4'],{[ZP[4].id]:['tel']})).op;render()})()"); await sleep(500); await ok(`!${R('a4')}.maintenu&&rpTaches().length===0`, 'annulé à nouveau : plus rien à maintenir'); await ev("aiRetablir(OP,false,'x').then(r=>{window.z_r=aiBilan(r);render()})"); await sleep(600); await ok("rpTaches().length===1&&/ajouté à « À prévenir »/.test(z_r.join())||z_r", 'absence rétablie sans écrire : à prévenir aussi');
+
+// 3. Survol et clic
+await ev("(async()=>{await ann(['a0'],{[ZP[0].id]:[]});render();ouvrirRappels()})()"); await sleep(1000); const l = "$$('.rp-l').find(t=>/ALPHA/.test(t.innerText))", t = (s) => `${l}.querySelector('${s}').title`;
+await ok(`${t('.rdv-l')}==='06 39 98 00 00 · 04 90 11 22 33'||${t('.rdv-l')}`, 'date : ses numéros'); await ok(`${t('[data-nomp]')}==='06 39 98 00 00 · 04 90 11 22 33\\nalpha@example.com'||${t('[data-nomp]')}`, 'nom : numéros et e-mail');
+await ok(`${t('[data-rpa^="sms|"]')}.startsWith('06 39 98 00 00 · ')&&${t('[data-rpa^="tel|"]')}.startsWith('06 39 98 00 00 · 04 90 11 22 33')&&${t('[data-rpa^="mail|"]')}.startsWith('alpha@example.com')`, 'icônes : portable, numéros, e-mail');
+await ev(`${l}.querySelector('.rdv-l').click()`); await sleep(700); await ok("FEN.length===2&&fenHaut().nav.cle==='rdv:a0'", 'clic sur la date : le rendez-vous s’ouvre'); await shot('04-rdv'); await touche('Escape'); await sleep(400); await ok("FEN.length===1&&fenHaut().nav.cle==='rappels'", 'fermé : retour aux rappels');
+await clic('[data-rg="historique"]'); await sleep(400); await ev("$('#rpHisto .rdv-l').click()"); await sleep(600); await ok("FEN.length===2&&/^rdv:/.test(fenHaut().nav.cle)", 'archive : aussi'); await fermerTout();
+bilan();

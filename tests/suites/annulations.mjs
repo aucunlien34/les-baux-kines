@@ -37,8 +37,7 @@ for (const i of [2, 3]) await clic(`(document.querySelector('[data-lp="'+ZP[${i}
 await clic('[data-asenv="tel"]'); await sleep(400); await ok(`${R('r2')}.absMoyen==='tel'&&${R('r3')}.absMoyen==='tel'&&aiAAppeler()===1`, 'cochés : prévenus par téléphone'); await shot('02-coches');
 await ev("[...document.querySelectorAll('.toast button')].filter(b=>/Annuler/.test(b.innerText)).pop().click()"); await sleep(500); await ok('aiAAppeler()===3', '« Annuler » remet les deux');
 await clic('[data-asimp]'); await sleep(400); await ok('z_pdf.length===1', 'liste imprimée');
-await clic('[data-aineuf]'); await sleep(300); await ok("FEN.length===1&&!$('#aiForm').hidden&&$('#asCorps').hidden&&!$$('[data-air]').length", 'nouvelle annulation, sans changer de fenêtre');
-await clic('[data-aiop]'); await sleep(300); await ok("$$('[data-lp]').length===4", 'annulation récente'); await fermerTout();
+await ok("!$('#aiOps')&&!$('[data-aiop]')&&!/Récentes/.test($('.modal').innerText)", 'suivi : plus d’annulations récentes en haut'); await fermerTout(); await ev("ouvrirAbsenceImprevue()"); await sleep(400); await ok("!$('#aiForm').hidden&&!/Récentes/.test($('.modal').innerText)&&$('.modal .body').firstElementChild.offsetParent===null", 'nouvelle annulation : le formulaire directement'); await shot('02b-annulation'); await fermerTout();
 
 // 5. À prévenir : secrétariat à la place de « Traité »
 await ev("ouvrirRappels()"); await sleep(700); await clic('[data-rpc="tel"]');

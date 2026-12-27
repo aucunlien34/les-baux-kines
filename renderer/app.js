@@ -599,11 +599,26 @@ document.addEventListener('keydown', (e) => {
   ok.click();
 });
 
+// Grande fenêtre : à la hauteur de son contenu, centrée à l'ouverture. Ensuite le haut ne descend plus : les onglets restent sous la souris
+function fenPlacer(ov) {
+  const md = ov.querySelector('.modal'), debut = Date.now();
+  let haut = null, ecran = innerHeight;
+  const placer = () => {
+    const h = md.offsetHeight;
+    if (!h) return; // masquée
+    const reste = Math.max(0, innerHeight - 32 - h);
+    haut = haut === null || ecran !== innerHeight || Date.now() - debut < 400 ? Math.round(reste / 2) : Math.min(haut, reste);
+    ecran = innerHeight;
+    md.style.marginTop = haut + 'px';
+  };
+  new ResizeObserver(placer).observe(md);
+  placer();
+}
 function modal({ title, body, footer = '', wide = false, onClose, nav = null, boite = false, saisie = false, lieu = null, patient = '' }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${wide === 'xl' ? 'xl' : ''}">
-    <header>${boite ? '' : `<span class="fen-nav" hidden><button type="button" class="icon-btn" data-prec title="Précédent (Alt + ←)" aria-label="Précédent">${ico('retour', 17)}</button><button type="button" class="icon-btn" data-suiv title="Suivant (Alt + →)" aria-label="Suivant">${ico('retour', 17)}</button></span>`}<h2 ${patient ? `data-nomp="${esc(patient)}" title="Fiche du patient"` : ''}>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
+    <header>${boite ? '' : `<span class="fen-nav" hidden><button type="button" class="icon-btn" data-prec title="Précédent (Alt + ←)" aria-label="Précédent">${ico('retour', 17)}</button><button type="button" class="icon-btn" data-suiv title="Suivant (Alt + →)" aria-label="Suivant">${ico('retour', 17)}</button></span>`}<h2 ${patient ? `data-nomp="${esc(patient)}" title="${esc(agContactTitre(agPatient(patient)))}"` : ''}>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
     <div class="body">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
   // Une seule croix : le bouton « Fermer » du bas est remplacé par celle du haut
   const bas = [...ov.querySelectorAll('footer [data-c]')].find((b) => b.textContent.trim() === 'Fermer');
@@ -636,6 +651,7 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
     else b.insertAdjacentHTML('afterbegin', ico(x[1]));
   });
   document.body.appendChild(ov);
+  if (wide) fenPlacer(ov);
   FEN.push(f);
   if (!boite && !HIST.gel) fenHistAjouter(f);
   fenArbitrer(f);

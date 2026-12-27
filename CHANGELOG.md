@@ -1,5 +1,22 @@
 # Nouveautés
 
+## 2.20.0
+
+**Rappels**
+- **Au survol** : la date, l’icône SMS et l’icône téléphone donnent le numéro du patient, l’icône e-mail son adresse, son nom les deux.
+- Un clic sur la date **ouvre le rendez-vous** ; le fermer ramène aux rappels.
+
+**Rendez-vous annulé puis rétabli**
+- Patient **pas averti** de l’annulation : il n’est plus « à prévenir », et le message en attente est retiré.
+- Patient **averti** : il entre dans « À prévenir », groupe « Rendez-vous maintenus », jusqu’à ce que ce soit réglé.
+
+**Annulation**
+- La liste des annulations récentes, en haut de la fenêtre, est retirée : elles sont dans « Rappels ».
+
+**Fenêtres**
+- Les grandes fenêtres prennent la **hauteur de leur contenu** : le bouton de validation est juste sous la saisie. D’un onglet à l’autre, le haut de la fenêtre ne redescend pas.
+- Les notifications ne recouvrent plus les boutons d’une fenêtre : elles s’affichent en bas au centre, et le clic passe au travers.
+
 ## 2.19.0
 
 **Rappels › À prévenir**

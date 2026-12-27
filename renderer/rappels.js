@@ -253,7 +253,7 @@ function rpDemarrer() {
 
 // ---------------- Fenêtre « Rappels » (PC) ----------------
 // Patients à prévenir : rappels impossibles et annulations pas encore annoncées
-const rpAPrevenir = () => rpNonAvertis().length + aiAAppeler();
+const rpAPrevenir = () => rpNonAvertis().length + aiAAppeler() + aiMaintiens().length;
 // SMS reçu (accusé de réception) pour ce rendez-vous
 function rpSmsRecu(r) {
   if (r.type === 'perso') return false;
@@ -585,6 +585,8 @@ function rpHistorique(jours) {
   // Soins annulés (absence imprévue) : patients qui restent à appeler, ou prévenus par téléphone
   for (const o of aiOperations()) if (o.le.slice(0, 10) >= debut) for (const g of o.patients) if (g.etat.sans || g.etat.main)
     out.push({ tri: agLocal(o.le).slice(0, 16), op: o.op, annules: g.rdvs, p: g.p, nom: agNomPatient(g.p), ...(g.etat.main ? { moyens: voix(g) } : {}), genre: g.etat.main ? 'traite' : 'efface', etat: g.etat.texte, detail: `annulation de ${g.rdvs.length} rendez-vous (${agNomPrat(o.prat)})` });
+  // Rendez-vous rétabli : patient prévenu à la main que c'est maintenu, ou laissé sans nouvelle
+  for (const r of AG.rdv) { const m = r.maintenu, p = m && m.fait && agLocal(m.faitLe).slice(0, 10) >= debut && agPatient(r.patientId); if (p) out.push({ tri: agLocal(m.faitLe).slice(0, 16), r, p, nom: agNomPatient(p), cle: 'maintien', maintien: true, genre: m.fait === 'sans' ? 'efface' : 'traite', ...(m.fait === 'sans' ? {} : { moyens: [m.fait] }), etat: m.fait === 'sans' ? 'Non prévenu (choix du cabinet)' : 'Prévenu ' + hiMoyen(m.fait), detail: `rendez-vous maintenu, ${D.dayShort(r.date)} ${r.heure}${m.par ? ', par ' + m.par : ''}` }); }
   for (const x of out) if (!x.moyens) x.moyens = [{ efface: 'corb', echec: 'echec', non: 'non' }[x.genre] || (x.envoi ? x.envoi.type : x.cle)];
   return out.filter((x) => !rpPurge(x)).sort((a, b) => b.tri.localeCompare(a.tri));
 }
@@ -613,14 +615,14 @@ const RPH_FILTRES = [['tous', 'Tout', ''], ['sms', 'SMS', 'sms'], ['mail', 'E-ma
 const rpCleHisto = (x) => (x.envoi ? 'e|' + x.envoi.id : x.annules ? 'a|' + x.op + '|' + x.annules[0].patientId : x.cle + '|' + x.r.id);
 function rpRenderHisto(box) {
   // Un échec encore à régler est dans « À prévenir », pas ici
-  const reste = new Set(rpTaches().map((x) => (x.type === 'rappel' ? 'r|' + x.r.id : x.op ? 'a|' + x.op + '|' + (x.p || {}).id : 'e|' + x.e.id)));
+  const reste = new Set(rpTaches().map((x) => (x.type === 'rappel' ? 'r|' + x.r.id : x.type === 'maintien' ? x.cle : x.op ? 'a|' + x.op + '|' + (x.p || {}).id : 'e|' + x.e.id)));
   const attend = (x) => x.genre === 'echec' && reste.has(x.r ? 'r|' + x.r.id : x.envoi && x.envoi.annulation && !x.envoi.maintien ? 'a|' + x.envoi.annulation + '|' + x.envoi.patientId : 'e|' + (x.envoi || {}).id);
   const tous = rpHistorique(RPH.jours).filter((x) => !attend(x)), q = norm(RPH.q).trim(), auj = D.today(), ops = rpOps();
   const du = (x, g) => g === 'tous' || x.moyens.includes(g), nb = (g) => tous.filter((x) => du(x, g)).length;
   const l = tous.filter((x) => du(x, RPH.genre) && (!q || norm(x.nom).includes(q)));
   const icone = (c) => (c === 'corb' ? ico('corbeille', 16) : c ? pvIcone(c, '', 16) : '');
   const max = 600, rg = rpReglages(), groupes = new Map();
-  l.forEach((x, i) => { const g = rpGroupe({ op: x.op || (x.envoi || {}).annulation, e: x.envoi, r: x.r }, ops); if (!groupes.has(g.cle)) groupes.set(g.cle, { ...g, l: [] }); groupes.get(g.cle).l.push([x, i]); });
+  l.forEach((x, i) => { const g = rpGroupe({ op: x.op || (x.envoi || {}).annulation, e: x.maintien ? { maintien: true } : x.envoi, r: x.r }, ops); if (!groupes.has(g.cle)) groupes.set(g.cle, { ...g, l: [] }); groupes.get(g.cle).l.push([x, i]); });
   const compte = (g) => { const n = new Set(g.l.map(([x]) => (x.p || {}).id || x.nom)).size; return g.o ? `${n} sur ${g.o.patients.length} patient${g.o.patients.length > 1 ? 's' : ''}` : `${n} patient${n > 1 ? 's' : ''}`; };
   box.innerHTML = `
     ${!rg.mail && !rg.sms ? '<div class="notice info">Les rappels automatiques ne sont pas activés (menu <b>Envoi</b>) : tous les patients sont donc « non prévenus », sauf rappel envoyé à la main.</div>' : ''}
@@ -628,10 +630,10 @@ function rpRenderHisto(box) {
       <select id="rpHJours" aria-label="Période">${[[1, 'Depuis hier'], [7, '7 derniers jours'], [30, '30 derniers jours']].map(([n, t]) => `<option value="${n}" ${RPH.jours === n ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <input type="search" id="rpHQ" placeholder="Nom du patient" value="${esc(RPH.q)}">${tous.length ? `<button type="button" class="btn sm" data-hpurge title="Effacer les lignes cochées, ou toute l’archive">${ico('corbeille', 15)}Purger</button>` : ''}</div>
     ${l.length ? `<table class="list rp-histo"><thead><tr><th class="ag-ck"><input type="checkbox" data-htout aria-label="Tout cocher"></th><th>Date</th><th>Patient</th><th>État</th><th>Détail</th><th></th></tr></thead><tbody>${[...groupes.values()].map((g) => { const ouvert = !!q || rpOuvert(RPH.plis, g.cle, l.length); return `<tr class="rp-g"><td class="ag-ck"><input type="checkbox" data-hgc="${esc(g.cle)}" aria-label="Cocher tout le groupe ${esc(g.titre)}"></td><td colspan="5"><div class="rp-g-t">${rpTeteGroupe(g, 'data-hplier', ouvert, compte(g))}</div></td></tr>${g.l.filter(([, i]) => i < max).map(([x, i]) => `<tr class="rp-l" data-gr="${esc(g.cle)}" ${ouvert ? '' : 'hidden'}>
-      <td class="ag-ck"><input type="checkbox" data-hc="${esc(rpCleHisto(x))}" aria-label="Cocher cette ligne"></td><td class="nw">${esc(capitaliser(D.dayShort(agLocal(x.tri).slice(0, 10))))} ${esc(agLocal(x.tri).slice(11, 16))}${x.r ? `<div class="muted small">rendez-vous, ${esc(nomCourt(P.get(x.r.praticienId)))}</div>` : `<div class="muted small">${x.annules ? 'annulation' : 'message'}</div>`}</td>
+      <td class="ag-ck"><input type="checkbox" data-hc="${esc(rpCleHisto(x))}" aria-label="Cocher cette ligne"></td><td class="nw">${agRdvLien(rpRdvDe(x), capitaliser(D.dayShort(agLocal(x.tri).slice(0, 10))) + ' ' + agLocal(x.tri).slice(11, 16), x.p)}${x.r ? `<div class="muted small">rendez-vous, ${esc(nomCourt(P.get(x.r.praticienId)))}</div>` : `<div class="muted small">${x.annules ? 'annulation' : 'message'}</div>`}</td>
       <td>${agNomLien(x.p, x.nom)}${x.p && (x.p.tel || x.p.tel2) ? `<div class="small">${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')}</div>` : ''}</td>
       <td><span class="rp-h-et ${x.genre}">${esc(x.etat)}</span></td><td class="small">${esc(x.detail)}</td>
-      <td>${x.r && x.r.date >= auj && !['envoye', 'traite'].includes(x.genre) && (rpMobile(x.p) || rpMailOk(x.p.email)) ? `<button type="button" class="btn sm" data-hr="${i}">${ico('sms', 14)}Rappeler</button>` : ''}</td></tr>`).join('')}`; }).join('')}</tbody></table>
+      <td>${x.r && !x.maintien && x.r.date >= auj && !['envoye', 'traite'].includes(x.genre) && (rpMobile(x.p) || rpMailOk(x.p.email)) ? `<button type="button" class="btn sm" data-hr="${i}">${ico('sms', 14)}Rappeler</button>` : ''}</td></tr>`).join('')}`; }).join('')}</tbody></table>
       ${l.length > max ? `<p class="muted small">… et ${l.length - max} autres : cherchez un nom ou réduisez la période.</p>` : ''}`
       : `<p class="muted">${q ? 'Aucun résultat pour ce nom.' : RPH.genre === 'non' ? 'Tous les patients ont été prévenus sur cette période.' : 'Rien sur cette période.'}</p>`}
     <p class="hint">Un rendez-vous pris la veille ou le jour même n’est pas compté comme « non prévenu », ni un patient qui refuse les rappels. Les messages envoyés à la main sont gardés 30 jours.</p>`;

@@ -56,10 +56,9 @@ await clic('.overlay:not([hidden]):not(.dessous) [data-prec]'); await sleep(400)
 await clic('.overlay:not([hidden]) [data-suiv]'); await sleep(500); await ok(`fenVisibles().length===2&&!!document.querySelector('#ptListe')`, 'suivant : la fiche patient se rouvre');
 await ev(`while(fenHaut())fenHaut().close()`); await sleep(800);
 await ev(`{S.data.settings.rappels=Object.assign({},rpReglages(),{sms:true,mail:false,smsHeure:'23:45',cabinet:'Les Baux Kinés',tel:'0490000000'});for(const x of ['a3','a4'])AG.rdv.find(r=>r.id===x).absPrevenu='';agIndex();ouvrirAbsenceImprevue()}`); await sleep(500);
-await ok(`!!document.querySelector('[data-aiop]')`, 'menu Annulation : annulations récentes');
-await clic('[data-aiop]'); await sleep(500); await ok(`!document.querySelector('#asCorps').hidden&&document.querySelector('#aiForm').hidden&&!!document.querySelector('[data-lp]')&&FEN.length===1`, 'annulation récente : suivi dans la même fenêtre'); await shot('07-annulation');
+await ok(`!document.querySelector('[data-aiop]')`, 'menu Annulation : formulaire seul'); await ev(`fenHaut().close();ouvrirSuiviAbsence(aiOperations()[0].op)`); await sleep(400);
+await ok(`!document.querySelector('#asCorps').hidden&&document.querySelector('#aiForm').hidden&&!!document.querySelector('[data-lp]')&&FEN.length===1`, 'annulation : suivi'); await shot('07-annulation');
 await clic('[data-asimp]'); await sleep(400); await ok(`z_pdf.length===2&&/Rendez-vous annulés/.test(z_pdf[1].html)`, 'annulation : liste imprimée');
-await clic('[data-aineuf]'); await sleep(500); await ok(`!document.querySelector('#aiForm').hidden&&document.querySelector('#asCorps').hidden&&FEN.length===1`, 'nouvelle annulation : sans changer de fenêtre');
 await ev(`while(fenHaut())fenHaut().close()`); await sleep(800);
 await ev(`go('agenda')`); await clic('[data-onglet="patients"]'); await sleep(300); await ev(`go('annuaire')`); await sleep(300); await clic('#pagePrec'); await sleep(400); await ok(`S.view==='agenda'&&AGV.onglet==='patients'`, 'écrans : précédent'); await clic('#pageSuiv'); await sleep(400); await ok(`S.view==='annuaire'`, 'écrans : suivant');
 await ev(`go('parametres')`); await sleep(300); await ev(`document.querySelectorAll('[data-pm]')[2].click()`); await sleep(200); await clic('#pagePrec'); await sleep(300); await ok(`S.view==='parametres'&&document.querySelectorAll('[data-pm]')[0].classList.contains('on')`, 'paramètres : rubrique précédente');
