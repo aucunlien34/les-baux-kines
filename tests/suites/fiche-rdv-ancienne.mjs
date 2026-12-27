@@ -33,7 +33,7 @@ await ev("document.querySelectorAll('.overlay').forEach(o=>o.remove());render()"
 // plusieurs patients
 await ev("{const x=agRdvDuJour('2027-01-05','k-zerbib').filter(r=>r.patientId&&!(r.materiels||[]).length&&!agCreneauxIci('k-zerbib',r.date,r.heure).some(c=>c.mat))[0];window.z_H=x.heure;window.z_X=x}");
 const H = await ev("z_H"); await clic('k-zerbib',H); v(await ev("!!document.querySelector('[data-mp=\"modifier:0\"]')"),'clic droit dans les heures de travail : modifier'); await shot('05-menu');
-await mp('creneau'); await shot('06-creneau'); v(await ev("document.querySelector('#crNb').value==='2'&&document.querySelectorAll('#crNb option').length===6"),'2 patients proposé, 1 à 6');
+await mp('creneau'); await shot('06-creneau'); v(await ev("document.querySelector('#crNb').value==='2'&&document.querySelectorAll('#crNb option').length===10"),'2 patients proposé, 1 à 10');
 await ch('#crNb','3'); await okk();
 v(await ev("agMultiples('k-zerbib','2027-01-05').length===1&&agMultiples('k-zerbib','2027-01-12').length===0"),'×3 ce jour seulement');
 const conf = "agConflits({id:'',praticienId:'k-zerbib',date:'2027-01-05',heure:z_H,duree:30}).length"; v(await ev(conf+"===0"),'2e patient : pas de conflit');
@@ -41,7 +41,7 @@ await ev("window.aj=(i)=>AG.rdv.push({...z_X,id:'zz'+i,patientId:AG.patients[i].
 await ev("aj(2);agIndex();render()"); v(await ev(conf+">0"),'4e : conflit'); await shot('08-trois');
 v(await ev("(()=>{const e=[...document.querySelectorAll('.ag-ev')].filter(x=>[z_X.id,'zz1','zz2'].includes(x.dataset.rdv)).map(x=>x.getBoundingClientRect()).sort((a,b)=>a.left-b.left);return e.length===3&&e[0].right<=e[1].left+1&&e[1].right<=e[2].left+1})()"),'trois patients côte à côte');
 await clic('k-zerbib',H); await ev("window.z_K=[...document.querySelectorAll('[data-mp^=modifier]')].map(b=>b.innerText).join(' / ')"); console.log(await ev('z_K')); await mp('modifier:0'); await shot('09-modifier'); v(await ev("document.querySelector('#crNb').value==='3'&&!!document.querySelector('[data-suppr]')"),'modifier : valeurs reprises');
-await ch('#crNb','6'); await ch('#crRep','1'); await okk(); v(await ev("agCreneaux('k-zerbib','2027-01-05').length===0&&agMultiples('k-zerbib','2027-01-12')[0].places===6"),'modifié : 6 patients, chaque mardi');
+await ch('#crNb','10'); await ch('#crRep','1'); await okk(); v(await ev("agCreneaux('k-zerbib','2027-01-05').length===0&&agMultiples('k-zerbib','2027-01-12')[0].places===10&&agZones('k-zerbib','2027-01-12').some(z=>z.places===10)"),'modifié : 10 patients, chaque mardi');
 await ev("ouvrirReglagesAgenda()"); await sleep(400); await okk(); v(await ev("S.data.settings.agenda.multiples.length===1"),'conservé après les réglages');
 await clic('k-zerbib',H); await mp('retirer:0'); await okk(); v(await ev("agMultiples('k-zerbib','2027-01-05').length===0"),'retiré');
 // heures de travail

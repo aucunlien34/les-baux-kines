@@ -1,5 +1,9 @@
 # Nouveautés
 
+## 2.21.3
+
+- **Créneaux** : jusqu’à 10 patients en même temps (6 auparavant), avec ou sans matériel.
+
 ## 2.21.2
 
 - **Places par créneau** : clic droit › Ajouter ou Modifier le créneau, avec un matériel en groupe (piscine…) : le nombre de places se choisit pour ce créneau, chaque semaine ou ce jour seulement (les autres semaines ne changent pas). Aussi dans les réglages, par séance.

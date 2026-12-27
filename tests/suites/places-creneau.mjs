@@ -31,7 +31,7 @@ await menu(); await ch('#crNb', '7'); await valider(); await ok(`pl('${L1}')==='
 await menu(); await ch('#crNb', '5'); await ch('#crRep', ''); await valider(); await ok(`pl('${L1}')==='10:00-11:00=5'&&pl('${L2}')==='10:00-11:00=7'`, 'un jour à 5, sans toucher la semaine');
 await ev('S.data.settings.agenda.creneaux=[]');
 await menu('15:00'); await ch('#crType', 'mp'); await ok("$('#crNb').value==='5'&&$('#crNbBloc span').textContent==='Places'", 'nouveau créneau piscine : 5 proposé'); await ch('#crNb', '2');
-await ch('#crType', 'mo'); await ok("$('#crNb').value==='1'&&$('#crNb').options.length===6", 'autre matériel : un seul patient'); await ch('#crType', 'mp'); await ch('#crNb', '2'); await valider();
+await ch('#crType', 'mo'); await ok("$('#crNb').value==='1'&&$('#crNb').options.length===10", 'autre matériel : un seul patient'); await ch('#crType', 'mp'); await ch('#crNb', '2'); await valider();
 await ok(`pl('${L1}').includes('=2')&&!pl('${L2}').includes('=2')&&agMultiples(K[0],'${L1}').length===0`, 'créé avec 2 places');
 
 // Réglages : places par séance, 5 par défaut « en groupe »

@@ -1607,7 +1607,7 @@ function ouvrirAjoutCreneau(r, modif = null) {
   let finTouchee = !!modif || !!r.duree;
   // En groupe : le nombre de places de ce créneau, au départ celui du matériel
   const remplirNb = (v) => {
-    const mt = agMateriel($('#crType', el).value), g = !!(mt && mt.groupe), n = g ? Math.max(AG_PLACES_MAX, agPlacesMat(mt), v) : 6;
+    const mt = agMateriel($('#crType', el).value), g = !!(mt && mt.groupe), n = g ? Math.max(AG_PLACES_MAX, agPlacesMat(mt), v) : AG_PLACES_MAX;
     $('#crNbBloc span', el).textContent = g ? 'Places' : 'Patients en même temps';
     $('#crNb', el).innerHTML = Array.from({ length: n }, (_, i) => i + 1).map((k) => `<option value="${k}" ${k === v ? 'selected' : ''}>${g ? `${k} place${k > 1 ? 's' : ''}` : k === 1 ? '1 (un seul à la fois)' : k + ' patients'}</option>`).join('');
   };
@@ -1620,7 +1620,7 @@ function ouvrirAjoutCreneau(r, modif = null) {
     const mat = $('#crType', el).value;
     if (!finTouchee) { const f = agHm(Math.min(g1, agMin($('#crA', el).value) + (mat ? agDureeMat(agMateriel(mat)) : agMin(fin0) - a0))); if (heures.includes(f)) $('#crB', el).value = f; }
     const mt = agMateriel(mat);
-    remplirNb(mt && mt.groupe ? (modif && modif.mat === mat ? modif.places : agPlacesMat(mt)) : mat && !modif ? 1 : Math.min(6, Number($('#crNb', el).value) || 1));
+    remplirNb(mt && mt.groupe ? (modif && modif.mat === mat ? modif.places : agPlacesMat(mt)) : mat && !modif ? 1 : Math.min(AG_PLACES_MAX, Number($('#crNb', el).value) || 1));
     maj();
   };
   remplirNb(v0.places);
@@ -1633,7 +1633,7 @@ function ouvrirAjoutCreneau(r, modif = null) {
     const base = { ...(S.data.settings.agenda || {}) };
     if (!modif && !mat && c.places === 1) {
       const pl = c.hebdo ? agHorairesDe(base, c.prat)[dow] || [] : agPlages(c.prat, c.date).map(([a, b]) => [agHm(a), agHm(b)]);
-      if (pl.some(([a, b]) => agMin(c.a) >= agMin(a) && agMin(c.b) <= agMin(b))) return toast('Le kiné travaille déjà à ces heures-là : choisissez 2 à 6 patients en même temps, ou un matériel.', 'err');
+      if (pl.some(([a, b]) => agMin(c.a) >= agMin(a) && agMin(c.b) <= agMin(b))) return toast('Le kiné travaille déjà à ces heures-là : choisissez 2 à 10 patients en même temps, ou un matériel.', 'err');
     }
     m.close();
     // Créneau en groupe de chaque semaine changé « ce jour seulement », aux mêmes heures : les autres semaines gardent leurs places
