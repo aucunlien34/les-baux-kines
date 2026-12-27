@@ -1,5 +1,24 @@
 # Nouveautés
 
+## 2.18.0
+
+**Annuler un rendez-vous**
+- **Masquer le rdv** : nouveau bouton au-dessus d’« Annuler le rendez-vous ». Le rendez-vous est annulé et n’apparaît plus sur le planning ; il reste dans la fiche du patient. Remplace aussi « Effacer de l’agenda » au clic droit.
+
+**Planning**
+- **Recherche en tapant** : « DUP » met en évidence DUPOND, DUPUIS, LADUPERT, FREDUPE. Après une pause, la frappe suivante repart de zéro. **Échap** efface la mise en évidence.
+
+**Dates et heures**
+- Tous les rendez-vous peuvent être retirés, jusqu’au dernier.
+- Corrigé : « Pointer sur le planning » puis « Voir les rdv pris » affichait un rendez-vous alors que rien n’avait été pointé.
+
+**Rappels**
+- Icônes alignées. L’avion en papier est remplacé par deux icônes, **SMS** et **e-mail**.
+- Choix de la **raison** en haut de la colonne (rappel, annulation par le kiné…). Retour à « Tous » à la fermeture.
+
+**Patients**
+- Un clic sur le nom d’un patient ouvre sa fiche ; la fermer ramène là où on était. Sur le planning, le clic ouvre toujours le rendez-vous.
+
 ## 2.17.0
 
 **Annuler un rendez-vous**

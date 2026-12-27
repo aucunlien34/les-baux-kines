@@ -39,7 +39,7 @@ async function dsChoisir(r, c) {
     let val = null;
     const m = modal({
       title: 'Déplacer aussi les autres semaines ?', boite: true,
-      body: `<p class="ds-qui"><b>${esc(agNomPatient(agPatient(r.patientId)))}</b>, chaque ${esc(JOURS[dsJour(r.date)])} à ${esc(r.heure)}</p>
+      body: `<p class="ds-qui">${agNomLien(agPatient(r.patientId))}, chaque ${esc(JOURS[dsJour(r.date)])} à ${esc(r.heure)}</p>
         <label class="check ds-tout"><input type="checkbox" id="dsTout"> <span>Tout cocher</span></label>
         <div class="ds-liste">${[r, ...autres].sort((a, b) => a.date.localeCompare(b.date)).map(ligne).join('')}</div>
         <p class="aide">Un clic en dehors de cette fenêtre déplace seulement le rendez-vous choisi.</p>`,

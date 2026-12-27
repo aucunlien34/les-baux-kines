@@ -341,7 +341,7 @@ function rpTelsAPrevenir(x) {
   const l = x.patients.filter((g) => g.etat.appel && g.p);
   if (!l.length) return '';
   const tels = (g) => [g.p.tel, g.p.tel2].filter(Boolean).map((t) => agTelLien(g.p, t)).join(' ') || '<span class="muted">pas de téléphone</span>';
-  return `<div class="rp-aprev small">${l.slice(0, 8).map((g) => `<span>${x.patients.length > 1 ? `<b>${esc(agNomPatient(g.p))}</b> ` : ''}${tels(g)}</span>`).join('')}${l.length > 8 ? `<span class="muted">et ${l.length - 8} autres</span>` : ''}</div>`;
+  return `<div class="rp-aprev small">${l.slice(0, 8).map((g) => `<span>${x.patients.length > 1 ? `${agNomLien(g.p)} ` : ''}${tels(g)}</span>`).join('')}${l.length > 8 ? `<span class="muted">et ${l.length - 8} autres</span>` : ''}</div>`;
 }
 
 async function ouvrirRappels(ongletInitial) {
@@ -349,7 +349,7 @@ async function ouvrirRappels(ongletInitial) {
   const rg = rpReglages(), c = rpCompte();
   RPX.reliee = await api.mobileReliee().catch(() => false);
   const aMdp = await api.secretHas('smtp').catch(() => false);
-  Object.assign(RPT, { cat: '', choisie: false }); RPT.coches.clear();
+  Object.assign(RPT, { cat: '', choisie: false, raison: '' }); RPT.coches.clear();
   const cats = [['liste', 'À prévenir', 'sms', rpAPrevenir()], ['annulations', 'Annulations', 'calx', aiAAppeler()], ['historique', 'Historique', 'history'], ['reglages', 'Envoi', 'gear'], ['messages', 'Messages', 'crayon'], ['compte', 'Compte e-mail', 'mail']];
   const m = modal({
     title: 'Rappels de rendez-vous',
@@ -420,7 +420,7 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
   // Annulations par le cabinet : qui est prévenu, qui ne l'est pas
   function renderAnnul() {
     const ops = aiOperations(), box = $('#rpAnnul', el);
-    box.innerHTML = '<h4 class="ag-rg-t">Annulations</h4>' + (ops.length ? `<div class="ai-liste suivi">${ops.map((x) => `<div class="ai-l kine" style="--c:${couleurTitulaire(x.prat)}"><div class="ai-p"><span class="rp-kine" style="color:${agEncre(couleurTitulaire(x.prat))}">${esc(nomCourt(P.get(x.prat)))}</span> <b>${x.patients.length > 1 ? esc(D.range(x.du, x.au)) : esc(agNomPatient(x.patients[0].p))}</b><div class="muted small">${x.patients.length > 1 ? `${x.rdvs.length} rendez-vous, ${x.patients.length} patients` : esc(x.rdvs.map((r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure).join(', '))}</div>${rpTelsAPrevenir(x)}</div>
+    box.innerHTML = '<h4 class="ag-rg-t">Annulations</h4>' + (ops.length ? `<div class="ai-liste suivi">${ops.map((x) => `<div class="ai-l kine" style="--c:${couleurTitulaire(x.prat)}"><div class="ai-p"><span class="rp-kine" style="color:${agEncre(couleurTitulaire(x.prat))}">${esc(nomCourt(P.get(x.prat)))}</span> ${x.patients.length > 1 ? `<b>${esc(D.range(x.du, x.au))}</b>` : agNomLien(x.patients[0].p)}<div class="muted small">${x.patients.length > 1 ? `${x.rdvs.length} rendez-vous, ${x.patients.length} patients` : esc(x.rdvs.map((r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure).join(', '))}</div>${rpTelsAPrevenir(x)}</div>
       <span class="rp-h-et ${x.appels ? 'non' : x.attente ? 'cours' : x.sans === x.patients.length ? 'efface' : 'envoye'}">${x.appels ? `${x.appels} à prévenir` : x.attente ? 'envoi en cours' : x.patients.length > 1 ? (x.sans ? `${x.sans} non prévenu${aiS(x.sans)} (choix)` : 'tous prévenus') : esc(x.patients[0].etat.texte)}</span><button type="button" class="btn sm" data-aop="${esc(x.op)}">Voir</button></div>`).join('')}</div>` : '<p class="muted">Aucune annulation par le cabinet ces 29 derniers jours.</p>');
     $$('[data-aop]', box).forEach((b) => b.onclick = () => ouvrirSuiviAbsence(b.dataset.aop));
   }
@@ -634,7 +634,7 @@ function rpRenderHisto(box) {
       <input type="search" id="rpHQ" placeholder="Nom du patient" value="${esc(RPH.q)}">${tous.length ? `<button type="button" class="btn sm" data-hpurge title="Effacer les lignes cochées, ou tout l’historique">${ico('corbeille', 15)}Purger</button>` : ''}</div>
     ${l.length ? `<table class="list rp-histo"><thead><tr><th class="ag-ck"><input type="checkbox" data-htout aria-label="Tout cocher"></th><th>Date</th><th>Patient</th><th>État</th><th>Détail</th><th></th></tr></thead><tbody>${l.slice(0, max).map((x, i) => `<tr>
       <td class="ag-ck"><input type="checkbox" data-hc="${esc(rpCleHisto(x))}" aria-label="Cocher cette ligne"></td><td class="nw">${esc(capitaliser(D.dayShort(agLocal(x.tri).slice(0, 10))))} ${esc(agLocal(x.tri).slice(11, 16))}${x.r ? `<div class="muted small">rendez-vous, ${esc(nomCourt(P.get(x.r.praticienId)))}</div>` : '<div class="muted small">message</div>'}</td>
-      <td><b>${esc(x.nom)}</b>${x.p && (x.p.tel || x.p.tel2) ? `<div class="small">${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')}</div>` : ''}</td>
+      <td>${agNomLien(x.p, x.nom)}${x.p && (x.p.tel || x.p.tel2) ? `<div class="small">${[x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')}</div>` : ''}</td>
       <td><span class="rp-h-et ${x.genre}">${esc(x.etat)}</span></td><td class="small">${esc(x.detail)}</td>
       <td>${x.r && x.r.date >= auj && !['envoye', 'traite'].includes(x.genre) && (rpMobile(x.p) || rpMailOk(x.p.email)) ? `<button type="button" class="btn sm" data-hr="${i}">${ico('sms', 14)}Rappeler</button>` : ''}</td></tr>`).join('')}</tbody></table>
       ${l.length > max ? `<p class="muted small">… et ${l.length - max} autres : cherchez un nom ou réduisez la période.</p>` : ''}`

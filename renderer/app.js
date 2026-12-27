@@ -518,6 +518,7 @@ const fenAPerdre = (f) => f.sale && (f.saisie || (!f.nav && !!f.texte));
 const fenPerdre = () => ask({ title: 'Fermer sans enregistrer ?', message: 'Les modifications seront perdues.', ok: 'Fermer sans enregistrer', cancel: 'Revenir', danger: true, focusCancel: true });
 // tout : ferme aussi les fenêtres du dessous (croix), sauf si une saisie y attend
 async function fenQuitter(f, tout = false) {
+  if (f.retour) tout = false; // ouverte depuis un nom : retour là d’où l’on vient
   if (fenAPerdre(f) && !await fenPerdre()) return false;
   if (tout) { const l = fenVisibles(), bas = []; for (let i = l.indexOf(f) - 1; i >= 0 && l[i].nav && !l[i].sale; i--) bas.push(l[i]); bas.forEach(fenRetirer); }
   f.close();
@@ -568,6 +569,7 @@ function fenVerifier(f = fenHaut()) {
       fenRetirer(f);
       try { n.rouvrir(); } finally { HIST.gel = gel; }
       f.suite = fenHaut();
+      if (f.suite && f.retour) f.suite.retour = true;
       HIST.l.forEach((x) => { if (x.f === f) x.f = f.suite; });
       fenHistSuivre();
       return;
@@ -597,11 +599,11 @@ document.addEventListener('keydown', (e) => {
   ok.click();
 });
 
-function modal({ title, body, footer = '', wide = false, onClose, nav = null, boite = false, saisie = false, lieu = null }) {
+function modal({ title, body, footer = '', wide = false, onClose, nav = null, boite = false, saisie = false, lieu = null, patient = '' }) {
   const ov = document.createElement('div');
   ov.className = 'overlay';
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${wide === 'xl' ? 'xl' : ''}">
-    <header>${boite ? '' : `<span class="fen-nav" hidden><button type="button" class="icon-btn" data-prec title="Précédent (Alt + ←)" aria-label="Précédent">${ico('retour', 17)}</button><button type="button" class="icon-btn" data-suiv title="Suivant (Alt + →)" aria-label="Suivant">${ico('retour', 17)}</button></span>`}<h2>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
+    <header>${boite ? '' : `<span class="fen-nav" hidden><button type="button" class="icon-btn" data-prec title="Précédent (Alt + ←)" aria-label="Précédent">${ico('retour', 17)}</button><button type="button" class="icon-btn" data-suiv title="Suivant (Alt + →)" aria-label="Suivant">${ico('retour', 17)}</button></span>`}<h2 ${patient ? `data-nomp="${esc(patient)}" title="Fiche du patient"` : ''}>${esc(title)}</h2>${nav ? `<button class="btn sm" data-masquer title="Masquer et revenir à l’agenda">${ico('masquer', 16)}Masquer</button>` : ''}<button class="icon-btn" data-x title="Fermer">×</button></header>
     <div class="body">${body}</div>${footer ? `<footer>${footer}</footer>` : ''}</div>`;
   // Une seule croix : le bouton « Fermer » du bas est remplacé par celle du haut
   const bas = [...ov.querySelectorAll('footer [data-c]')].find((b) => b.textContent.trim() === 'Fermer');

@@ -227,7 +227,7 @@ function chOuvrirArret(c, r = null, apres = null) {
   const dates = AG.rdv.filter((x) => x.chroniqueId === c.id && agActif(x) && x.date >= D.today()).sort((a, b) => a.date.localeCompare(b.date));
   const m = modal({
     title: 'Arrêter le report chaque semaine', boite: true,
-    body: `<p style="margin-top:0"><b>${esc(agNomPatient(p))}</b>, ${esc(chTexte(c))}</p>
+    body: `<p style="margin-top:0">${agNomLien(p)}, ${esc(chTexte(c))}</p>
       ${r ? `<p>Dernier rendez-vous : <b>${esc(D.long(r.date))} à ${esc(r.heure)}</b>. Les suivants sont retirés de l’agenda.</p>`
         : `<label class="field"><span>Dernier rendez-vous</span><select id="chFin"><option value="">aucun : arrêter dès maintenant</option>${dates.map((x) => `<option value="${esc(x.id)}">${esc(capitaliser(D.long(x.date)))} à ${esc(x.heure)}</option>`).join('')}</select></label>`}
       ${autres.length ? `<div class="ag-ch-choix" style="margin-top:12px"><label class="check"><input type="radio" name="chQuoi" value="tous" checked> <span><b>Tous ses rendez-vous de chaque semaine</b> (déménagement, fin des soins)<br><span class="muted small">aussi : ${esc(autres.map((x) => `${JOURS[x.jour]} ${x.heure}`).join(', '))}</span></span></label>
@@ -345,7 +345,7 @@ function chForm(el, { base, c = null, patient, des = '', arretRdv = null }) {
     if (mj.length) {
       const meme = mj.some((y) => agChevauche({ ...y, date: '' }, { ...x, date: '' }));
       box.classList.toggle('rouge', meme);
-      box.innerHTML = `${ico('bell', 26)}<div><b>${esc(agNomPatient(pt))} a déjà un rendez-vous chaque ${JOURS[x.jour]}${meme ? ' à la même heure' : ''}</b><span>${esc(mj.map((y) => `${y.heure} avec ${agNomPrat(y.praticienId)}`).join(', '))}</span></div>`;
+      box.innerHTML = `${ico('bell', 26)}<div><b>${agNomLien(pt)} a déjà un rendez-vous chaque ${JOURS[x.jour]}${meme ? ' à la même heure' : ''}</b><span>${esc(mj.map((y) => `${y.heure} avec ${agNomPrat(y.praticienId)}`).join(', '))}</span></div>`;
     }
     const cle = mj.map((y) => y.id).join();
     if (cle && cle !== sonPour && !(c && sonPour === null)) { agSon(); box.classList.remove('neuf'); void box.offsetWidth; box.classList.add('neuf'); }
@@ -406,7 +406,7 @@ function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
   const blocPatient = () => {
     const b = $('#chPatient', el);
     if (patient) {
-      b.innerHTML = `<div class="ag-patient-carte"><div><b>${esc(agNomPatient(patient))}</b> <span class="small">${agTelLien(patient, patient.tel)}</span></div>${c ? '' : '<button class="btn sm" data-chg>Changer</button>'}</div>`;
+      b.innerHTML = `<div class="ag-patient-carte"><div>${agNomLien(patient)} <span class="small">${agTelLien(patient, patient.tel)}</span></div>${c ? '' : '<button class="btn sm" data-chg>Changer</button>'}</div>`;
       if ($('[data-chg]', b)) $('[data-chg]', b).onclick = () => { patient = null; blocPatient(); form.verifier(); };
       return;
     }
@@ -503,7 +503,7 @@ function renderChroniques(box) {
     <p class="hint" style="margin:0 0 8px">Semaine type : tout ce qui est placé ici se reporte chaque semaine dans l’agenda, jusqu’à ce que vous l’arrêtiez. Cliquez sur un emplacement pour ajouter, glissez pour déplacer.</p>
     ${sans.length ? `<div class="notice warn ch-sans"><b>Patients chroniques sans rendez-vous chaque semaine :</b> ${sans.slice(0, 30).map((p) => `<button type="button" class="btn sm" data-chsans="${esc(p.id)}">${esc(agNomPatient(p))}</button>`).join(' ')}</div>` : ''}
     ${placer.length ? `<details class="notice warn ch-placer" ${AGX.chPlacer ? 'open' : ''}><summary><b>${placer.length} rendez-vous non reporté${placer.length > 1 ? 's' : ''}, à placer à la main</b> (kiné absent ou créneau déjà pris)</summary>
-      ${placer.map((x, i) => `<div class="ch-saut"><span><b>${esc(capitaliser(D.dayShort(x.date)))} à ${esc(x.c.heure)}</b> · ${esc(agNomPatient(agPatient(x.c.patientId)))} <span class="small">(${esc(x.raison)})</span></span><button type="button" class="btn sm" data-chplacer="${i}">Placer</button><button type="button" class="btn sm" data-chignorer="${i}" title="Pas de rendez-vous cette semaine-là">Ignorer</button></div>`).join('')}</details>` : ''}
+      ${placer.map((x, i) => `<div class="ch-saut"><span><b>${esc(capitaliser(D.dayShort(x.date)))} à ${esc(x.c.heure)}</b> · ${agNomLien(agPatient(x.c.patientId))} <span class="small">(${esc(x.raison)})</span></span><button type="button" class="btn sm" data-chplacer="${i}">Placer</button><button type="button" class="btn sm" data-chignorer="${i}" title="Pas de rendez-vous cette semaine-là">Ignorer</button></div>`).join('')}</details>` : ''}
     <div class="ag-grille ch-grille" style="--n:${jours.length}">
       <div class="ag-tete"><div class="ag-coin"></div>${jours.map((j) => { const n = miens.filter((c) => c.jour === j).length, pl = plagesJour(j), tx = chTaux(n, places.get(j)); return `<div class="ag-th" style="--c:${couleurTitulaire(prat)}"><b>${esc(capitaliser(JOURS[j]))}${tx.pc ? ` <span class="ch-taux-j" title="${n} sur ${tx.places} places">${tx.pc}</span>` : ''}</b><span class="ag-th-info muted">${pl.length ? `${n} rdv · ${esc(agTextePlages(pl.map(([a, b]) => [agHm(a), agHm(b)])))}` : 'ne travaille pas'}</span></div>`; }).join('')}</div>
       <div class="ag-corps" id="agCorps"><div class="ag-zone" style="height:${(d1 - d0) * AG_PX}px">

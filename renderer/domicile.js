@@ -96,7 +96,7 @@ function renderDomiciles(main) {
       ${list.map((x) => {
         const f = domFreq(x), n = domPris(x), complet = n >= f;
         return `<tr class="${x.postOp ? 'dom-postop' : ''}">
-          <td><b>${esc(x.patient)}</b>${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}
+          <td>${agNomLien(agPatient(x.patientId), x.patient)}${x.postOp ? ' <span class="tag postop">Post-op</span>' : ''}
             ${x.motif ? `<div class="small">${esc(x.motif)}</div>` : ''}
             ${x.adresse || x.telephone ? `<div class="dom-contact small">${x.adresse ? `<button class="dom-lien" data-maps="${esc(adresseComplete(x))}" title="Ouvrir dans Google Maps">📍 ${esc(adresseComplete(x).replace(/\n/g, ', '))}</button>` : ''}${x.telephone ? `<button class="dom-lien" data-tel="${esc(telFormat(x.telephone))}" title="Cliquer pour copier le numéro">📞 ${esc(telFormat(x.telephone))}</button>` : ''}</div>` : ''}</td>
           <td class="small">${dateAppelHtml(x)}</td>

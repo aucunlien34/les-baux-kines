@@ -414,7 +414,7 @@ function ouvrirAbsenceImprevue(pre = {}) {
     groupes = err ? [] : aiParPatient(aiRdv(o)).map((g) => ({ ...g, canal: canaux[g.id] || aiCanalDefaut(g.p) }));
     $('#aiListe', el).innerHTML = err ? '' : !groupes.length ? '<p class="muted">Aucun rendez-vous à venir sur cette période.</p>' : `
       <label class="check ai-tete"><input type="checkbox" id="aiTous"><span id="aiCompte"></span></label>
-      <div class="ai-liste">${groupes.map((g) => `<div class="ai-l"><div class="ai-p"><b>${esc(agNomPatient(g.p))}</b>${new Date(g.rdvs[0].date + 'T' + g.rdvs[0].heure) < limite ? ' <span class="rp-h-et non">dans moins de 2 h : appelez aussi</span>' : ''}${g.p && g.p.sansRappel ? ' <span class="muted small">refuse les rappels</span>' : ''}
+      <div class="ai-liste">${groupes.map((g) => `<div class="ai-l"><div class="ai-p">${agNomLien(g.p)}${new Date(g.rdvs[0].date + 'T' + g.rdvs[0].heure) < limite ? ' <span class="rp-h-et non">dans moins de 2 h : appelez aussi</span>' : ''}${g.p && g.p.sansRappel ? ' <span class="muted small">refuse les rappels</span>' : ''}
           <div class="ai-r">${g.rdvs.map((r) => `<label><input type="checkbox" data-air="${esc(r.id)}" ${decoches.has(r.id) ? '' : 'checked'}> ${esc(capitaliser(D.dayShort(r.date)))} ${esc(r.heure)}</label>`).join('')}</div></div>
         <select data-aic="${esc(g.id)}" aria-label="Prévenir ${esc(agNomPatient(g.p))} par">${aiCanaux(g.p).map((c) => `<option value="${c}" ${c === g.canal ? 'selected' : ''}>${AI_CANAUX[c]}${c === 'sms' ? ' ' + esc(agTel(rpMobile(g.p))) : ''}</option>`).join('')}</select></div>`).join('')}</div>`;
     $$('[data-air]', el).forEach((c) => c.onchange = () => { if (c.checked) decoches.delete(c.dataset.air); else decoches.add(c.dataset.air); compte(); });
@@ -495,7 +495,7 @@ function aiSuivi(m, courante, change) {
       <div class="ai-liste suivi"><table class="as-t"><thead><tr><th></th><th></th><th></th><th>SMS</th><th>E-mail</th><th colspan="2">Secrétariat</th><th>Ne pas prévenir</th><th></th></tr>
         <tr class="as-tete"><td><input type="checkbox" data-lptout aria-label="Tout cocher"></td><td colspan="2"><b data-asnb></b></td>${boutons('asenv')}<td>${icoBtn('data-asimp', 'imprimer', 'Imprimer la liste, ou les patients cochés', 'sm')}</td></tr></thead><tbody>
       ${[...x.patients].sort((a, b) => ordre[a.etat.genre] - ordre[b.etat.genre]).map((g) => `<tr><td><input type="checkbox" data-lp="${esc(g.id)}" aria-label="Cocher ${esc(agNomPatient(g.p))}"></td>
-        <td><b>${esc(agNomPatient(g.p))}</b> <span class="small">${g.p ? [g.p.tel, g.p.tel2].filter(Boolean).map((t) => agTelLien(g.p, t)).join(' ') : ''}</span><div class="muted small">${g.rdvs.map((r) => esc(capitaliser(D.dayShort(r.date)) + ' ' + r.heure)).join(', ')}</div></td>
+        <td>${agNomLien(g.p)} <span class="small">${g.p ? [g.p.tel, g.p.tel2].filter(Boolean).map((t) => agTelLien(g.p, t)).join(' ') : ''}</span><div class="muted small">${g.rdvs.map((r) => esc(capitaliser(D.dayShort(r.date)) + ' ' + r.heure)).join(', ')}</div></td>
         <td>${etat(g)}</td>${boutons('asc', g)}<td>${g.p ? icoBtn(`data-asn="${esc(g.id)}"`, 'calplus', 'Nouveau rendez-vous', 'sm') : ''}</td></tr>`).join('')}</tbody></table></div>`;
     if (html === vu) return;
     vu = html;

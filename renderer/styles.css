@@ -1405,3 +1405,27 @@ body.sombre .ag-attente { border-color: #ffc55c; background: repeating-linear-gr
 .an-liste { margin-top: 12px; max-height: 180px; overflow: auto; line-height: 1.5; }
 .an-moyens { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .an-dit { margin: 6px 0 0; font-weight: 600; }
+
+/* 2.18.0 : fiche au clic sur un nom, recherche en tapant sur le planning, Rappels, masquer un rendez-vous annulé */
+[data-nomp] { cursor: pointer; }
+[data-nomp]:hover { text-decoration: underline; text-underline-offset: 3px; color: var(--accent); }
+.ag-meme-jour [data-nomp]:hover, .ag-deplacer [data-nomp]:hover, .notice [data-nomp]:hover { color: inherit; }
+.ag-grille.cherche .ag-ev { opacity: .3; }
+.ag-grille.cherche .ag-ev.trouve { opacity: 1; z-index: 7; background: #ffe45c; color: #2b2200; outline: 3px solid #e08a00; outline-offset: 0; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); }
+.ag-grille.cherche .ag-ev.trouve b, .ag-grille.cherche .ag-ev.trouve .ag-ev-h, .ag-grille.cherche .ag-ev.trouve .ag-ev-m { color: inherit; }
+#agTrouve { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border: 2px solid #e08a00; border-radius: 24px; background: #fff6cf; color: #2b2200; box-shadow: 0 6px 24px rgba(0, 0, 0, .25); }
+#agTrouve b { font-size: 17px; letter-spacing: .06em; }
+#agTrouve button { width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+#agTrouve button:hover { background: rgba(0, 0, 0, .1); }
+.an-ok { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.an-ok .btn { justify-content: center; }
+.an-ok [data-anmasquer].on { border-color: var(--accent); background: var(--accent); color: #fff; }
+footer:has(.an-ok) { align-items: flex-end; }
+.rdv-aucune { margin: 10px 0; }
+.rp-prev th:nth-child(-n+4) { text-align: left; padding-left: 6px; }
+.rp-prev th { white-space: normal; vertical-align: bottom; }
+.rp-prev .as-b { width: 48px; }
+.rp-prev select { width: auto; min-width: 150px; padding: 6px 8px; }
+.rp-prev .as-tete td { padding-bottom: 8px; }
+.rp-prev .rp-raison { font-weight: 600; }
+.rp-prev .pv-b { vertical-align: middle; }
