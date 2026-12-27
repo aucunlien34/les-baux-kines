@@ -888,8 +888,8 @@ body.sombre .ch-quand { color: #f0cf94; }
 .ag-th-nom:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .ag-nb { flex: none; min-width: 22px; padding: 1px 6px; border-radius: 99px; background: var(--gris); font: 700 12px/1.4 'Segoe UI', system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
 .ag-titre .ag-nb { font-size: 14px; vertical-align: 2px; }
-.ag-plus { flex: none; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2); font-size: 15px; line-height: 1; cursor: pointer; }
-.ag-plus:hover { border-color: var(--accent); color: var(--accent); }
+button.ag-plus { flex: none; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink-2); font-size: 15px; line-height: 1; cursor: pointer; }
+button.ag-plus:hover { border-color: var(--accent); color: var(--accent); }
 .ag-nav .ag-plus { width: 26px; height: 26px; }
 .ag-coin { display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10.5px; color: var(--ink-2); line-height: 1.2; }
 .ag-coin b { font-size: 17px; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -1028,7 +1028,7 @@ body.sombre .ag-mj-l.rouge, body.sombre .ag-meme-h { color: #ff9d92; }
 .ag-deplacer { display: flex; align-items: center; gap: 10px; }
 .ag-depot { position: absolute; left: 2px; right: 2px; z-index: 7; pointer-events: none; border: 2px solid var(--accent); border-radius: 5px; background: color-mix(in srgb, var(--accent) 28%, var(--surface)); color: var(--ink); font-size: 12px; font-weight: 600; padding: 1px 6px; overflow: hidden; white-space: nowrap; }
 .ag-depot.conflit { border-color: #c2410c; background: color-mix(in srgb, #c2410c 30%, var(--surface)); }
-.ag-plus { width: 1%; text-align: right; }
+td.ag-plus { width: 1%; text-align: right; }
 
 /* ---------- Fiche du rendez-vous : actions rapides ---------- */
 .rdv-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; max-width: 760px; }
@@ -1304,3 +1304,90 @@ body.sombre .rp-h-et.efface { background: #2b3235; color: var(--ink-2); }
 .ms-tete .field { flex: 1; min-width: 240px; }
 #msMail .field + .field, #msSms + #msMail:not([hidden]) { margin-top: 10px; }
 #msTel { width: auto; display: inline-block; }
+
+/* ---------------- Patient prévenu (prevenu.js) ---------------- */
+.pv-ico { flex: none; vertical-align: middle; }
+.pv-icos { display: inline-flex; gap: 2px; vertical-align: middle; }
+.ag-ev > .pv-icos { float: right; margin: -1px -4px 0 3px; }
+.pv-btns, .pv-sec { display: inline-flex; align-items: center; gap: 6px; }
+.pv-sec { margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--line); font-size: 13px; }
+.pv-b { display: inline-flex; padding: 3px 1px 1px 3px; border: 2px solid transparent; border-radius: 9px; background: none; cursor: pointer; }
+.pv-b:hover, .pv-b:focus-visible { border-color: var(--accent); }
+.pv-b.on { border-color: #6b4fa0; background: color-mix(in srgb, #6b4fa0 18%, transparent); }
+.pv-b:disabled { opacity: .3; filter: grayscale(1); cursor: default; border-color: transparent; }
+.ag-rouge { position: absolute; top: 0; right: 0; z-index: 2; width: 17px; height: 17px; display: flex; align-items: center; justify-content: center; background: #d0342c; color: #fff; border-radius: 0 3px 0 8px; font: 700 13px/1 inherit; }
+.ag-ev:has(> .ag-rouge) { padding-right: 20px; }
+
+/* ---------------- Nettoyage des SMS du téléphone ---------------- */
+.ns-bloc { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.ns-bloc > b { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+.ns-bloc .row { align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.ns-bloc select, .ns-bloc input { width: auto; }
+.ns-bloc [data-nse] { margin-top: 8px; }
+.ns-bloc .hint { margin: 8px 0 0; }
+
+/* ---------- Planning : date, vues et onglets, note, rendez-vous pointés ---------- */
+#agVues { flex: none; }
+.ag-barre .ag-vue { margin-left: 0; }
+.ag-nav .tabs { margin-left: auto; }
+.ag-nav .ag-titre { font-size: 20px; font-weight: 700; color: var(--ink); }
+/* Petit calendrier : le champ date, invisible, couvre l'icône et ouvre choix-date.js */
+.ag-cal { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2); }
+.ag-cal:hover { border-color: var(--accent); color: var(--accent); }
+.ag-cal:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ag-cal svg { pointer-events: none; }
+.ag-cal input { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+button.ag-plus { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; font: 13px/1 'Segoe UI Emoji', 'Segoe UI', sans-serif; }
+.ag-nav button.ag-plus { width: 32px; height: 32px; border-radius: 8px; font-size: 17px; }
+body.sombre .ag-cal, body.sombre button.ag-plus { background: var(--surface-2); }
+[data-sel-voir] { display: inline-flex; align-items: center; gap: 6px; }
+/* Numéros de téléphone : fiche du rendez-vous et bulle du planning */
+.rdv-tels { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rdv-tels .muted { font-size: 14px; font-weight: 400; }
+.ag-survol .ag-sv-tel { font-size: 18px; line-height: 1.4; }
+.ag-survol .ag-sv-tel .muted { font-size: 14px; font-weight: 400; }
+/* Annulations (formulaire et suivi dans une fenêtre), patient prévenu dans la fiche du rendez-vous */
+.ai-ops .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ai-ops select { width: auto; max-width: 220px; }
+.as-t { width: 100%; border-collapse: collapse; }
+.as-t th { padding: 6px 4px 0; font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; white-space: nowrap; }
+.as-t td { padding: 7px 6px; vertical-align: middle; }
+.as-t thead { position: sticky; top: 0; z-index: 1; background: var(--surface-2); box-shadow: 0 1px 0 var(--line); }
+.as-t tbody tr + tr td { border-top: 1px solid var(--line); }
+.as-t td:first-child { width: 34px; padding-left: 12px; }
+.as-t .as-b { width: 46px; text-align: center; }
+.as-e { display: flex; align-items: center; gap: 8px; }
+.as-x { color: var(--ink-2); padding: 4px; }
+.as-x:not(:disabled):hover { color: var(--danger); border-color: var(--danger); }
+.as-x.on { color: var(--danger); border-color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.rp-sec { display: inline-flex; gap: 2px; margin-left: 8px; vertical-align: middle; }
+.rdv-pv, .rdv-pv-e { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.rdv-pv { margin: 0 0 12px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.rdv-pv-e { gap: 6px 8px; }
+#rdvAnnulDit:not(:empty) { margin-top: 8px; }
+.notice.warn .pv-sec { border-left-color: currentColor; }
+body.sombre .ai-ops .btn.on { background: #2c7579; border-color: #2c7579; }
+body.sombre .as-x { color: #c3cccf; }
+body.sombre .as-x.on, body.sombre .as-x:not(:disabled):hover { color: #ffb5aa; border-color: #ffb5aa; }
+
+/* ---------------- Menus d'un rendez-vous : numéros, sous-menus ---------------- */
+.menu-tel-num { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 6px 10px 2px; font-size: 21px; line-height: 1.25; font-variant-numeric: tabular-nums; color: var(--ink); user-select: text; }
+.menu-tel-num b { white-space: nowrap; font-weight: 700; }
+.menu-tel-num span { font-size: 13px; color: var(--muted); }
+.mr-sous { margin-left: auto; padding-left: 14px; font-style: normal; color: var(--ink-2); }
+/* ---------------- Déplacer aussi les autres semaines (deplacer-serie.js) ---------------- */
+.ds-qui { margin: 0 0 10px; }
+.ds-tout { display: flex; align-items: center; gap: 9px; padding: 6px 10px; margin: 0 0 4px; font-weight: 600; cursor: pointer; }
+.ds-liste { max-height: 46vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.ds-l { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 8px 10px; cursor: pointer; }
+.ds-l + .ds-l { border-top: 1px solid var(--line); }
+.ds-l > input, .ds-tout > input { flex: none; }
+.ds-l > input { margin-top: 3px; }
+.ds-l > span { min-width: 0; }
+.ds-l:hover { background: var(--surface-2); }
+.ds-l.ds-ici { background: var(--accent-soft); cursor: default; }
+.ds-h i { font-style: normal; color: var(--ink-2); padding: 0 3px; }
+.ds-pb { display: block; margin-top: 2px; font-size: 13px; color: #9a5200; }
+.ds-liste + .aide { margin: 10px 0 0; }
+body.sombre .ds-pb { color: var(--warn); }
+body.sombre .menu-tel-num b { color: #fff; }

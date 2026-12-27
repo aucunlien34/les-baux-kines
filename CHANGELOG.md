@@ -1,5 +1,37 @@
 # Nouveautés
 
+## 2.16.0
+
+**Clic droit sur un rendez-vous**
+- Numéros de téléphone en grand, tout en haut. « Appeler » et « Copier le numéro » retirés.
+- **Envoyer un message…** (remplace « Rappel ») regroupe aussi « SMS à compléter » et « Envoyer ses prochains rendez-vous ».
+- **Déplacer…** : choisir sur le planning, ou trouver un créneau.
+- « Fiche du patient » s’ouvre sur les coordonnées ; **Liste des rdv** ajoutée.
+
+**Déplacer un rendez-vous répété**
+- Si le patient a d’autres rendez-vous le même jour à la même heure, une liste à cocher propose de les déplacer aussi. Un clic en dehors ne déplace que celui choisi.
+- Patient chronique : le report automatique suit le nouvel horaire.
+- Le patient est ensuite prévenu par un seul message pour tous les rendez-vous déplacés.
+
+**Patients prévenus**
+- Sur le rendez-vous : icônes **SMS**, **e-mail** ou **secrétariat** (en personne, par téléphone). Pastille orange : en attente ; jaune : envoyé ; vert : reçu. Un e-mail s’arrête à « envoyé ».
+- Rappels de la veille : coin **rouge** seulement si le patient n’a pas été prévenu.
+- Rendez-vous annulé, patient pas prévenu : SMS, e-mail et secrétariat directement dans le bandeau orange.
+- **Modifications du rdv** (remplace « Historique ») : prévenir du dernier changement, avec le texte adapté.
+- **Annulations** : une seule fenêtre pour annuler et prévenir, boutons alignés pour chaque patient et pour les patients cochés.
+
+**Planning**
+- La date n’est affichée qu’une fois. Cabinet / Jour / Semaine et Agenda / Patients / Chroniques ont échangé leur place.
+- Pointage : rendez-vous numérotés dans l’ordre des dates, et **« Voir les rdv pris »** pour passer d’un écran à l’autre sans rien perdre.
+- Fiche patient : **« Nouveau rdv »** en premier, ouvert sur « Trouver un créneau ».
+- Icône de note à la place du « + », numéros agrandis dans la fiche et au survol, « Envoi des rappels » ouvert directement.
+
+**Téléphone du cabinet**
+- Agenda › Réglages › Messages aux patients : **Nettoyer les SMS du téléphone** (plus de 7, 15 ou 30 jours, 3 mois, avant une date, tous). Seuls les SMS envoyés par l’appli sont effacés. À confirmer sur le téléphone. Demande l’appli SMS 1.8.
+
+**Application mobile**
+- Agenda à l’échelle : deux rendez-vous de même durée ont la même hauteur, et les quarts d’heure ne sont plus affichés.
+
 ## 2.15.0
 
 **Fiche d’un rendez-vous**

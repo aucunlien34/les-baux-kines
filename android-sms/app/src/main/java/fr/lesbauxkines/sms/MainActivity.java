@@ -64,6 +64,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Liaison.demarrer(this);
+        // Nettoyage interrompu : l'application SMS habituelle est remise en place
+        if (Nettoyage.parDefaut(this)) startActivity(new Intent(this, NettoyageActivity.class));
         ui.removeCallbacks(suivre); ui.postDelayed(suivre, 3000);
         // Retour de l'écran « Installer des applis inconnues » : la mise à jour reprend si l'autorisation est donnée
         if (!Config.etat(this, "majApresAutorisation").isEmpty() && getPackageManager().canRequestPackageInstalls()) {
@@ -102,7 +104,7 @@ public class MainActivity extends Activity {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         int p = dp(18);
-        l.setPadding(p, dp(28), p, p);
+        l.setPadding(p, dp(28), p, dp(64)); // au-dessus de la barre d'Android
         sv.addView(l);
 
         TextView titre = texte("Rappels SMS", 24, TEXTE, true);
@@ -167,6 +169,11 @@ public class MainActivity extends Activity {
         assoc.setOnClickListener(v -> associer());
         l.addView(assoc, marge());
 
+        l.addView(texte("Nettoyer les SMS de ce téléphone", 18, TEXTE, true), marge());
+        l.addView(texte("Efface les SMS envoyés par cette appli, jamais vos autres messages.", 13, GRIS, false));
+        Button net = bouton("Effacer les SMS envoyés…", false);
+        net.setOnClickListener(v -> choisirNettoyage());
+        l.addView(net, marge());
         l.addView(texte("Journal", 18, TEXTE, true), marge());
         journal = texte("", 12, GRIS, false);
         journal.setTypeface(Typeface.MONOSPACE);
@@ -176,6 +183,17 @@ public class MainActivity extends Activity {
         essai.setOnClickListener(v -> Alerte.montrer(this, true));
         l.addView(essai, marge());
         setContentView(sv);
+    }
+
+    private void choisirNettoyage() {
+        final int[] jours = {-1, 0, 7, 15, 30, 90};
+        new android.app.AlertDialog.Builder(this).setTitle("Effacer les SMS envoyés par cette appli")
+                .setItems(new String[]{"Tous", "Avant aujourd'hui", "Plus de 7 jours", "Plus de 15 jours", "Plus de 30 jours", "Plus de 3 mois"}, (d, i) -> {
+                    java.util.Calendar k = java.util.Calendar.getInstance();
+                    k.set(java.util.Calendar.HOUR_OF_DAY, 0); k.set(java.util.Calendar.MINUTE, 0); k.set(java.util.Calendar.SECOND, 0); k.set(java.util.Calendar.MILLISECOND, 0);
+                    k.add(java.util.Calendar.DAY_OF_YEAR, -jours[i]);
+                    startActivity(new Intent(this, NettoyageActivity.class).putExtra("avant", k.getTimeInMillis()));
+                }).setNegativeButton("Annuler", null).show();
     }
 
     private void rafraichir() {

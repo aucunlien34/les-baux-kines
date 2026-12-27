@@ -52,6 +52,7 @@ function hiEnvois(r) {
   const ops = new Set([r.annulationId, ...(r.histo || []).map((x) => x.op)].filter(Boolean));
   return AG.envois.filter((e) => e.rdvId === r.id || e.pourRdv === r.id || (e.rdvs || []).some((x) => x.startsWith(r.id + '|')) || (e.annulation && ops.has(e.annulation) && e.patientId === r.patientId));
 }
+const hiMoyen = (m) => (m === 'pers' ? 'en personne' : 'par téléphone'); // prévenu par le secrétariat
 const HI_SMS = { recu: 'reçu', nonrecu: 'non reçu' };
 // Du plus ancien au plus récent : [{ le, ic, titre, detail, par, outil: [icône, texte], genre }]
 function hiLignes(r) {
@@ -77,14 +78,15 @@ function hiLignes(r) {
   if (r.rappelSms) rappel('sms', r.rappelSms, r.rappelSmsEtat || '', r.date + r.heure, r.rappelSmsEtat === 'nonrecu' ? r.rappelSmsErreur || '' : '');
   else if (r.rappelSmsErreur) out.push({ le: r.maj, ic: 'sms', titre: 'Rappel par SMS', detail: 'en échec, ' + r.rappelSmsErreur, par: 'Automatique', outil: ['phone', 'Téléphone du cabinet'], genre: 'non' });
   if (r.rappelMail) rappel('mail', r.rappelMail, '', r.date + r.heure, '');
-  if (rpTraite(r) && r.rappelClasseLe) ligne(r.rappelClasseLe, 'coche', 'Rappel : traité', 'patient déjà prévenu', r.rappelTraitePar, { genre: 'ok' });
+  if (rpTraite(r) && r.rappelClasseLe) ligne(r.rappelClasseLe, r.rappelTraiteMoyen === 'pers' ? 'patient' : 'appel', 'Rappel : déjà prévenu', r.rappelTraiteMoyen ? hiMoyen(r.rappelTraiteMoyen) : '', r.rappelTraitePar, { genre: 'ok' });
   else if ((rpRetire(r) || rpEfface(r)) && r.rappelClasseLe) ligne(r.rappelClasseLe, 'corbeille', 'Rappel retiré', '', r.rappelTraitePar);
-  if (r.absPrevenu) ligne(r.absPrevenu, 'appel', 'Prévenu de l’annulation', 'par téléphone', r.modifiePar, { genre: 'ok' });
+  if (r.depPrevenu) ligne(r.depPrevenu.le, r.depPrevenu.moyen === 'pers' ? 'patient' : 'appel', h.some((x) => x.q === 'dep' && x.le <= r.depPrevenu.le) ? 'Prévenu du déplacement' : 'Prévenu du rendez-vous', hiMoyen(r.depPrevenu.moyen) + (r.depPrevenu.quand !== r.date + r.heure ? `, pour le ${lrDate(r.depPrevenu.quand.slice(0, 10))} à ${r.depPrevenu.quand.slice(10)}` : ''), r.depPrevenu.par, { genre: 'ok' });
+  if (r.absPrevenu) ligne(r.absPrevenu, r.absMoyen === 'pers' ? 'patient' : 'appel', 'Prévenu de l’annulation', hiMoyen(r.absMoyen), r.modifiePar, { genre: 'ok' });
   if (r.absSans) ligne(r.absSans, 'calx', 'Patient non prévenu', 'choix du cabinet', r.modifiePar);
   for (const e of hiEnvois(r)) {
     const mail = e.type === 'mail', fait = mail ? e.rappelMail : e.rappelSms, echec = e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3);
-    const quoi = e.maintien ? 'Maintien annoncé' : e.annulation ? 'Annulation annoncée' : { deplacement: 'Déplacement annoncé', annulation: 'Annulation annoncée', ordo: 'Ordonnance à renouveler', libre: 'Message' }[e.genre] || (e.rdvs ? 'Rendez-vous envoyés' : 'Rappel');
-    const etat = e.sans ? (e.traite ? 'traité, patient prévenu autrement' : 'non envoyé') : echec ? 'en échec' + (e.erreur || e.rappelSmsErreur ? ' : ' + (e.erreur || e.rappelSmsErreur) : '') : !fait ? 'en attente d’envoi' : e.rappelSmsEtat === 'recu' ? 'reçu' : 'envoyé';
+    const quoi = e.maintien ? 'Maintien annoncé' : e.annulation ? 'Annulation annoncée' : { deplacement: 'Déplacement annoncé', ce: 'Rendez-vous annoncé', annulation: 'Annulation annoncée', ordo: 'Ordonnance à renouveler', libre: 'Message' }[e.genre] || (e.rdvs ? 'Rendez-vous envoyés' : 'Rappel');
+    const etat = e.sans ? (e.traite ? 'non envoyé, patient prévenu ' + (e.traiteMoyen ? hiMoyen(e.traiteMoyen) : 'autrement') : 'non envoyé') : echec ? 'en échec' + (e.erreur || e.rappelSmsErreur ? ' : ' + (e.erreur || e.rappelSmsErreur) : '') : !fait ? 'en attente d’envoi' : e.rappelSmsEtat === 'recu' ? 'reçu' : 'envoyé';
     ligne(fait || e.le, mail ? 'mail' : 'sms', `${quoi} par ${mail ? 'e-mail' : 'SMS'}`, etat, e.par, { genre: echec ? 'non' : fait ? 'ok' : '', texte: e.texte || '' });
   }
   return out.sort((a, b) => a.le.localeCompare(b.le));

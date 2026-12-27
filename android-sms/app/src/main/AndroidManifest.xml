@@ -4,6 +4,7 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- Ni lecture ni réception de SMS : Play Protect bloque l'installation d'une appli qui les demande. L'effacement s'en passe (Nettoyage). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -49,6 +50,34 @@
         </activity>
 
         <activity android:name=".AlerteActivity" android:exported="false" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity="" />
+
+        <activity android:name=".NettoyageActivity" android:exported="false" android:launchMode="singleTask" />
+        <!-- Exigés par Android d'une application SMS par défaut. Éteints en temps normal : allumés par Nettoyage, le temps d'effacer. -->
+        <receiver android:name=".SmsRecu" android:exported="true" android:enabled="false" android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter><action android:name="android.provider.Telephony.SMS_DELIVER" /></intent-filter>
+        </receiver>
+        <receiver android:name=".MmsRecu" android:exported="true" android:enabled="false" android:permission="android.permission.BROADCAST_WAP_PUSH">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.WAP_PUSH_DELIVER" />
+                <data android:mimeType="application/vnd.wap.mms-message" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".Repondre" android:exported="true" android:enabled="false" android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.RESPOND_VIA_MESSAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="sms" /><data android:scheme="smsto" /><data android:scheme="mms" /><data android:scheme="mmsto" />
+            </intent-filter>
+        </service>
+        <activity android:name=".Ecrire" android:exported="true" android:enabled="false" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SENDTO" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sms" /><data android:scheme="smsto" /><data android:scheme="mms" /><data android:scheme="mmsto" />
+            </intent-filter>
+        </activity>
 
         <service android:name=".Liaison" android:exported="false" android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />

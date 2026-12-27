@@ -21,7 +21,7 @@ await ok(`document.querySelector('#rdvMemeJour').classList.contains('rouge')`, '
 await clic('.modal footer [data-ok]'); await sleep(500);
 await ok(`/Patient déjà pris à la même heure/.test(fenHaut().ov.innerText)&&AG.rdv.length===9`, 'enregistrer : confirmation, rien de pris'); await shot('01-confirmation');
 await bouton('Revenir'); await sleep(300); await ev(`fenHaut().close()`);
-await ev(`deplacerRdv(AG.rdv.find(r=>r.id==='a2'),{date:'${T.M}',praticienId:'${T.k2}',heure:'10:15',duree:30})`); await sleep(500);
+await ev(`void deplacerRdv(AG.rdv.find(r=>r.id==='a2'),{date:'${T.M}',praticienId:'${T.k2}',heure:'10:15',duree:30})`); await sleep(400); await bouton('Déplacer les rdv choisis'); await sleep(500);
 await ok(`[...document.querySelectorAll('.toast.rouge')].some(t=>/à la même heure/.test(t.innerText))`, 'déplacement : notification rouge');
 await ev(`(async()=>{Object.assign(AG.rdv.find(r=>r.id==='a2'),{date:'2027-02-09',praticienId:'${T.k}',heure:'10:00'});agIndex();await agEnregistrer();document.querySelectorAll('.toast').forEach(t=>t.remove());render()})()`);
 await ok(`(async()=>{const p=agConfirmerPose(AG.rdv.find(r=>r.id==='a2'),{date:'${T.M}',praticienId:'${T.k2}',heure:'10:00'});await new Promise(r=>setTimeout(r,200));const t=fenHaut()&&/même heure/.test(fenHaut().ov.innerText);if(fenHaut())fenHaut().close();await p;return !!t})()`, 'glisser-déposer : question avant de poser');
@@ -57,9 +57,9 @@ await clic('.overlay:not([hidden]) [data-suiv]'); await sleep(500); await ok(`fe
 await ev(`while(fenHaut())fenHaut().close()`); await sleep(800);
 await ev(`{S.data.settings.rappels=Object.assign({},rpReglages(),{sms:true,mail:false,smsHeure:'23:45',cabinet:'Les Baux Kinés',tel:'0490000000'});for(const x of ['a3','a4'])AG.rdv.find(r=>r.id===x).absPrevenu='';agIndex();ouvrirAbsenceImprevue()}`); await sleep(500);
 await ok(`!!document.querySelector('[data-aiop]')`, 'menu Annulation : annulations récentes');
-await clic('[data-aiop]'); await sleep(500); await ok(`/Soins annulés/.test(fenHaut().ov.innerText)&&!fenHaut().ov.querySelector('[data-prec]').disabled&&fenHaut().ov.querySelector('.fen-nav').offsetWidth>0`, 'annulation récente : flèche de retour'); await shot('07-annulation');
+await clic('[data-aiop]'); await sleep(500); await ok(`!document.querySelector('#asCorps').hidden&&document.querySelector('#aiForm').hidden&&!!document.querySelector('[data-lp]')&&FEN.length===1`, 'annulation récente : suivi dans la même fenêtre'); await shot('07-annulation');
 await clic('[data-asimp]'); await sleep(400); await ok(`z_pdf.length===2&&/Rendez-vous annulés/.test(z_pdf[1].html)`, 'annulation : liste imprimée');
-await clic('.overlay:not([hidden]):not(.dessous) [data-prec], .overlay:not([hidden]) ~ .overlay:not([hidden]) [data-prec]'); await sleep(500); await ok(`/Annuler des rendez-vous/.test(fenHaut().ov.innerText)&&FEN.length===1`, 'précédent : retour au menu Annulation');
+await clic('[data-aineuf]'); await sleep(500); await ok(`!document.querySelector('#aiForm').hidden&&document.querySelector('#asCorps').hidden&&FEN.length===1`, 'nouvelle annulation : sans changer de fenêtre');
 await ev(`while(fenHaut())fenHaut().close()`); await sleep(800);
 await ev(`go('agenda')`); await clic('[data-onglet="patients"]'); await sleep(300); await ev(`go('annuaire')`); await sleep(300); await clic('#pagePrec'); await sleep(400); await ok(`S.view==='agenda'&&AGV.onglet==='patients'`, 'écrans : précédent'); await clic('#pageSuiv'); await sleep(400); await ok(`S.view==='annuaire'`, 'écrans : suivant');
 await ev(`go('parametres')`); await sleep(300); await ev(`document.querySelectorAll('[data-pm]')[2].click()`); await sleep(200); await clic('#pagePrec'); await sleep(300); await ok(`S.view==='parametres'&&document.querySelectorAll('[data-pm]')[0].classList.contains('on')`, 'paramètres : rubrique précédente');

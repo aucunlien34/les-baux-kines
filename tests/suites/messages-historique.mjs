@@ -10,7 +10,7 @@ AG.rdv.push(mk('r0',0,DM,'09:00'),mk('r1',1,DM,'10:00'),mk('r2',2,DM,'11:00',1),
 
 // 1. Fiche : menus renommés, actions rapides par ligne
 await ev(`ouvrirRdv(${R('r0')})`); await sleep(500);
-await ok("(()=>{const t=$$('.rg-fiche [data-rg] b').map(b=>b.textContent);return t.includes('Liste des rdv et Rappels')&&t.includes('Historique')&&!t.includes('Rappel SMS')||t.join()})()", 'menus : « Liste des rdv et Rappels », « Historique »');
+await ok("(()=>{const t=$$('.rg-fiche [data-rg] b').map(b=>b.textContent);return t.includes('Liste des rdv et Rappels')&&t.includes('Modifications du rdv')&&!t.includes('Rappel SMS')||t.join()})()", 'menus : « Liste des rdv et Rappels », « Modifications du rdv »');
 await clic('[data-rg="actions"]'); await shot('01-actions');
 await ok("(()=>{const l=$$('[data-rg-cat=\"actions\"] .rdv-actions').map(d=>[...d.querySelectorAll('.btn')].map(b=>b.querySelector('b').textContent+(b.dataset.dep||'')).join('/'));return l.join('|')==='Déplacerplan/Déplacerauto|Nouveau rendez-vous/Annuler/Supprimer|Envoyer un SMS/Envoyer un e-mail'||l.join('|')})()", 'trois lignes, dans l’ordre demandé');
 await ok("$$('[data-rg-cat=\"actions\"] .rdv-actions').every(d=>new Set([...d.children].map(b=>Math.round(b.getBoundingClientRect().top))).size===1)", 'chaque groupe tient sur une seule ligne'); await sansDebord('actions : rien ne dépasse');
@@ -18,7 +18,7 @@ await ok("$$('[data-rg-cat=\"actions\"] .rdv-actions').every(d=>new Set([...d.ch
 // 2. Fenêtre de message
 await clic('[data-ecrire="sms"]'); await sleep(400); await shot('02-sms');
 await ok("$('#msGenre').value==='libre'&&$('#msMail').hidden&&/^Bonjour (M\\.|Mme) /.test($('#msTxtSms').value)", 'SMS : message libre proposé');
-await ok("[...$('#msGenre').options].map(o=>o.value).join()==='libre,rappel,liste,ordo'", 'choix : libre, rappel, prochains rendez-vous, ordonnance');
+await ok("[...$('#msGenre').options].map(o=>o.value).join()==='libre,rappel,ce,liste,ordo'", 'choix : libre, rappel, ce rendez-vous, prochains rendez-vous, ordonnance');
 await clic(haut('[data-ok]')); await ok("/Complétez/.test($('#toasts').innerText)&&!AG.envois.length", 'message vide : pas envoyé');
 await mettre('#msTxtSms', 'Bonjour, votre dossier est prêt.'); await mettre('#msGenre', 'rappel'); await ok("/rappel de votre rendez-vous/.test($('#msTxtSms').value)&&/9 h/.test($('#msTxtSms').value)", 'menu : le texte du rappel se remplit');
 await mettre('#msGenre', 'libre'); await ok("$('#msTxtSms').value==='Bonjour, votre dossier est prêt.'", 'le texte déjà écrit est gardé'); await clic(haut('[data-ok]')); await sleep(500);
@@ -35,7 +35,7 @@ await fermerTout();
 await ok(`JSON.stringify(hiLignes(${R('r5')})[0].outil)==='["phone","Téléphone"]'&&hiLignes(${R('r5')})[0].par===agNomPrat(K[1])`, 'pris au téléphone : outil et personne');
 
 // 5. Déplacement : noté, proposé, annulable
-await ev(`deplacerRdv(${R('r0')},{date:DM,heure:'15:00',praticienId:K[1]})`); await sleep(500); await shot('07-deplace');
+await ev(`void deplacerRdv(${R('r0')},{date:DM,heure:'15:00',praticienId:K[1]})`); await sleep(400); await clic(haut('[data-ok]')); await sleep(500); await shot('07-deplace'); await ok(`${R('r4')}.heure==='09:00'`, 'même horaire la semaine suivante : seul le rendez-vous choisi est déplacé');
 await ok("$$('.toast button').map(b=>b.textContent).join()==='Prévenir le patient…,Annuler'", 'déplacé : « Prévenir le patient… » proposé'); await ok(`(()=>{const x=hiLignes(${R('r0')}).filter(x=>x.titre==='Déplacé');return x.length===1&&/09:00/.test(x[0].detail)&&/15:00/.test(x[0].detail)&&x[0].par==='Secrétariat'||JSON.stringify(x)})()`, 'historique : ancien et nouvel horaire');
 await ev("$$('.toast button').find(b=>/Prévenir/.test(b.textContent)).click()"); await sleep(400); await shot('08-prevenir'); await ok("$('#msGenre').value==='deplacement'&&/du \\S+ \\d+ \\S+ à 9 h est déplacé au .* à 15 h/.test($('#msTxtSms').value)||$('#msTxtSms').value", 'message : ancien et nouvel horaire'); await clic(haut('[data-ok]')); await sleep(500);
 await ok(`${titres('r0')}.includes('Déplacement annoncé par SMS')`, 'annonce dans l’historique');
@@ -59,9 +59,9 @@ await ev(`ouvrirRdv(${R('r2')},{onglet:'actions'})`); await sleep(400); await sh
 await clic('[data-retablir]'); await sleep(500); await ok(`agActif(${R('r2')})&&!${R('r2')}.annuleCause&&${titres('r2')}.pop()==='Rétabli'&&${titres('r2')}.includes('Annulé par le cabinet')||${titres('r2')}.join()`, 'rétabli : l’annulation reste dans l’historique'); await fermerTout();
 ev(`demanderAnnulation([${R('r5')}])`); await sleep(400); await mettre('#anMotif', 'Malade'); await clic(haut('[data-ok]')); await sleep(500); await ok(`hiLignes(${R('r5')}).some(x=>x.titre==='Annulé par le patient'&&x.detail==='Malade')`, 'annulé par le patient : cause');
 
-// 7. Clic droit : Rappel ▸
-await ev(`menuRdv({clientX:500,clientY:200},${R('r0')})`); await sleep(200); await shot('11-menu'); await clic('.menu-rdv [data-mr="rappel"]'); await sleep(250); await shot('12-rappel'); await ok("$$('.menu-rappel [data-mr] b').map(b=>b.textContent).join()==='Imprimer…,SMS,E-mail,SMS et e-mail'", 'sous-menu Rappel : quatre choix'); await clic('.menu-rappel [data-mr="imprimer"]'); await sleep(400); await ok("$('[name=ipQuoi]:checked').value==='nouveaux'&&/Ce rendez-vous/.test(document.querySelector('.overlay:last-of-type').innerText)", 'imprimer : ce rendez-vous coché'); await clic(haut('[data-ok]')); await sleep(500); await ok("z_pdf.length===1&&(z_pdf[0].html.match(/class=\"h\"/g)||[]).length===1", 'imprimé'); await fermerTout();
-await ev(`menuRdv({clientX:500,clientY:200},${R('r1')})`); await clic('.menu-rdv [data-mr="rappel"]'); await ok("$$('.menu-rappel [data-mr]').map(b=>b.disabled).join()==='false,false,true,true'", 'sans e-mail : choix grisés'); await clic('.menu-rappel [data-mr="sms"]'); await sleep(400); await ok("$('#msGenre').value==='rappel'&&$('[data-mc=\"sms\"]').classList.contains('on')", 'SMS : rappel prêt à envoyer'); await fermerTout();
+// 7. Clic droit : Envoyer un message… ▸
+await ev(`menuRdv({clientX:500,clientY:200},${R('r0')})`); await sleep(200); await shot('11-menu'); await clic('.menu-rdv [data-mr="rappel"]'); await sleep(250); await shot('12-rappel'); await ok("$$('.menu-rappel [data-mr] b').map(b=>b.textContent).join()==='Imprimer…,SMS,E-mail,SMS et e-mail,SMS à compléter…,Envoyer ses prochains rendez-vous…'", 'sous-menu « Envoyer un message » : six choix'); await clic('.menu-rappel [data-mr="imprimer"]'); await sleep(400); await ok("$('[name=ipQuoi]:checked').value==='nouveaux'&&/Ce rendez-vous/.test(document.querySelector('.overlay:last-of-type').innerText)", 'imprimer : ce rendez-vous coché'); await clic(haut('[data-ok]')); await sleep(500); await ok("z_pdf.length===1&&(z_pdf[0].html.match(/class=\"h\"/g)||[]).length===1", 'imprimé'); await fermerTout();
+await ev(`menuRdv({clientX:500,clientY:200},${R('r1')})`); await clic('.menu-rdv [data-mr="rappel"]'); await ok("$$('.menu-rappel [data-mr]').map(b=>b.disabled).join()==='false,false,true,true,false,false'", 'sans e-mail : choix grisés'); await clic('.menu-rappel [data-mr="sms"]'); await sleep(400); await ok("$('#msGenre').value==='rappel'&&$('[data-mc=\"sms\"]').classList.contains('on')", 'SMS : rappel prêt à envoyer'); await fermerTout();
 
 // 8. Réglages
 await ev("ouvrirReglagesAgenda('messages')"); await sleep(500); await shot('13-reglages'); await ok("$$('[data-mscat=\"sms\"] .ms-carte').length===8&&$('[data-mscat=\"mail\"]').hidden&&$$('[data-mscat=\"sms\"] summary').every(s=>s.offsetHeight>0)", 'deux catégories, huit messages chacune');

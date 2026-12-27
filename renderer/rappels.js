@@ -476,17 +476,18 @@ function rappelsMobile(d) {
     if (d.client === 'android') localStorage.setItem(RP_PC, String(Date.now()));
     if (d.client === 'android') RPX.smsApp = { vu: agNow(), telephone: d.telephone || '', version: String(d.version || '') };
     const demandes = rpEnvoisSms();
-    if (!rg.sms && !demandes.length) return { actif: false, liste: [], test: d.client === 'android' ? rpTestDemande() : '', adresses: String(d.pcAdresses || '') };
+    if (!rg.sms && !demandes.length) return { actif: false, liste: [], nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', adresses: String(d.pcAdresses || '') };
     const pk = rg.sms ? rpPaquetsSms() : { items: [], aEnvoyer: [], prochain: '', nbPaquets: 0 };
     // Limite glissante : ce qui dépasse n'est pas encore libéré ; « Envoyer maintenant » passe devant
     const t = Date.now(), plan = rpPlanSms(t, pk.aEnvoyer), tot = [...plan.values()].filter((h) => h > t), suite = tot.length ? rpHeureDe(Math.min(...tot)) : '';
     const regler = (x) => { const h = plan.get(x.id), o = rpObjet(x.id) || {}; return { ...x, texte: rpSmsPropre(x.texte), force: !!o.smsForce && !x.fait, ...(d.client === 'android' && h > t ? { libere: false, heurePaquet: rpHeureDe(h) } : {}) }; };
-    return { actif: true, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: rpMax(), adresses: String(d.pcAdresses || ''),
+    return { actif: true, nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: rpMax(), adresses: String(d.pcAdresses || ''),
       liste: demandes.concat(pk.items.map((x) => ({ id: x.r.id, date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: agNomPatient(x.p), tel: x.contact, kine: nomCourt(P.get(x.r.praticienId)), texte: rpTexte(rg.modeleSms, x.r), fait: x.fait || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))).map(regler).sort((a, b) => b.force - a.force) };
   }
   if (d.action === 'rappelsHistorique') return { jours: RP_HJ, liste: rpHistoSms(RP_HJ) };
   // Envoi depuis un autre téléphone (navigateur) : ne compte pas dans la limite de celui du cabinet
   if (d.action === 'rappelSmsFait') return rpMarquer([d.id], 'sms', d.client === 'android').then((n) => ({ ok: true, n }));
+  if (d.action === 'rappelNettoyage') return nsRetour(d);
   if (d.action === 'rappelsTest') { if (RPX.test && RPX.test.id === d.id) RPX.test.fait = Date.now(); return { ok: true }; }
   if (d.action === 'rappelsAlerte') {
     // Android attend une confirmation sur le téléphone du cabinet
@@ -572,7 +573,7 @@ function rpHistorique(jours) {
     if (!p) continue;
     const x = { tri: r.date + 'T' + r.heure, r, p, nom: agNomPatient(p) };
     const q = r.date + r.heure, sans = r.rappelSans || {}, traite = rpTraite(r), retire = r.rappelRetire === q || rpEfface(r);
-    if (traite) out.push({ ...x, cle: 'traite', genre: 'traite', etat: 'Traité', detail: 'marqué prévenu' + (r.rappelTraitePar ? ' par ' + r.rappelTraitePar : '') });
+    if (traite) out.push({ ...x, cle: 'traite', genre: 'traite', etat: 'Traité', detail: 'prévenu' + (r.rappelTraiteMoyen ? ' ' + hiMoyen(r.rappelTraiteMoyen) : '') + (r.rappelTraitePar ? ' par ' + r.rappelTraitePar : '') });
     else if (retire) out.push({ ...x, cle: 'retire', genre: 'efface', etat: 'Non envoyé', detail: 'rappel retiré à la main' });
     else for (const k of ['sms', 'mail']) if (sans[k] === q) out.push({ ...x, cle: 'sans-' + k, genre: 'efface', etat: (k === 'sms' ? 'SMS' : 'E-mail') + ' non envoyé', detail: 'rappel retiré à la main' });
     if (r.rappelSms) {

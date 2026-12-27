@@ -114,6 +114,7 @@ final class Envoi {
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");
             essai(c, r.optString("test"));
+            Nettoyage.demande(c, r.optJSONObject("nettoyage"));
             if (!r.optBoolean("actif")) { Config.setEtat(c, "resume", "Rappels SMS désactivés sur le PC."); Maj.verifier(c, true); return "Rappels SMS désactivés sur le PC."; }
             JSONArray l = r.optJSONArray("liste");
             if (l == null) l = new JSONArray();

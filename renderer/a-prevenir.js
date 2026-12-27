@@ -1,11 +1,11 @@
 // Les Baux Kinés — Rappels › « À prévenir »
-// Tout ce qui attend, en trois catégories : SMS, e-mails, téléphone. Une ligne par message ou par patient à appeler.
-// • Envoyer maintenant (l'autre moyen est proposé ensuite), ne pas envoyer, ou traité (patient prévenu autrement).
+// Tout ce qui attend, en trois catégories : SMS, e-mails, secrétariat. Une ligne par message ou par patient à appeler.
+// • Envoyer maintenant (l'autre moyen est proposé ensuite), ne pas envoyer, ou déjà prévenu par le secrétariat (en personne, par téléphone).
 // • Une ligne réglée quitte la liste et se retrouve dans l'historique : envoyée, non envoyée ou traitée.
 'use strict';
 
 const RPT = { cat: '', coches: new Set(), signe: '' };
-const RPT_CATS = [['sms', 'SMS', 'sms'], ['mail', 'E-mails', 'mail'], ['tel', 'Téléphone', 'appel']];
+const RPT_CATS = [['sms', 'SMS', 'sms'], ['mail', 'E-mails', 'mail'], ['tel', 'Secrétariat', 'appel']];
 
 // { cle, cat, type 'rappel' | 'annul' | 'envoi', p, nom, quand, sous, etat, tri, r | op + rdvs | e }
 function rpTaches() {
@@ -13,7 +13,7 @@ function rpTaches() {
   const jour = (r) => `${capitaliser(D.dayShort(r.date))} ${r.heure}`;
   const deRdv = (r, p) => ({ type: 'rappel', r, p, nom: agNomPatient(p), quand: jour(r), sous: 'rappel, ' + nomCourt(P.get(r.praticienId)), tri: r.date + r.heure });
   const deEnvoi = (e, cat) => ({ cle: cat + '|' + e.id, cat, type: 'envoi', e, p: agPatient(e.patientId), nom: e.patientNom || '', quand: `${D.fr(agLocal(e.le).slice(0, 10)).slice(0, 5)} à ${agLocal(e.le).slice(11, 16)}`,
-    sous: e.maintien ? 'rendez-vous maintenu' : e.annulation ? 'annulation' : e.genre === 'deplacement' ? 'déplacement' : e.rdvId ? 'rappel demandé' : e.test ? 'test' : 'message demandé', texte: e.texte || '', tri: '0' + e.le });
+    sous: e.maintien ? 'rendez-vous maintenu' : e.annulation || e.genre === 'annulation' ? 'annulation' : e.genre === 'deplacement' ? 'déplacement' : e.rdvId ? 'rappel demandé' : e.test ? 'test' : 'message demandé', texte: e.texte || '', tri: '0' + e.le });
   if (rg.sms) {
     const prevus = rpPrevus(t);
     for (const x of rpPaquetsSms().items) {
@@ -90,24 +90,31 @@ async function rpEnvoyerTaches(l0) {
 }
 
 // ---------------- Ne pas envoyer, ou traité ----------------
-// Rend la fonction qui remet tout comme avant
-async function rpClasser(l, quoi) {
+// moyen, pour un patient traité : 'pers' (en personne) ou 'tel' (par téléphone). Rend la fonction qui remet tout comme avant
+async function rpClasser(l, quoi, moyen = 'tel') {
   const now = agNow(), qui = agMoiNom(), rg = rpReglages(), traite = quoi === 'traite', avant = [], garder = (o, coll) => { if (!avant.some((x) => x.o.id === o.id)) avant.push({ coll, o: JSON.parse(JSON.stringify(o)) }); };
-  const annulation = (rdvs) => { for (const r of rdvs) { garder(r, 'rdv'); if (traite) { r.absPrevenu = now; delete r.absSans; } else { r.absSans = now; delete r.absPrevenu; } r.modifiePar = qui; r.maj = now; } };
+  const annulation = (rdvs) => { for (const r of rdvs) { garder(r, 'rdv'); if (traite) { r.absPrevenu = now; r.absMoyen = moyen; delete r.absSans; } else { r.absSans = now; delete r.absPrevenu; delete r.absMoyen; } r.modifiePar = qui; r.maj = now; } };
+  // Message lié à un rendez-vous (déplacé, ajouté, annulé) : le rendez-vous aussi est noté prévenu
+  const prevenuDe = (e) => {
+    const r = ['deplacement', 'ce', 'annulation'].includes(e.genre) && AG.rdv.find((y) => y.id === (e.rdvId || e.pourRdv));
+    if (!r || (e.genre === 'annulation') === agActif(r)) return;
+    if (!agActif(r)) return annulation([r]);
+    garder(r, 'rdv'); r.depPrevenu = { quand: r.date + r.heure, le: now, moyen, par: qui }; r.maj = now;
+  };
   const oterEnvois = (es) => { for (const e of es) { garder(e, 'envois'); AG.supprimes[e.id] = now; } AG.envois = AG.envois.filter((e) => !es.includes(e)); };
   for (const x of l) {
     if (x.type === 'annul') { oterEnvois(AG.envois.filter((e) => e.annulation === x.op && e.patientId === x.p.id && !e.maintien && !e.rappelSms && !e.rappelMail)); annulation(AG.rdv.filter((r) => r.annulationId === x.op && r.patientId === x.p.id)); continue; }
     if (x.type === 'envoi') {
       const e = rpObjet(x.e.id);
       if (!e || e.rappelSms || e.rappelMail) continue; // parti entre-temps
-      if (e.annulation && !e.maintien) { oterEnvois([e]); annulation(AG.rdv.filter((r) => r.annulationId === e.annulation && r.patientId === e.patientId)); } else { garder(e, 'envois'); e.sans = now; if (traite) e.traite = true; e.maj = now; }
+      if (e.annulation && !e.maintien) { oterEnvois([e]); annulation(AG.rdv.filter((r) => r.annulationId === e.annulation && r.patientId === e.patientId)); } else { garder(e, 'envois'); e.sans = now; if (traite) { e.traite = true; e.traiteMoyen = moyen; prevenuDe(e); } e.maj = now; }
       continue;
     }
     const r = AG.rdv.find((y) => y.id === x.r.id);
     if (!r) continue;
     garder(r, 'rdv');
     const q = r.date + r.heure, autre = x.cat === 'sms' ? 'mail' : 'sms';
-    if (traite) Object.assign(r, { rappelTraite: q, rappelTraitePar: qui, rappelRetire: q });
+    if (traite) Object.assign(r, { rappelTraite: q, rappelTraiteMoyen: moyen, rappelTraitePar: qui, rappelRetire: q });
     else if (x.cat === 'tel') r.rappelEfface = q;
     else if (rg[autre] && (autre === 'mail' ? rpMailOk(x.p.email) : rpMobile(x.p)) && !rpRetire(r, autre)) r.rappelSans = { ...(r.rappelSans || {}), [x.cat]: q };
     else r.rappelRetire = q;
@@ -120,14 +127,17 @@ async function rpClasser(l, quoi) {
     const n = agNow();
     for (const { coll, o } of avant) {
       const i = AG[coll].findIndex((y) => y.id === o.id), nv = { ...o, maj: n };
-      if (i >= 0) AG[coll][i] = nv; else if (coll === 'envois') AG.envois.push({ ...nv, id: 'en' + uid() }); // l'ancien reste supprimé pour les autres PC
+      if (i >= 0) AG[coll][i] = nv; else if (coll === 'envois') { nv.id = 'en' + uid(); AG.envois.push(nv); if (nv.type === 'mail') aiFile([nv.id]); } // l'ancien reste supprimé pour les autres PC
     }
     await agEnregistrer();
     rpCompteurs();
+    aiEnvoyerMails().catch(() => {});
   };
 }
 
 // ---------------- Écran ----------------
+// Déjà prévenu par le secrétariat : en personne, ou par téléphone
+const rpSecretariat = (attr, suite, titre) => `<span class="rp-sec">${['pers', 'tel'].map((c) => `<button type="button" class="pv-b" ${attr}="${c}${esc(suite)}" title="${titre} ${c === 'pers' ? 'en personne' : 'par téléphone'}" aria-label="${titre} ${c === 'pers' ? 'en personne' : 'par téléphone'}">${pvIcone(c, '', 24)}</button>`).join('')}</span>`;
 function rpRenderPrevenir(box, apres) {
   const rg = rpReglages(), c0 = rpCompte(), tout = rpTaches(), nb = (k) => tout.filter((x) => x.cat === k).length;
   RPT.signe = rpSigne();
@@ -141,20 +151,20 @@ function rpRenderPrevenir(box, apres) {
   box.innerHTML = `
     <div class="seg rp-cats" role="tablist">${RPT_CATS.map(([k, t, ic]) => `<button type="button" role="tab" aria-selected="${k === cat}" data-rpc="${k}" class="${k === cat ? 'on' : ''}">${ico(ic, 17)}${t}<span class="rp-nb ${nb(k) ? '' : 'zero'}">${nb(k)}</span></button>`).join('')}</div>
     ${infos}
-    ${l.length ? `<div class="row rp-outils"><span class="muted small" data-rpn></span><span style="flex:1"></span>${icoBtn('data-rpg="envoyer"', 'envoi', 'Envoyer maintenant aux patients cochés', 'sm')}${icoBtn('data-rpg="sans"', 'corbeille', 'Ne pas envoyer : lignes cochées, ou toute la liste', 'sm')}${icoBtn('data-rpg="traite"', 'coche', 'Traité : patients cochés déjà prévenus', 'sm')}${icoBtn('data-rpg="imprimer"', 'imprimer', 'Imprimer la liste, ou les lignes cochées', 'sm')}</div>
+    ${l.length ? `<div class="row rp-outils"><span class="muted small" data-rpn></span><span style="flex:1"></span>${icoBtn('data-rpg="envoyer"', 'envoi', 'Envoyer maintenant aux patients cochés', 'sm')}${icoBtn('data-rpg="sans"', 'corbeille', 'Ne pas envoyer : lignes cochées, ou toute la liste', 'sm')}${rpSecretariat('data-rpg', '', 'Patients cochés déjà prévenus')}${icoBtn('data-rpg="imprimer"', 'imprimer', 'Imprimer la liste, ou les lignes cochées', 'sm')}</div>
     <table class="list rp-prev"><thead><tr><th class="ag-ck"><input type="checkbox" data-rptout aria-label="Tout cocher"></th><th>${cat === 'tel' ? 'Rendez-vous' : 'Pour'}</th><th>Patient</th><th>${cat === 'tel' ? 'Raison' : 'Départ'}</th><th></th></tr></thead><tbody>
       ${l.map((x) => { const m = rpMoyen(x); return `<tr><td class="ag-ck"><input type="checkbox" data-rpt="${esc(x.cle)}" aria-label="Cocher ${esc(x.nom)}"></td><td class="nw">${esc(x.quand)}<div class="muted small">${esc(x.sous)}</div></td>
         <td><b>${esc(x.nom)}</b>${x.p ? ` <span class="small">${cat === 'mail' ? esc(x.p.email || '') : [x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')}</span>` : ''}${x.texte ? `<div class="muted small rp-txt">${esc(x.texte.replace(/\s+/g, ' '))}</div>` : ''}</td>
         <td class="small ${x.alerte ? 'rp-alerte' : ''}">${esc(x.etat)}</td>
-        <td class="nw rp-act">${icoBtn(`data-rpa="envoyer|${esc(x.cle)}" ${m ? '' : 'disabled'}`, 'envoi', m ? `Envoyer maintenant (${m === 'sms' ? 'SMS' : 'e-mail'})` : rpPourquoiPas(x), 'sm')}${icoBtn(`data-rpa="sans|${esc(x.cle)}"`, 'corbeille', cat === 'tel' ? 'Ne pas prévenir' : 'Ne pas envoyer', 'sm')}${icoBtn(`data-rpa="traite|${esc(x.cle)}"`, 'coche', 'Traité : patient déjà prévenu', 'sm ok')}</td></tr>`; }).join('')}</tbody></table>`
+        <td class="nw rp-act">${icoBtn(`data-rpa="envoyer|${esc(x.cle)}" ${m ? '' : 'disabled'}`, 'envoi', m ? `Envoyer maintenant (${m === 'sms' ? 'SMS' : 'e-mail'})` : rpPourquoiPas(x), 'sm')}${icoBtn(`data-rpa="sans|${esc(x.cle)}"`, 'corbeille', cat === 'tel' ? 'Ne pas prévenir' : 'Ne pas envoyer', 'sm')}${rpSecretariat('data-rpa', '|' + x.cle, 'Déjà prévenu')}</td></tr>`; }).join('')}</tbody></table>`
       : `<p class="muted">${inactif ? `Les rappels ${cat === 'mail' ? 'par e-mail ' : cat === 'sms' ? 'par SMS ' : ''}ne sont pas activés (menu <b>Envoi</b>).` : cat === 'tel' ? 'Personne à appeler.' : 'Rien en attente.'}</p>`}`;
   (box.closest('.body') || box).scrollTop = haut;
   const refaire = () => { if (box.isConnected) rpRenderPrevenir(box, apres); rpCompteurs(); if (['agenda', 'home'].includes(S.view) && !AGV.selection && !AGX.deplacer) { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } };
   const agir = async (quoi, liste) => {
     if (quoi === 'envoyer') { if (await rpEnvoyerTaches(liste)) { liste.forEach((x) => RPT.coches.delete(x.cle)); refaire(); } return; }
-    const remettre = await rpClasser(liste, quoi), n = liste.length;
+    const secr = quoi === 'pers' || quoi === 'tel', remettre = await rpClasser(liste, secr ? 'traite' : 'sans', secr ? quoi : 'tel'), n = liste.length, par = quoi === 'pers' ? 'en personne' : 'par téléphone';
     refaire();
-    toast(quoi === 'traite' ? (n > 1 ? `${n} patients traités.` : `${liste[0].nom} : traité.`) : n > 1 ? `${n} lignes ne partiront pas.` : `${liste[0].nom} : ${liste[0].cat === 'tel' ? 'ne sera pas prévenu' : 'pas envoyé'}.`, 'ok', [['Annuler', async () => { await remettre(); refaire(); }]]);
+    toast(secr ? (n > 1 ? `${n} patients prévenus ${par}.` : `${liste[0].nom} : prévenu ${par}.`) : n > 1 ? `${n} lignes ne partiront pas.` : `${liste[0].nom} : ${liste[0].cat === 'tel' ? 'ne sera pas prévenu' : 'pas envoyé'}.`, 'ok', [['Annuler', async () => { await remettre(); refaire(); }]]);
   };
   const trouver = (cle) => rpTaches().find((x) => x.cle === cle), parti = () => { toast('Cette ligne vient d’être réglée.', 'alerte'); refaire(); };
   $$('[data-rpc]', box).forEach((b) => b.onclick = () => { RPT.cat = b.dataset.rpc; RPT.choisie = true; RPT.coches.clear(); rpRenderPrevenir(box, apres); });

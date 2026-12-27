@@ -323,10 +323,13 @@ function ouvrirCreneauLibre(pre = {}) {
     footer: '<button class="btn" data-c>Fermer</button>',
   });
   $('[data-c]', m.el).onclick = () => m.close();
-  pan = crPanneau($('#clPanneau', m.el), c, { dep, choisir: (l) => {
+  pan = crPanneau($('#clPanneau', m.el), c, { dep, choisir: async (l) => {
+    const x = AG.rdv.find((y) => y.id === dep.id) || dep, n = { date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, materiels: [...c.materiels] };
+    const ids = await dsChoisir(x, n); // annulé : la recherche reste ouverte
+    if (!ids) return false;
     fenRetirer(m.fen); fenMaj();
     AGV.date = l[0].date;
-    return deplacerRdv(dep, { date: l[0].date, praticienId: l[0].prat, heure: l[0].heure, duree: c.duree, materiels: [...c.materiels] });
+    return deplacerRdv(dep, n, ids);
   } });
 }
 function crCriteres(pre, dep = null) {

@@ -36,15 +36,15 @@ if (await m("!!$('#verrou')")) { for (let k = 0; k < 2; k++) { for (const c of '
 await att("!!$('#tCren')"); await ok(m, "!!$('#tCren')&&S.pile.length===1&&!$('#jListe')", 'ouverture sur le menu principal'); await shot('01-accueil');
 await m("monAgenda()"); await att("!!$('#jListe')"); await m(`(()=>{A_.date=${JSON.stringify(await ev('J'))};return ecranAgenda()})()`); await sleep(700); await shot('02-agenda');
 await ok(m, 'document.documentElement.scrollWidth<=innerWidth', 'pas de débordement');
-console.log(await m("[...document.querySelectorAll('.ag-m')].map(x=>x.innerText.replace(/\\s+/g,' ')).join('\\n')"));
-await ok(m, "document.querySelectorAll('.ag-m').length===3&&[...document.querySelectorAll('.ag-m .ce b')].slice(0,2).every(b=>/ [A-ZÉ]\\.$/.test(b.innerText))", 'chevauchements : trois lignes partagées, prénom en initiale');
-await ok(m, "(()=>{const l=[...document.querySelectorAll('[data-libre]')].map(b=>b.dataset.libre);return l.includes('08:30')&&l.includes('13:00')&&l.includes('13:30')&&l.includes('14:00')||l.join()})()", 'temps libre : une ligne par demi-heure');
-await m("(()=>{const b=$$('.ag-m')[2].querySelector('.ag-mi');b.scrollIntoView({block:'center'});b.click()})()"); await sleep(300); await shot('03-infos');
-await ok(m, "$$('.ag-m')[2].querySelectorAll('.ag-md [data-r]').length===5&&$$('.ag-m')[2].querySelector('.ag-md').offsetHeight>100", '+ d’infos : les 5 patients');
+console.log(await m("[...document.querySelectorAll('.ag-l.col')].map(x=>x.innerText.replace(/\\s+/g,' ')).join('\\n')"));
+await ok(m, "(()=>{const l=[...document.querySelectorAll('.ag-l.col:not(.seance) b')].map(b=>b.innerText);return l.length===5&&document.querySelectorAll('.seance').length===1&&l.slice(0,2).every(t=>/ [A-ZÉ]\\.$/.test(t))||l.join()})()", 'chevauchements : en colonnes, prénom en initiale');
+await ok(m, "(()=>{const l=[...document.querySelectorAll('[data-libre]')].map(b=>b.dataset.libre);return l.includes('08:30')&&l.includes('13:00')&&l.includes('13:30')&&l.includes('14:00')||l.join()})()", 'temps libre : une case par demi-heure');
+await m("(()=>{const b=$('[data-groupe]');b.scrollIntoView({block:'center'});b.click()})()"); await sleep(300); await shot('03-infos');
+await ok(m, "document.querySelectorAll('.feuille [data-r]').length===5&&$('.ag-seance').offsetHeight>100", 'séance touchée : les 5 patients'); await clic('.feuille [data-fm=x]');
 // En direct
-const y = await m('scrollY'); await ev("(async()=>{AG.rdv.push(zr(12,'14:00'));agIndex();await agEnregistrer()})()"); await sleep(2500); await ok(m, "/14:00/.test($('#jListe').innerText)&&!$('[data-libre=\"14:00\"]')", 'nouveau rendez-vous du PC affiché seul'); await ok(m, `Math.abs(scrollY-${y})<3&&$$('.ag-m')[2].classList.contains('ouvert')`, 'position et détails gardés');
+const y = await m('scrollY'); await ev("(async()=>{AG.rdv.push(zr(12,'14:00'));agIndex();await agEnregistrer()})()"); await sleep(2500); await ok(m, "/14:00/.test($('#jListe').innerText)&&!$('[data-libre=\"14:00\"]')", 'nouveau rendez-vous du PC affiché seul'); await ok(m, `Math.abs(scrollY-${y})<3`, 'position gardée');
 // Annulations
-await m("$$('.ag-m')[2].querySelector('.ag-md [data-r]').click()"); await att("!!$('[data-annule]')"); await ok(m, "S.pile.length===3", 'clic : fiche du rendez-vous'); await clic('[data-annule="cabinet"]'); await shot('04-annuler'); await m("[...document.querySelectorAll('.feuille-fond button')].find(b=>/sans prévenir/.test(b.innerText)).click()"); await sleep(1000);
+await clic('[data-groupe]'); await m("$('.feuille [data-r]').click()"); await att("!!$('[data-annule]')"); await ok(m, "S.pile.length===3", 'clic : fiche du rendez-vous'); await clic('[data-annule="cabinet"]'); await shot('04-annuler'); await m("[...document.querySelectorAll('.feuille-fond button')].find(b=>/sans prévenir/.test(b.innerText)).click()"); await sleep(1000);
 await ok(ev, "(()=>{const l=AG.rdv.filter(r=>r.statut==='annule');return l.length===1&&aiEtatRdv(l[0]).sans===true&&!AG.envois.length})()", 'annulé sans prévenir');
 await m(`aller(ecranRdv,${JSON.stringify(await ev("AG.rdv.find(r=>r.heure==='08:00').id"))})`); await att("!!$('[data-annule=\"patient\"]')"); await clic('[data-annule="patient"]'); await sleep(900); await ok(ev, "AG.rdv.find(r=>r.heure==='08:00').annuleMotif==='Malade'", 'annulé par le patient, motif');
 // Patients

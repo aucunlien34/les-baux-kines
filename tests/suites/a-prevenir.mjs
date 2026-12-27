@@ -23,7 +23,7 @@ await ok("aiAAppeler()===0&&AG.envois.length===0&&aiEtatRdv(AG.rdv.find(r=>r.id=
 console.log('A2', await ev("aiAnnulerRdvs([AG.rdv.find(r=>r.id==='a2')],{canaux:{[ZP[2].id]:'appel'}},'x').then(()=>{render();return ouvrirRappels('annulations')})")); await sleep(900);
 await ok("$('[data-rgnb=\"annulations\"]').textContent==='1'&&/1 à prévenir/.test($('#rpAnnul').innerText)", 'une annulation à annoncer');
 await ev("(()=>{window.z_save=api.agendaSave;api.agendaSave=(t)=>new Promise(r=>setTimeout(()=>r(z_save(t)),4000));ouvrirSuiviAbsence(AG.rdv.find(r=>r.id==='a2').annulationId)})()"); await sleep(600); await shot('05-suivi');
-await ok("!!$('[data-lptout]')", 'suivi : Tout sélectionner'); await clic('[data-asp]'); await sleep(150);
+await ok("!!$('[data-lptout]')", 'suivi : Tout sélectionner'); await clic('[data-asc^="tel|"]'); await sleep(150);
 await ok("$('[data-rgnb=\"annulations\"]').textContent===''&&!/à prévenir/.test($('#rpAnnul').innerText)&&/ont été prévenus/.test($('#asCorps').innerText)", '« Prévenu » : le compte baisse aussitôt, avant l’écriture du fichier');
 await ev("(()=>{api.agendaSave=z_save})()"); await sleep(4200); await ev("$$('.overlay').forEach(o=>o.remove())"); await ev("(()=>{FEN.length=0;render()})()");
 // 5. Pas de rendez-vous fantôme
@@ -35,7 +35,7 @@ await ok("(()=>{const n=k=>rpTaches().filter(x=>x.cat===k).length;return [n('sms
 await ok("$$('[data-rpc]').map(b=>b.querySelector('.rp-nb').textContent).join()==='3,0,3'&&$('[data-rpc].on').dataset.rpc==='tel'", 'pastilles des trois catégories'); await ok("$$('.rp-prev tbody tr').map(t=>t.querySelector('[data-rpa^=\"envoyer\"]').disabled).join()==='true,false,true'", 'envoi grisé si impossible');
 await ok("(()=>{const b=document.querySelector('.modal .body');return b.scrollWidth<=b.clientWidth})()", 'pas de débordement');
 const tel = (h, q) => `[data-rpa="${q}|tel|${h}"]`;
-await clic(tel('r2', 'traite')); await sleep(400); await clic(tel('r4', 'sans')); await sleep(400); await ok("$$('.rp-prev tbody tr').length===1&&rpAPrevenir()===1", 'traité et ne pas prévenir : lignes parties');
+await clic(tel('r2', 'tel')); await sleep(400); await clic(tel('r4', 'sans')); await sleep(400); await ok("$$('.rp-prev tbody tr').length===1&&rpAPrevenir()===1", 'déjà prévenu et ne pas prévenir : lignes parties');
 await clic(tel('r3', 'envoyer')); await sleep(700); await ok("z_env.length===1&&z_env[0].to==='trois@x.fr'&&rpAPrevenir()===0", 'patient sans portable : e-mail envoyé');
 await clic('[data-rpc="sms"]'); await sleep(300); await shot('08-sms'); await clic('[data-rpa="envoyer|sms|r0"]'); await sleep(500); await ok("/aussi un e-mail/.test(document.querySelector('.overlay:last-of-type').innerText)", 'SMS : e-mail aussi proposé'); await shot('09-aussi'); await clic('.overlay:last-of-type [data-ok]'); await sleep(700);
 await ok("(()=>{const r=AG.rdv.find(r=>r.id==='r0'),m=rappelsMobile({action:'rappelsSms',client:'android'}).liste.find(x=>x.id==='r0');return z_env.length===2&&!!r.smsForce&&m.libere===true&&m.force===true||JSON.stringify([z_env.length,r.smsForce,m])})()", 'SMS libéré tout de suite, e-mail parti');
@@ -44,7 +44,7 @@ await ev("rpMarquer(['r0'],'sms')"); await sleep(3500); await ok("!$('[data-rpa=
 await clic('[data-rpa="sans|sms|r1"]'); await sleep(400); await ok("rpRetire(AG.rdv.find(r=>r.id==='r1'),'sms')&&$('[data-rpc=\"sms\"] .rp-nb').textContent==='1'", 'ne pas envoyer');
 await ev("[...document.querySelectorAll('.toast button')].filter(b=>/Annuler/.test(b.innerText)).pop().click()"); await sleep(500); await ok("$('[data-rpc=\"sms\"] .rp-nb').textContent==='2'&&!rpRetire(AG.rdv.find(r=>r.id==='r1'))", '« Annuler » remet la ligne'); await clic('[data-rpa="sans|sms|r1"]'); await sleep(400);
 // Message d'annulation en attente : traité
-console.log('R5', await ev("aiAnnulerRdvs([AG.rdv.find(r=>r.id==='r5')],{canaux:{[ZP[5].id]:'sms'}},'x').then(JSON.stringify)")); await sleep(3500); await ok("$('.rp-prev').innerText.includes('annulation')", 'SMS d’annulation dans la liste'); await clic('.rp-prev [data-rpa^="traite|sms|en"]'); await sleep(500); await ok("rpEnvoisSms().length===0&&aiEtatRdv(AG.rdv.find(r=>r.id==='r5')).main===true", 'traité : SMS retiré, patient noté prévenu');
+console.log('R5', await ev("aiAnnulerRdvs([AG.rdv.find(r=>r.id==='r5')],{canaux:{[ZP[5].id]:'sms'}},'x').then(JSON.stringify)")); await sleep(3500); await ok("$('.rp-prev').innerText.includes('annulation')", 'SMS d’annulation dans la liste'); await clic('.rp-prev [data-rpa^="pers|sms|en"]'); await sleep(500); await ok("rpEnvoisSms().length===0&&aiEtatRdv(AG.rdv.find(r=>r.id==='r5')).main===true&&AG.rdv.find(r=>r.id==='r5').absMoyen==='pers'", 'prévenu en personne : SMS retiré');
 // 7. Historique et purge
 await clic('[data-rg="historique"]'); await sleep(500); await shot('10-histo'); console.log(await ev("$$('.rp-histo tbody tr').map(t=>t.innerText.replace(/\\s+/g,' ').slice(0,120)).join('\\n')"));
 await ok("(()=>{const h=rpHistorique(7),g=k=>h.filter(x=>x.genre===k).length;return h.length===9&&g('traite')===3&&g('efface')===3&&g('envoye')===3||JSON.stringify(h.map(x=>[x.nom,x.genre,x.etat]))})()", 'historique : envoyés, non envoyés, traités');
