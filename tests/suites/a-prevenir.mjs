@@ -17,7 +17,7 @@ await survol('.ag-ev[data-rdv="r0"]'); await ok("!$('.ag-vise')&&getComputedStyl
 ev("demanderAnnulation([AG.rdv.find(r=>r.id==='a0')])"); await sleep(500); await ok("!$('#anMotifBloc').hidden&&$('#anMsg').hidden&&!!$('#anMotifs option')", 'motif proposé pour le patient'); await ev("$('#anMotif').value='Malade'"); await shot('03-motif'); await clic('.overlay:last-of-type [data-ok]'); await sleep(500);
 await ok("(()=>{const r=AG.rdv.find(r=>r.id==='a0');return r.annuleMotif==='Malade'&&agAnnulePar(r)==='patient'&&/Malade/.test(agRdvMobile(r).statutTexte)})()", 'motif enregistré');
 // 3. Cabinet : ne pas prévenir
-ev("demanderAnnulation([AG.rdv.find(r=>r.id==='a1')])"); await sleep(500); await clic('[data-anp="cabinet"]'); await ev("(()=>{const s=$('#anCanal');s.value='aucun';s.dispatchEvent(new Event('change'))})()"); await ok("!$('#anMotifBloc').hidden&&$('#anTxtBloc').hidden", 'ne pas prévenir : pas de message'); await shot('04-sans'); await clic('.overlay:last-of-type [data-ok]'); await sleep(500);
+ev("demanderAnnulation([AG.rdv.find(r=>r.id==='a1')])"); await sleep(500); await clic('[data-anp="cabinet"]'); await clic('[data-anm="sans"]'); await ok("!$('#anMotifBloc').hidden&&$('#anTxt-sms-bloc').hidden&&$('#anTxt-mail-bloc').hidden", 'ne pas prévenir : pas de message'); await shot('04-sans'); await clic('.overlay:last-of-type [data-ok]'); await sleep(500);
 await ok("aiAAppeler()===0&&AG.envois.length===0&&aiEtatRdv(AG.rdv.find(r=>r.id==='a1')).sans===true", 'annulé, personne à appeler');
 // 4. À appeler puis « Prévenu » : compte immédiat
 console.log('A2', await ev("aiAnnulerRdvs([AG.rdv.find(r=>r.id==='a2')],{canaux:{[ZP[2].id]:'appel'}},'x').then(()=>{render();return ouvrirRappels('annulations')})")); await sleep(900);

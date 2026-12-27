@@ -1,5 +1,23 @@
 # Nouveautés
 
+## 2.17.0
+
+**Annuler un rendez-vous**
+- Choix de l’étendue : ce rendez-vous seulement, **tous les rendez-vous de ce créneau**, ou **certains rendez-vous** (pendant X semaines, ou jusqu’à une date).
+- Patient chronique : annuler tout le créneau arrête aussi le report automatique.
+- Annulation par le cabinet : icônes **SMS**, **e-mail**, **en personne** et **par téléphone**, plusieurs à la fois. Rien de coché : le patient reste à prévenir. « Modifications du rdv » garde la trace de chaque moyen.
+
+**Planning au clavier**
+- **← →** : jour ou semaine d’avant, d’après. **↓** ou **Espace** : retour à aujourd’hui. Aussi pendant « Pointer sur le planning ».
+
+**Fenêtres**
+- Un clic en dehors **ferme** la fenêtre, avec une alerte si une saisie serait perdue. Seul le bouton « Masquer » la garde de côté.
+- Fenêtre masquée pendant une prise de rendez-vous : ses rendez-vous apparaissent **en attente** sur le planning. Un clic dessus la rouvre.
+- Un nouveau rendez-vous ouvre toujours une fenêtre neuve ; celle qui est masquée attend.
+
+**Patients**
+- **« + »** à côté des recherches de patient : nouvelle fiche, avec le nom déjà tapé.
+
 ## 2.16.0
 
 **Clic droit sur un rendez-vous**

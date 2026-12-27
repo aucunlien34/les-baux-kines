@@ -25,10 +25,12 @@ Dossier de travail : `LBK_TESTS` (par défaut `%TEMP%\lbk-tests`). Résultats da
 2. Un comportement changé volontairement : la suite est corrigée dans le même commit. Un contrôle périmé est retiré, jamais ignoré.
 3. Un échec est rejoué une fois. S'il ne se reproduit pas, il est marqué `INSTABLE` et sa cause est cherchée.
 4. Une suite passe par le chemin le moins favorable : appli mobile sans planning ouvert, patient sans portable, réglage vide.
-5. Les suites tournent l'une après l'autre, sans recompiler pendant ce temps (ports partagés).
+5. Deux suites tournent en même temps (`LBK_VOIES` pour changer ce nombre), chacune avec ses données et ses ports. Ne pas recompiler pendant ce temps. Un échec est rejoué seul, à la fin.
+   Avancement et temps restant estimés, affichés toutes les 2 minutes.
+   Dans une suite : `PORT` (appli) et `PORT_TEL` (téléphone simulé) de `harnais.mjs`, jamais de numéro en dur.
 6. La nuit (18 h à 8 h), l'application testée croit qu'il est 10 h 30. `LBK_HEURE=reelle` garde l'heure de l'ordinateur.
 
-Dernière campagne complète : 2.15.0, le 27/12/2026.
+Dernière campagne complète : 2.16.0, le 27/12/2026 (mode d’emploi non refait).
 
 Limite connue : la base fictive va du 23/11/2026 au 13/02/2027 et des suites citent ces dates. À décaler avant fin janvier 2027.
 

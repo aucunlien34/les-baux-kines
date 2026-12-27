@@ -1391,3 +1391,17 @@ body.sombre .as-x.on, body.sombre .as-x:not(:disabled):hover { color: #ffb5aa; b
 .ds-liste + .aide { margin: 10px 0 0; }
 body.sombre .ds-pb { color: var(--warn); }
 body.sombre .menu-tel-num b { color: #fff; }
+
+/* 2.17.0 : « + » des recherches de patient, rendez-vous en attente, annulation */
+.ag-cherche:has(> .ag-nvpat) { display: flex; gap: 6px; align-items: center; }
+.ag-cherche:has(> .ag-nvpat) > input { flex: 1; min-width: 0; width: auto; }
+.ag-nvpat { flex: none; width: 36px; height: 36px; border: 1px solid var(--line); background: var(--surface); color: var(--accent); }
+.ag-attente { position: absolute; left: 3px; right: 3px; z-index: 6; box-sizing: border-box; overflow: hidden; margin: 0; padding: 1px 6px; text-align: left; font: inherit; font-size: 12px; line-height: 1.25; border: 2px dashed #b36b00; border-radius: 5px; background: repeating-linear-gradient(135deg, #ffe9b8 0 8px, #ffdf98 8px 16px); color: #4a2f00; cursor: pointer; }
+.ag-attente.partage { left: 50%; }
+.ag-attente:hover { outline: 2px solid #b36b00; }
+body.sombre .ag-attente { border-color: #ffc55c; background: repeating-linear-gradient(135deg, #5c430f 0 8px, #6b4f14 8px 16px); color: #fff3d6; }
+.an-borne { display: flex; gap: 10px; margin-top: 10px; }
+.an-borne[hidden] { display: none; }
+.an-liste { margin-top: 12px; max-height: 180px; overflow: auto; line-height: 1.5; }
+.an-moyens { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.an-dit { margin: 6px 0 0; font-weight: 600; }

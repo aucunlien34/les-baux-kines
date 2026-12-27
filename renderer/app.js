@@ -404,12 +404,13 @@ function annoncerAnniversaires() {
 // ---------------- Fenêtres ----------------
 // Pile des fenêtres ouvertes, la dernière au-dessus. Options d'une fenêtre :
 //   boite : question courte (confirmation, choix) ; saisie : prévenir avant de perdre ce qui a été saisi ;
-//   nav : fenêtre qu'on peut masquer et où l'on peut revenir { cle, nom(), patient(), vide(), signature(), rouvrir(), rafraichir(), masquer(), afficher() }
+//   nav : fenêtre qu'on peut masquer et où l'on peut revenir { cle, nom(), patient(), vide(), signature(), rouvrir(), rafraichir(), masquer(), afficher(), attente() }
+//     attente : rendez-vous pas encore pris, montrés sur le planning tant que la fenêtre est masquée
 //     signature : ce que la fenêtre affiche ; si elle a changé au retour, la fenêtre est rouverte à jour (null : n'existe plus)
 // Un groupe = une suite de fenêtres ouvertes l'une depuis l'autre : elles se masquent et s'affichent ensemble.
 const FEN = [];
 let fenNo = 0, fenClic = null;
-const fenVisibles = () => FEN.filter((f) => !f.masque && !f.attente);
+const fenVisibles = () => FEN.filter((f) => !f.masque);
 const fenHaut = () => { const l = fenVisibles(); return l[l.length - 1] || null; };
 const fenMasquees = () => [...new Set(FEN.filter((f) => f.masque).map((f) => f.groupe))].map((g) => { const l = FEN.filter((f) => f.groupe === g); return { groupe: g, l, haut: l.filter((f) => f.nav).pop() || l[l.length - 1] }; });
 const fenBas = () => 10; // place laissée sous le planning
@@ -421,6 +422,7 @@ function fenMaj() {
   fenBouton();
   fenHistSuivre();
   if (typeof agSurligner === 'function') agSurligner();
+  if (typeof agAttente === 'function') agAttente();
 }
 // ---------------- Précédent / Suivant dans les fenêtres ----------------
 // Chaque fenêtre ouverte et chaque rubrique du menu latéral est une étape { f, onglet }. Une fenêtre fermée est rouverte par
@@ -461,7 +463,7 @@ async function fenAller(d) {
   const h = HIST.l[j], ouvertes = fenVisibles(), k = ouvertes.indexOf(h.f);
   // Fenêtres quittées : celles au-dessus de l'étape, ou la fenêtre du dessus si l'étape est à rouvrir en arrière
   const quittees = h.f === c ? [] : k >= 0 ? ouvertes.slice(k + 1) : d < 0 ? [c] : [];
-  if (quittees.some((x) => x.saisie && x.sale) && !await fenPerdre()) return;
+  if (quittees.some(fenAPerdre) && !await fenPerdre()) return;
   HIST.gel = true;
   let ok = true;
   try {
@@ -485,26 +487,12 @@ document.addEventListener('keydown', (e) => {
   const d = e.key === 'ArrowLeft' ? -1 : 1;
   if (fenHaut()) fenAller(d); else pageAller(d);
 });
-// Fenêtre ouverte alors qu'une autre est masquée : la masquée se ferme, ou revient si une saisie serait perdue
+// Fenêtre ouverte alors qu'une autre est masquée : la masquée se ferme, sauf si quelque chose y attend (saisie, rendez-vous pas encore pris)
+const fenAttend = (x) => fenAPerdre(x) || !!(x.nav && x.nav.attente && x.nav.attente().length);
 function fenArbitrer(f) {
   const m = fenMasquees().pop();
   if (!m || HIST.gel || f.boite || (typeof AGX !== 'undefined' && AGX.deplacer)) return;
-  if (!m.l.some((x) => x.saisie && x.sale)) { m.l.forEach(fenRetirer); return; }
-  f.attente = true; f.ov.hidden = true;
-  setTimeout(async () => {
-    if (!FEN.includes(f)) return;
-    HIST.gel = true;
-    let ok = false;
-    try {
-      const nom = m.haut.nav ? m.haut.nav.nom() : 'Fenêtre';
-      fenAfficher(m.groupe);
-      const h = fenHaut(), g = h && h.groupe;
-      ok = await ask({ title: 'Fermer quand même ?', message: `<b>${esc(nom)}</b> : des modifications ne sont pas enregistrées.`, ok: 'Fermer quand même', cancel: 'Rester', danger: true, focusCancel: true });
-      if (ok) { FEN.filter((x) => x !== f && x.groupe === g).forEach(fenRetirer); f.attente = false; f.ov.hidden = false; }
-      else { fenRetirer(f); HIST.l = HIST.l.filter((x) => x.f !== f); HIST.i = Math.min(HIST.i, HIST.l.length - 1); }
-    } finally { HIST.gel = false; }
-    fenMaj();
-  }, 0);
+  if (!m.l.some(fenAttend)) m.l.forEach(fenRetirer);
 }
 // Fenêtre masquée (une seule) : bouton en haut à droite, à gauche des raccourcis ; en plein écran, dans la barre du planning
 function fenBouton() {
@@ -517,7 +505,7 @@ function fenBouton() {
   b.querySelector('.fen-voir').onclick = () => fenAfficher(m.groupe);
   b.querySelector('.fen-x').onclick = async () => {
     const l = FEN.filter((f) => f.groupe === m.groupe);
-    if (l.some((f) => f.saisie && f.sale) && !await fenPerdre()) return;
+    if (l.some(fenAttend) && !await fenPerdre()) return;
     l.forEach(fenRetirer); fenMaj();
   };
   const plein = document.body.classList.contains('ag-plein') && $('#fenPlein');
@@ -525,10 +513,12 @@ function fenBouton() {
 }
 // Retirée sans rouvrir ni mettre à jour ce qu'il y a dessous
 function fenRetirer(f) { const i = FEN.indexOf(f); if (i < 0) return; FEN.splice(i, 1); f.ov.remove(); if (f.onClose) f.onClose(); }
+// Quelque chose serait perdu : saisie dans une fenêtre à enregistrer, ou texte tapé dans une petite fenêtre
+const fenAPerdre = (f) => f.sale && (f.saisie || (!f.nav && !!f.texte));
 const fenPerdre = () => ask({ title: 'Fermer sans enregistrer ?', message: 'Les modifications seront perdues.', ok: 'Fermer sans enregistrer', cancel: 'Revenir', danger: true, focusCancel: true });
 // tout : ferme aussi les fenêtres du dessous (croix), sauf si une saisie y attend
 async function fenQuitter(f, tout = false) {
-  if (f.saisie && f.sale && !await fenPerdre()) return false;
+  if (fenAPerdre(f) && !await fenPerdre()) return false;
   if (tout) { const l = fenVisibles(), bas = []; for (let i = l.indexOf(f) - 1; i >= 0 && l[i].nav && !l[i].sale; i--) bas.push(l[i]); bas.forEach(fenRetirer); }
   f.close();
   return true;
@@ -537,7 +527,7 @@ async function fenQuitter(f, tout = false) {
 async function fenMasquer(f, force = false) {
   if (!force) {
     const vieilles = fenMasquees(), l = vieilles.flatMap((x) => x.l);
-    if (l.some((x) => x.saisie && x.sale) && !await ask({ title: 'Remplacer la fenêtre masquée ?', message: `<b>${esc(vieilles.map((x) => (x.haut.nav ? x.haut.nav.nom() : 'Fenêtre')).join(', '))}</b> : les modifications non enregistrées seront perdues.`, ok: 'Remplacer', danger: true, focusCancel: true })) return false;
+    if (l.some(fenAttend) && !await ask({ title: 'Remplacer la fenêtre masquée ?', message: `<b>${esc(vieilles.map((x) => (x.haut.nav ? x.haut.nav.nom() : 'Fenêtre')).join(', '))}</b> : ce qui n’est pas enregistré sera perdu.`, ok: 'Remplacer', danger: true, focusCancel: true })) return false;
     l.forEach(fenRetirer);
   }
   FEN.filter((x) => x.groupe === f.groupe).forEach((x) => { x.defile = x.ov.querySelector('.body').scrollTop; x.masque = true; x.ov.hidden = true; if (x.nav && x.nav.masquer) x.nav.masquer(); });
@@ -625,15 +615,15 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
     if (haut && !boite) fenVerifier();
   };
   f.close = close;
-  // À côté de la fenêtre : elle se masque (rendez-vous, patient…), ou se ferme
-  ov.addEventListener('mousedown', (e) => { if (e.target !== ov) return; if (nav && !(!f.sale && nav.vide && nav.vide())) fenMasquer(f); else fenQuitter(f); });
+  // À côté de la fenêtre : elle se ferme, avec une alerte si une saisie serait perdue. Seul le bouton « Masquer » la garde
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) fenQuitter(f); });
   ov.querySelector('[data-x]').onclick = close;
   if (!boite) { ov.querySelector('[data-prec]').onclick = () => fenAller(-1); ov.querySelector('[data-suiv]').onclick = () => fenAller(1); }
   setTimeout(() => { f.neuf = false; }, 0);
   if (nav) ov.querySelector('[data-masquer]').onclick = () => fenMasquer(f);
   if (nav || saisie) ov.addEventListener('click', (e) => { if (e.target.closest('header [data-x]')) { e.stopPropagation(); fenQuitter(f, !!nav); } }, true);
   // Saisie en cours (gestes de l'utilisateur seulement)
-  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout], [data-lrf], [data-lp], [data-lp-tout]') && !e.target.closest('[data-auto]')) f.sale = true; };
+  const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout], [data-lrf], [data-lp], [data-lp-tout]') && !e.target.closest('[data-auto]')) { f.sale = true; if (e.type === 'input' && e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file])')) f.texte = true; } };
   ov.addEventListener('input', sale); ov.addEventListener('change', sale);
   ov.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('.body .seg button, [data-pas]')) f.sale = true; });
   ov.querySelectorAll('footer .btn').forEach((b) => {

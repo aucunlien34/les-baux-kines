@@ -24,9 +24,10 @@ function pvMoyens(r) {
   if (!r || r.type === 'perso') return [];
   const rang = { ko: 0, att: 1, env: 2, recu: 3 }, m = new Map();
   for (const e of pvEnvois(r)) { const x = { canal: e.type, etat: pvEtatEnvoi(e), le: e.rappelSms || e.rappelMail || e.le }, a = m.get(e.type); if (!a || rang[x.etat] >= rang[a.etat]) m.set(e.type, x); }
-  const v = !agActif(r) ? (r.absPrevenu ? { le: r.absPrevenu, moyen: r.absMoyen } : null) : r.depPrevenu && r.depPrevenu.quand === r.date + r.heure ? r.depPrevenu : null;
-  if (v) m.set('voix', { canal: v.moyen === 'pers' ? 'pers' : 'tel', etat: '', le: v.le });
-  return ['sms', 'mail', 'voix'].map((k) => m.get(k)).filter(Boolean);
+  if (!agActif(r)) for (const c of aiVoix(r)) m.set(c, { canal: c, etat: '', le: r.absPrevenu });
+  const v = !agActif(r) ? null : r.depPrevenu && r.depPrevenu.quand === r.date + r.heure ? r.depPrevenu : null;
+  if (v) { const c = v.moyen === 'pers' ? 'pers' : 'tel'; m.set(c, { canal: c, etat: '', le: v.le }); }
+  return ['sms', 'mail', 'pers', 'tel'].map((k) => m.get(k)).filter(Boolean);
 }
 const pvDit = (l) => l.map((x) => PV_LIB[x.canal] + (x.etat ? ' ' + PV_ETATS[x.etat] : '')).join(', ');
 const pvPrevenu = (r) => pvMoyens(r).some((x) => x.etat !== 'ko');
@@ -48,9 +49,9 @@ const pvIconeDouble = (etat = '', taille = 20) => pvSvg(`<path d="M9 1H39L1 39V9
 // Icônes d'un rendez-vous (planning, listes) ; '' si rien à montrer
 function pvIcones(l, taille = 20) {
   if (!l.length) return '';
-  const s = l.find((x) => x.canal === 'sms'), m = l.find((x) => x.canal === 'mail'), v = l.find((x) => x.canal === 'tel' || x.canal === 'pers'), rang = ['ko', 'att', 'env', 'recu'];
+  const s = l.find((x) => x.canal === 'sms'), m = l.find((x) => x.canal === 'mail'), v = l.filter((x) => x.canal === 'tel' || x.canal === 'pers'), rang = ['ko', 'att', 'env', 'recu'];
   const deux = s && m ? pvIconeDouble(rang[Math.max(rang.indexOf(s.etat), rang.indexOf(m.etat))], taille) : [s, m].filter(Boolean).map((x) => pvIcone(x.canal, x.etat, taille)).join('');
-  return `<span class="pv-icos" role="img" title="Prévenu : ${esc(pvDit(l))}" aria-label="Prévenu : ${esc(pvDit(l))}">${deux}${v ? pvIcone(v.canal, '', taille) : ''}</span>`;
+  return `<span class="pv-icos" role="img" title="Prévenu : ${esc(pvDit(l))}" aria-label="Prévenu : ${esc(pvDit(l))}">${deux}${v.map((x) => pvIcone(x.canal, '', taille)).join('')}</span>`;
 }
 
 // ---------------- Rappel de la veille pas parti ----------------
@@ -76,10 +77,10 @@ async function pvSecretariat(r0, moyen, qui = agMoiNom()) {
   const r = AG.rdv.find((x) => x.id === r0.id), now = agNow();
   if (!r) return;
   if (!agActif(r) && r.annulationId) return aiPrevenu(r.annulationId, r.patientId, !!moyen, qui, moyen);
-  if (!agActif(r)) { if (moyen) Object.assign(r, { absPrevenu: now, absMoyen: moyen }); else { delete r.absPrevenu; delete r.absMoyen; } }
+  if (!agActif(r)) { delete r.absMoyen2; if (moyen) Object.assign(r, { absPrevenu: now, absMoyen: moyen }); else { delete r.absPrevenu; delete r.absMoyen; } }
   else if (moyen) r.depPrevenu = { quand: r.date + r.heure, le: now, moyen, par: qui }; else delete r.depPrevenu;
   r.maj = now; r.modifiePar = qui;
   await agEnregistrer();
 }
 // Boutons SMS, e-mail et secrétariat (en personne, téléphone). attr : (moyen) → attribut du bouton ; canaux : moyens d'écrire possibles
-const pvBoutons = (attr, canaux, actif = '') => `<span class="pv-btns">${['sms', 'mail'].map((c) => `<button type="button" class="pv-b" ${attr(c)} ${canaux.includes(c) ? '' : 'disabled'} title="${c === 'sms' ? (canaux.includes(c) ? 'Envoyer un SMS' : 'Pas de portable') : canaux.includes(c) ? 'Envoyer un e-mail' : 'Pas d’e-mail, ou envoi non réglé'}" aria-label="${c === 'sms' ? 'SMS' : 'E-mail'}">${pvIcone(c, '', 24)}</button>`).join('')}<span class="pv-sec"><span>Secrétariat</span>${['pers', 'tel'].map((c) => `<button type="button" class="pv-b ${actif === c ? 'on' : ''}" ${attr(c)} aria-pressed="${actif === c}" title="Déjà prévenu ${c === 'pers' ? 'en personne' : 'par téléphone'}" aria-label="Déjà prévenu ${c === 'pers' ? 'en personne' : 'par téléphone'}">${pvIcone(c, '', 24)}</button>`).join('')}</span></span>`;
+const pvBoutons = (attr, canaux, actif = '') => `<span class="pv-btns">${['sms', 'mail'].map((c) => `<button type="button" class="pv-b" ${attr(c)} ${canaux.includes(c) ? '' : 'disabled'} title="${c === 'sms' ? (canaux.includes(c) ? 'Envoyer un SMS' : 'Pas de portable') : canaux.includes(c) ? 'Envoyer un e-mail' : 'Pas d’e-mail, ou envoi non réglé'}" aria-label="${c === 'sms' ? 'SMS' : 'E-mail'}">${pvIcone(c, '', 24)}</button>`).join('')}<span class="pv-sec"><span>Secrétariat</span>${['pers', 'tel'].map((c) => `<button type="button" class="pv-b ${actif.includes(c) ? 'on' : ''}" ${attr(c)} aria-pressed="${actif.includes(c)}" title="Déjà prévenu ${c === 'pers' ? 'en personne' : 'par téléphone'}" aria-label="Déjà prévenu ${c === 'pers' ? 'en personne' : 'par téléphone'}">${pvIcone(c, '', 24)}</button>`).join('')}</span></span>`;

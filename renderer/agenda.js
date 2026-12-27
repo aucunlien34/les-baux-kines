@@ -733,14 +733,18 @@ function renderAgenda(main) {
   // Onglet Patients : la liste du dessous se réduit à chaque frappe, sans suggestions
   if (AGV.onglet === 'patients') {
     const inp = $('#agCherche', main);
+    agPlusPatient(inp, () => agNouveauPatient(inp.value));
     inp.placeholder = 'Filtrer la liste : nom, prénom ou téléphone';
     inp.oninput = () => { AGV.recherche = inp.value; AGV.patTous = false; renderListePatients($('#agContenu', main)); };
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const tr = $('[data-pat]', main); if (tr && inp.value.trim()) tr.click(); } else if (e.key === 'Escape' && inp.value) { e.preventDefault(); inp.value = ''; inp.oninput(); } };
-  } else bindRecherchePatient($('#agCherche', main), $('#agResultats', main), (p) => ouvrirPatient(p));
+  } else bindRecherchePatient($('#agCherche', main), $('#agResultats', main), (p) => ouvrirPatient(p), { nouveau: agNouveauPatient });
   if (AGV.onglet === 'patients') renderListePatients($('#agContenu', main));
   else if (AGV.onglet === 'chroniques') renderChroniques($('#agContenu', main));
   else renderGrille($('#agContenu', main));
 }
+
+// Depuis la recherche de l'agenda : la fiche créée s'ouvre
+const agNouveauPatient = (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: undefined }, { apres: (f) => { AGV.recherche = ''; render(); ouvrirPatient(agPatient(f.id)); } });
 
 // Champ de recherche avec liste de résultats (Entrée : premier résultat)
 function bindRecherchePatient(inp, box, choisir, { nouveau } = {}) {
@@ -764,6 +768,7 @@ function bindRecherchePatient(inp, box, choisir, { nouveau } = {}) {
     if (nv) nv.onmousedown = (e) => { e.preventDefault(); fermer(); nouveau(inp.value); };
   };
   const fermer = () => { if (!box.hidden) agSurvolPatient(''); box.hidden = true; };
+  if (nouveau) agPlusPatient(inp, () => { fermer(); nouveau(inp.value); });
   inp.oninput = maj;
   inp.onfocus = () => { if (inp.value.trim()) maj(); };
   inp.onblur = () => setTimeout(fermer, 150);
@@ -782,6 +787,15 @@ function bindRecherchePatient(inp, box, choisir, { nouveau } = {}) {
       if (b.dataset.nv !== undefined) nouveau(inp.value); else choisir(liste[Number(b.dataset.i)]);
     } else if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); fermer(); }
   };
+}
+
+// « + » à côté d'une recherche de patient : nouvelle fiche, avec le nom déjà tapé
+function agPlusPatient(inp, faire) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'icon-btn ag-nvpat'; b.title = 'Nouveau patient'; b.setAttribute('aria-label', 'Nouveau patient');
+  b.innerHTML = ico('plus', 18);
+  b.onclick = faire;
+  inp.after(b);
 }
 
 // ---------------- Grille (jour : un kiné par colonne ; semaine : un kiné, un jour par colonne) ----------------
@@ -939,6 +953,7 @@ function renderGrille(box) {
   AGX.survolPat = '';
   agMarquerPatient();
   agSurligner();
+  agAttente();
   fenBouton();
   if (AGX.deplacer) $('[data-depnon]', box).onclick = agDeplacerFin;
   if ($('[data-plein-non]', box)) $('[data-plein-non]', box).onclick = () => agPleinEcran(false);
@@ -1121,6 +1136,17 @@ async function agPleinEcran(oui) {
     if (S.view === 'agenda') render();
   }
 }
+// Planning au clavier : ← → jour ou semaine d'avant, d'après ; ↓ ou Espace : aujourd'hui. Aussi pendant le pointage ou un déplacement
+document.addEventListener('keydown', (e) => {
+  const quoi = { ArrowLeft: 'dec', ArrowRight: 'inc', ArrowDown: 'auj', ' ': 'auj' }[e.key], c = e.target;
+  if (!quoi || e.defaultPrevented || e.altKey || e.ctrlKey || e.shiftKey || e.metaKey || e.isComposing || S.view !== 'agenda' || AGV.onglet !== 'agenda' || $('.overlay:not([hidden])') || $('.menu-tel')) return;
+  if (c.matches && (c.matches('input, textarea, select, [contenteditable]') || (e.key === ' ' && c.matches('button:focus-visible, a:focus-visible, summary')))) return;
+  const b = $(`#agContenu [data-${quoi}]`);
+  if (!b) return;
+  e.preventDefault();
+  masquerSurvol();
+  if (!(e.repeat && quoi === 'auj')) b.click();
+});
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || $('.overlay:not([hidden])') || $('.menu-tel')) return;
   if (AGX.deplacer) agDeplacerFin(); else if (document.body.classList.contains('ag-plein')) agPleinEcran(false);
@@ -1595,6 +1621,27 @@ function masquerSurvol() { const el = $('#agSurvol'); if (el) el.hidden = true; 
 document.addEventListener('mouseover', (e) => { const el = $('#agSurvol'), d = AGX.survolDe; if (el && !el.hidden && d && !(d.isConnected && d.contains(e.target))) masquerSurvol(); });
 const capitaliser = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 
+// Rendez-vous d'une fenêtre masquée, pas encore pris : « en attente » sur le planning ; un clic rouvre la fenêtre
+function agAttente() {
+  $$('.ag-attente').forEach((x) => x.remove());
+  if (AGX.d0 == null || AGX.deplacer || S.view !== 'agenda') return;
+  for (const m of fenMasquees()) for (const f of m.l) {
+    if (!f.nav || !f.nav.attente) continue;
+    for (const r of f.nav.attente()) {
+      const col = $$('.ag-col').find((c) => c.dataset.date === r.date && c.dataset.prat === r.praticienId);
+      if (!col) continue;
+      const a = agMin(r.heure), duree = Number(r.duree) || agReglages().duree, x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'ag-attente' + (agRdvDuJour(r.date, r.praticienId).some((y) => agMin(y.heure) < a + duree && a < agMin(y.heure) + (Number(y.duree) || 0)) ? ' partage' : '');
+      x.style.cssText = `top:${(a - AGX.d0) * AG_PX}px;height:${Math.max(16, duree * AG_PX - 2)}px`;
+      x.title = 'En attente : cliquer pour reprendre';
+      x.innerHTML = `<b>${esc(r.heure)}</b> ${esc(f.nav.nom())} <i>en attente</i>`;
+      x.onclick = (e) => { e.stopPropagation(); if (!AGV.selection) fenAfficher(m.groupe); };
+      col.appendChild(x);
+    }
+  }
+}
+
 // ====================================================================
 // Fenêtre d'un rendez-vous (nouveau ou existant)
 // ====================================================================
@@ -1632,6 +1679,7 @@ function ouvrirRdv(r0, { apres, onglet = '', option = 'dates', recherche = {}, p
     title: existe ? 'Rendez-vous' : 'Nouveau rendez-vous',
     wide: 'xl', saisie: true,
     nav: { cle: existe ? 'rdv:' + r.id : '', nom: () => (type === 'perso' ? r.libelle || 'Rendez-vous personnel' : patient ? agNomPatient(patient) : 'Nouveau rendez-vous'), patient: () => (type !== 'perso' && patient ? patient.id : ''), vide: () => !existe && type !== 'perso' && !patient,
+      attente: () => { if (existe || (type !== 'perso' && !patient && !pose)) return []; const x = lire(); return datesChoisies().filter((d) => !refuse.has(d)).map((d) => avec(x, d)); },
       signature: () => { if (!existe) return ''; const c = actuel(); return c ? JSON.stringify(c, CLES) + JSON.stringify(chTrouver(c.chroniqueId)) : null; },
       lieu: existe ? (o) => { const c = actuel(); return c ? ouvrirRdv(c, { apres, onglet: o }) : false; } : null,
       rouvrir: () => ouvrirRdv(actuel(), { apres, onglet: courant }), aller: (id) => montrer(id), rafraichir: () => rafraichir(),
@@ -1698,9 +1746,9 @@ ${agMenuHTML(cats, `
     const c = actuel(), p = c && type !== 'perso' && agPatient(c.patientId), a = $('#rdvAnnulDit', el), d = $('#rdvDernier', el);
     const poser = (box, html, lier) => { if (box && box.dataset.vu !== html) { box.dataset.vu = html; box.innerHTML = html; lier(box); } };
     if (!p) { for (const b of [a, d]) if (b) poser(b, '', () => {}); return; }
-    const l = pvMoyens(c), prevenu = pvPrevenu(c), aVenir = c.date + c.heure >= aiMaintenant(), voix = (l.find((x) => x.canal === 'tel' || x.canal === 'pers') || {}).canal || '';
+    const l = pvMoyens(c), prevenu = pvPrevenu(c), aVenir = c.date + c.heure >= aiMaintenant(), voix = l.map((x) => x.canal).filter((x) => x === 'tel' || x === 'pers');
     const etat = l.length ? `<span class="rdv-pv-e">${pvIcones(l, 24)}${esc(pvDit(l))}</span>` : '', lui = !agActif(c) && agAnnulePar(c) === 'patient';
-    const secretariat = async (moyen) => { await pvSecretariat(c, moyen === voix ? '' : moyen); dessinerHisto(); rpCompteurs(); if (moyen !== voix) toast(`Prévenu ${moyen === 'pers' ? 'en personne' : 'par téléphone'}.`, 'ok', [['Annuler', async () => { await pvSecretariat(c, voix); dessinerHisto(); rpCompteurs(); }]]); };
+    const secretariat = async (moyen) => { const deja = voix.includes(moyen); await pvSecretariat(c, deja ? voix.find((x) => x !== moyen) || '' : moyen); dessinerHisto(); rpCompteurs(); if (!deja) toast(`Prévenu ${moyen === 'pers' ? 'en personne' : 'par téléphone'}.`, 'ok', [['Annuler', async () => { await pvSecretariat(c, voix[0] || ''); dessinerHisto(); rpCompteurs(); }]]); };
     // Annulé : le message part au clic. Annulé par le patient : il le sait déjà, rien n'est réclamé
     poser(a, agActif(c) ? '' : prevenu ? etat : `${etat}${lui && !aVenir ? '' : `<span class="rdv-pv-e">${lui || etat ? '' : c.absSans ? 'Ne pas prévenir (choix du cabinet)' : '<b>Patient pas prévenu</b>'}${pvBoutons((k) => `data-pva="${k}"`, aiCanaux(p).filter(aiEcrit))}</span>`}`, (box) => $$('[data-pva]', box).forEach((b) => b.onclick = async () => {
       const k = b.dataset.pva;
@@ -1815,7 +1863,7 @@ ${agMenuHTML(cats, `
       if (chg) chg.onclick = () => { patient = null; blocPatient(); relancerCher(); setTimeout(() => $('#rdvCherche', el).focus(), 20); };
     } else {
       box.innerHTML = `<div class="ag-cherche"><input type="search" id="rdvCherche" placeholder="Nom, prénom ou téléphone du patient" autocomplete="off"><div class="ag-resultats" id="rdvRes" hidden></div></div>`;
-      bindRecherchePatient($('#rdvCherche', box), $('#rdvRes', box), (p) => { patient = p; if (!existe && !$('#rdvMotif', el).value) { const der = agRdvPatient(p.id).filter(agActif).pop(); if (der) { $('#rdvMotif', el).value = der.motif || ''; } } blocPatient(); verifier(); relancerCher(); },
+      bindRecherchePatient($('#rdvCherche', box), $('#rdvRes', box), (p) => { patient = p; m.fen.sale = true; if (!existe && !$('#rdvMotif', el).value) { const der = agRdvPatient(p.id).filter(agActif).pop(); if (der) { $('#rdvMotif', el).value = der.motif || ''; } } blocPatient(); verifier(); relancerCher(); },
         { nouveau: (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: undefined, kineId: r0 && r0.heure ? $('#rdvPrat', el).value : '' }, { apres: (f) => { patient = agPatient(f.id); m.fen.sale = true; blocPatient(); verifier(); relancerCher(); } }) });
       setTimeout(() => { const i = $('#rdvCherche', el); if (i) i.focus(); }, 30);
     }

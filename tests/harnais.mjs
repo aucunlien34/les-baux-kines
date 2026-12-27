@@ -3,7 +3,10 @@
 import { spawn, execFileSync, execSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 export const BASE = path.resolve(process.env.LBK_TESTS || path.join(os.tmpdir(), 'lbk-tests'));
-export const OUT = path.join(BASE, process.env.BAC || 'bac'), PORT = 48750;
+export const OUT = path.join(BASE, process.env.BAC || 'bac');
+// Une voie par suite lancée en même temps (lancer.mjs) : ses propres ports
+const VOIE = Number(process.env.LBK_VOIE) || 0;
+export const PORT = 48750 + 10 * VOIE, PORT_PC = 9555 + 10 * VOIE, PORT_TEL = 9556 + 10 * VOIE;
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EXE = path.join(BASE, 'app', 'Les Baux Kinés', 'Les Baux Kinés.exe');
 if (!fs.existsSync(EXE)) { console.log('ÉCHEC application de test absente : lancer tests/construire.ps1'); process.exit(1); }
@@ -16,10 +19,18 @@ const HORLOGE = DECALAGE ? `(()=>{if(window.zHorloge)return;window.zHorloge=1;co
 process.env.LBK_DECALAGE = String(DECALAGE);
 execFileSync(process.execPath, [path.join(ICI, 'fictif.mjs'), OUT], { stdio: 'ignore' });
 process.chdir(BASE);
-const p = spawn(EXE, [], { env: { ...process.env, LBK_DATA_DIR: OUT, LBK_DESKTOP_DIR: path.join(OUT, 'Bureau'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9555', LBK_LAN_TCP: String(PORT), LBK_LAN_UDP: '48749', LBK_LAN_ANNOUNCE: '127.0.0.1:48999' } });
+// Ports de la suite précédente : libérés un instant après sa fin
+const occupes = () => execSync('netstat -ano -p TCP').toString().split('\n').filter((x) => /LISTENING/i.test(x) && [PORT, PORT_PC, PORT_TEL].some((n) => new RegExp(':' + n + '\\s').test(x)));
+for (let i = 0; occupes().length; i++) { if (i > 40) { console.log('ÉCHEC port occupé : ' + occupes().join(' ').trim()); process.exit(1); } await sleep(500); }
+const p = spawn(EXE, [], { env: { ...process.env, LBK_DATA_DIR: OUT, LBK_DESKTOP_DIR: path.join(OUT, 'Bureau'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT_PC}`, LBK_LAN_TCP: String(PORT), LBK_LAN_UDP: String(PORT - 1), LBK_LAN_ANNOUNCE: '127.0.0.1:48999' } });
 const tuer = (pid) => { try { execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore' }); } catch { /* déjà fermé */ } };
-// Edge se relance lui-même : le téléphone simulé est le processus qui tient le port 9556, pas celui de départ
-const fermerEdge = () => { const q = (execSync('netstat -ano -p TCP').toString().match(/127\.0\.0\.1:9556\s+\S+\s+LISTENING\s+(\d+)/i) || [])[1]; if (q) tuer(q); };
+// Edge se relance lui-même : le téléphone simulé est retrouvé par son port, ou par son dossier s'il n'a pas fini de démarrer
+const fermerEdge = () => {
+  const q = (execSync('netstat -ano -p TCP').toString().match(new RegExp('127\\.0\\.0\\.1:' + PORT_TEL + '\\s+\\S+\\s+LISTENING\\s+(\\d+)', 'i')) || [])[1];
+  if (q) return tuer(q);
+  if (!fs.existsSync(path.join(OUT, 'edge'))) return;
+  try { for (const x of execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${path.join(OUT, 'edge')}*' } | ForEach-Object { $_.ProcessId }`]).toString().split(/\s+/).filter(Boolean)) tuer(x); } catch { /* rien à fermer */ }
+};
 export const fin = (c) => { tuer(p.pid); fermerEdge(); process.exit(c); };
 setTimeout(() => { console.log('ÉCHEC délai dépassé'); fin(1); }, Number(process.env.DELAI) || 290000);
 process.on('uncaughtException', (e) => { console.log('ÉCHEC plantage de la suite : ' + e.message + ' ' + (String(e.stack).match(/suites[^)\n]*/) || [''])[0]); fin(1); });
@@ -37,11 +48,11 @@ export async function relier(port, trouver) {
   const photo = async (nom, dossier = OUT) => { await sleep(350); const r = await envoyer('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(dossier, { recursive: true }); fs.writeFileSync(path.join(dossier, nom + '.png'), Buffer.from(r.result.data, 'base64')); };
   return { envoyer, evaluer, photo, erreurs, quand };
 }
-const pc = await relier(9555, (x) => x.url.includes('lesbauxkines'));
+const pc = await relier(PORT_PC, (x) => x.url.includes('lesbauxkines'));
 export const send = pc.envoyer, ev = pc.evaluer, shot = pc.photo, errs = pc.erreurs;
 let bon = true, nb = 0;
 export const v = (c, x) => { nb++; console.log((c === true ? 'OK    ' : 'ÉCHEC ') + x + (c === true ? '' : ' → ' + c)); if (c !== true) bon = false; };
-export const ok = async (e, x, qui = ev) => { const r = await qui(e); v(r === true || JSON.stringify(r), x); };
+export const ok = (e, x, qui = ev) => vrai(qui, e, x);
 for (let i = 0; i < 100; i++) { if (await ev("typeof AG !== 'undefined' && !!AG && !!document.querySelector('#tuiles')")) break; await sleep(200); }
 await ev(HORLOGE); await sleep(1200);
 
@@ -53,6 +64,19 @@ export const survol = async (s) => { const q = await pos(s); await send('Input.d
 export const taper = async (t) => { await send('Input.insertText', { text: t }); await sleep(350); };
 // Valeur d'un champ, avec les évènements d'une vraie saisie
 export const mettre = async (s, x, qui = ev) => { await qui(`(()=>{const e=document.querySelector(${JSON.stringify(s)});e.value=${JSON.stringify(x)};for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}))})()`); await sleep(250); };
+// PC chargé : attend l'élément à cliquer ou à lire, et laisse 5 secondes à un contrôle pour devenir vrai
+export const attentif = (qui) => async (e) => { const s = (String(e).match(/^document\.querySelector\('([^']+)'\)\.(?:click|value)/) || [])[1]; if (s) for (let i = 0; i < 35 && await qui('!!document.querySelector(' + JSON.stringify(s) + ')') !== true; i++) await sleep(150); return qui(e); };
+export const vrai = async (qui, e, x) => { let r; for (let i = 0; i < 35; i++) { r = await qui(e); if (r === true) break; await sleep(150); } v(r === true || JSON.stringify(r), x); };
+// Code choisi à la première ouverture de l'appli mobile, puis retapé
+export const deverrouiller = async (m) => {
+  const att = async (e) => { for (let i = 0; i < 60; i++) { if (await m(e) === true) return true; await sleep(150); } return false; };
+  if (!await att("!!document.querySelector('#verrou .v-pave button')")) return console.log('      écran du code jamais affiché');
+  for (let k = 0; k < 2; k++) {
+    if (k) await att("/à nouveau/.test((document.querySelector('#verrou')||{innerText:''}).innerText)");
+    for (const c of '1379') { await m(`[...document.querySelectorAll('.v-pave button')].find(b=>b.innerText.trim()==='${c}').click()`); await sleep(120); }
+  }
+  await att("!document.querySelector('#verrou')");
+};
 // Plus aucune fenêtre ouverte
 export const fermerTout = async () => { await ev("(()=>{document.querySelectorAll('.overlay,.menu-tel').forEach(o=>o.remove());FEN.length=0;return 1})()"); await sleep(150); };
 // Aucun débordement horizontal de la fenêtre du dessus
@@ -65,13 +89,13 @@ export async function telephone(prat) {
   await sleep(1200);
   if (prat) await ev(`telDefinirMoi(S.data.telephones[S.data.telephones.length-1].id,${prat}).then(()=>1)`);
   const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find((x) => fs.existsSync(x));
-  const e = spawn(edge, ['--headless=new', '--remote-debugging-port=9556', '--user-data-dir=' + path.join(OUT, 'edge'), '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-  const m = await relier(9556, (x) => x.type === 'page'), dialogues = [];
+  const e = spawn(edge, ['--headless=new', `--remote-debugging-port=${PORT_TEL}`, '--user-data-dir=' + path.join(OUT, 'edge'), '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+  const m = await relier(PORT_TEL, (x) => x.type === 'page'), dialogues = [];
   m.quand['Page.javascriptDialogOpening'] = (d) => { dialogues.push(d.message); m.envoyer('Page.handleJavaScriptDialog', { accept: true, promptText: 'Malade' }); };
   await m.envoyer('Page.enable'); await m.envoyer('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   const attendre = async (x) => { for (let i = 0; i < 40; i++) { if (await m.evaluer(x) === true) return true; await sleep(150); } console.log('      attente vaine : ' + x); return false; };
   await m.envoyer('Page.navigate', { url: `http://127.0.0.1:${PORT}/?k=` + encodeURIComponent(pr.token) }); await sleep(1500);
-  if (await m.evaluer("!!$('#verrou')")) for (let k = 0; k < 2; k++) { for (const c of '1379') { await m.evaluer(`[...document.querySelectorAll('.v-pave button')].find(b=>b.innerText.trim()==='${c}').click()`); await sleep(120); } await sleep(700); }
+  await deverrouiller(m.evaluer);
   await attendre("!!$('#tCren')"); await m.evaluer(HORLOGE);
   return { m: m.evaluer, photo: m.photo, erreurs: m.erreurs, dialogues, attendre };
 }

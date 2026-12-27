@@ -24,7 +24,7 @@ function hiNoter() {
       else hiAjouter(r, { q: 'dep', de: a.slice(0, 4), a: b.slice(0, 4) });
     }
     if (a[4] === b[4]) continue;
-    if (b[4] === 'annule') hiAjouter(r, { q: 'ann', qui: agAnnulePar(r), motif: r.annuleMotif || r.annuleCause || '', op: r.annulationId || '' });
+    if (b[4] === 'annule') hiAjouter(r, { q: 'ann', ...(r.annuleLe ? { le: r.annuleLe } : {}), qui: agAnnulePar(r), motif: r.annuleMotif || r.annuleCause || '', op: r.annulationId || '' });
     else if (a[4] === 'annule') hiAjouter(r, { q: 'ret' });
     else if ([a[4], b[4]].some((s) => s === 'absent' || s === 'excuse')) hiAjouter(r, { q: 'pre', de: a[4], a: b[4] });
   }
@@ -81,7 +81,7 @@ function hiLignes(r) {
   if (rpTraite(r) && r.rappelClasseLe) ligne(r.rappelClasseLe, r.rappelTraiteMoyen === 'pers' ? 'patient' : 'appel', 'Rappel : déjà prévenu', r.rappelTraiteMoyen ? hiMoyen(r.rappelTraiteMoyen) : '', r.rappelTraitePar, { genre: 'ok' });
   else if ((rpRetire(r) || rpEfface(r)) && r.rappelClasseLe) ligne(r.rappelClasseLe, 'corbeille', 'Rappel retiré', '', r.rappelTraitePar);
   if (r.depPrevenu) ligne(r.depPrevenu.le, r.depPrevenu.moyen === 'pers' ? 'patient' : 'appel', h.some((x) => x.q === 'dep' && x.le <= r.depPrevenu.le) ? 'Prévenu du déplacement' : 'Prévenu du rendez-vous', hiMoyen(r.depPrevenu.moyen) + (r.depPrevenu.quand !== r.date + r.heure ? `, pour le ${lrDate(r.depPrevenu.quand.slice(0, 10))} à ${r.depPrevenu.quand.slice(10)}` : ''), r.depPrevenu.par, { genre: 'ok' });
-  if (r.absPrevenu) ligne(r.absPrevenu, r.absMoyen === 'pers' ? 'patient' : 'appel', 'Prévenu de l’annulation', hiMoyen(r.absMoyen), r.modifiePar, { genre: 'ok' });
+  for (const v of aiVoix(r)) ligne(r.absPrevenu, v === 'pers' ? 'patient' : 'appel', 'Prévenu de l’annulation', hiMoyen(v), r.modifiePar, { genre: 'ok' });
   if (r.absSans) ligne(r.absSans, 'calx', 'Patient non prévenu', 'choix du cabinet', r.modifiePar);
   for (const e of hiEnvois(r)) {
     const mail = e.type === 'mail', fait = mail ? e.rappelMail : e.rappelSms, echec = e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3);

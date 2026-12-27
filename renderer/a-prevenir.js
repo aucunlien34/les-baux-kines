@@ -93,7 +93,7 @@ async function rpEnvoyerTaches(l0) {
 // moyen, pour un patient traité : 'pers' (en personne) ou 'tel' (par téléphone). Rend la fonction qui remet tout comme avant
 async function rpClasser(l, quoi, moyen = 'tel') {
   const now = agNow(), qui = agMoiNom(), rg = rpReglages(), traite = quoi === 'traite', avant = [], garder = (o, coll) => { if (!avant.some((x) => x.o.id === o.id)) avant.push({ coll, o: JSON.parse(JSON.stringify(o)) }); };
-  const annulation = (rdvs) => { for (const r of rdvs) { garder(r, 'rdv'); if (traite) { r.absPrevenu = now; r.absMoyen = moyen; delete r.absSans; } else { r.absSans = now; delete r.absPrevenu; delete r.absMoyen; } r.modifiePar = qui; r.maj = now; } };
+  const annulation = (rdvs) => { for (const r of rdvs) { garder(r, 'rdv'); delete r.absMoyen2; if (traite) { r.absPrevenu = now; r.absMoyen = moyen; delete r.absSans; } else { r.absSans = now; delete r.absPrevenu; delete r.absMoyen; } r.modifiePar = qui; r.maj = now; } };
   // Message lié à un rendez-vous (déplacé, ajouté, annulé) : le rendez-vous aussi est noté prévenu
   const prevenuDe = (e) => {
     const r = ['deplacement', 'ce', 'annulation'].includes(e.genre) && AG.rdv.find((y) => y.id === (e.rdvId || e.pourRdv));

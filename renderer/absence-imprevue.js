@@ -91,12 +91,25 @@ async function aiAnnuler(o, qui) {
   return aiAnnulerRdvs(rdvs, o, qui, (op) => { if (o.bloquer) aiBloquer(o, op, qui); return !!o.bloquer; });
 }
 // Annulation par le cabinet : un message par patient (canal « appel » : à prévenir plus tard)
+// o.moyens : { patientId: ['sms', 'mail', 'pers', 'tel'] } à la place de canaux, plusieurs à la fois ([] : à prévenir plus tard, ['aucun'] : ne pas prévenir) ; o.textes : alors { patientId: { sms, mail } }
 // o.genre : 'absence' (par défaut) ou 'annulation' ; o.modele : texte écrit pour l'occasion, sinon ceux des réglages ; o.motif : cause, jamais envoyée
 const aiMessage = (genre, canal, modele, p, rdvs, annules) => msTexte(genre, canal, p, { rdvs, annules, ...(modele && modele.trim() !== msModele(genre, 'sms').trim() ? { modele } : {}) });
 async function aiAnnulerRdvs(rdvs, o, qui, avant) {
   const op = 'ab' + uid(), now = agNow(), annules = new Set(rdvs.map((r) => r.id));
-  const n = { rdv: rdvs.length, sms: 0, mail: 0, appel: 0, aucun: 0 }, mails = [], sans = new Set();
+  const n = { rdv: rdvs.length, sms: 0, mail: 0, appel: 0, aucun: 0 }, mails = [], sans = new Set(), voix = new Map();
   for (const g of aiParPatient(rdvs)) {
+    const m = (o.moyens || {})[g.id];
+    if (m) {
+      const ecrits = m.filter((c) => aiEcrit(c) && g.p && aiCanaux(g.p).includes(c)), parle = ['pers', 'tel'].filter((c) => m.includes(c));
+      for (const c of ecrits) {
+        n[c]++;
+        const e = aiEnvoi(c, g.p, ((o.textes || {})[g.id] || {})[c] || aiMessage(o.genre || 'absence', c, o.modele, g.p, g.rdvs, annules), qui, { annulation: op, nb: g.rdvs.length, sujet: msTexte(o.genre || 'absence', 'sujet', g.p, { rdvs: g.rdvs, annules }) });
+        if (c === 'mail') mails.push(e.id);
+      }
+      if (parle.length) voix.set(g.id, parle);
+      if (m.includes('aucun')) { sans.add(g.id); n.aucun++; } else if (!ecrits.length && !parle.length) n.appel++;
+      continue;
+    }
     const voulu = (o.canaux || {})[g.id], canal = voulu === 'aucun' || (g.p && aiCanaux(g.p).includes(voulu)) ? voulu : aiCanalDefaut(g.p);
     n[canal]++;
     if (canal === 'aucun') sans.add(g.id);
@@ -104,7 +117,7 @@ async function aiAnnulerRdvs(rdvs, o, qui, avant) {
     const e = aiEnvoi(canal, g.p, (o.textes || {})[g.id] || aiMessage(o.genre || 'absence', canal, o.modele, g.p, g.rdvs, annules), qui, { annulation: op, nb: g.rdvs.length, sujet: msTexte(o.genre || 'absence', 'sujet', g.p, { rdvs: g.rdvs, annules }) });
     if (canal === 'mail') mails.push(e.id);
   }
-  for (const r of rdvs) Object.assign(r, { statut: 'annule', annulePar: 'cabinet', annuleLe: now, annulationId: op, modifiePar: qui, maj: now, ...(o.motif ? { annuleCause: String(o.motif).slice(0, 120) } : {}), ...(sans.has(r.patientId) ? { absSans: now } : {}) });
+  for (const r of rdvs) Object.assign(r, { statut: 'annule', annulePar: 'cabinet', annuleLe: now, annulationId: op, modifiePar: qui, maj: now, ...(o.motif ? { annuleCause: String(o.motif).slice(0, 120) } : {}), ...(sans.has(r.patientId) ? { absSans: now } : {}), ...(voix.has(r.patientId) ? aiNoterVoix(voix.get(r.patientId), now) : {}) });
   agIndex();
   const reglages = avant ? avant(op) : false;
   aiFile(mails);
@@ -113,6 +126,9 @@ async function aiAnnulerRdvs(rdvs, o, qui, avant) {
   aiEnvoyerMails().catch(() => {});
   return { op, ...n };
 }
+// Prévenu par le secrétariat : en personne, par téléphone, ou les deux (absMoyen2)
+const aiNoterVoix = (l, le) => ({ absPrevenu: le, absMoyen: l[0], ...(l[1] ? { absMoyen2: l[1] } : {}) });
+const aiVoix = (r) => (r && r.absPrevenu ? [r.absMoyen === 'pers' ? 'pers' : 'tel', ...(r.absMoyen2 && r.absMoyen2 !== r.absMoyen ? [r.absMoyen2] : [])] : []);
 function aiEnvoi(canal, p, texte, qui, plus) {
   const now = agNow(), e = { id: 'en' + uid(), type: canal, patientId: p.id, patientNom: agNomPatient(p), ...(canal === 'sms' ? { tel: rpMobile(p) } : { email: p.email.trim() }), texte, par: qui, le: now, maj: now, ...plus };
   AG.envois.push(e);
@@ -164,7 +180,7 @@ function aiOublier(r) {
   for (const k of AI_CHAMPS) delete r[k];
   return prevenu;
 }
-const AI_CHAMPS = ['annuleLe', 'annulePar', 'annuleEfface', 'annulationId', 'absPrevenu', 'absMoyen', 'absSans', 'annuleMotif', 'annuleCause'];
+const AI_CHAMPS = ['annuleLe', 'annulePar', 'annuleEfface', 'annulationId', 'absPrevenu', 'absMoyen', 'absMoyen2', 'absSans', 'annuleMotif', 'annuleCause'];
 // État du patient pour un rendez-vous annulé par le cabinet (null : annulé par le patient, ou trop ancien)
 function aiEtatRdv(r) {
   if (r.statut !== 'annule' || !r.annulationId || (r.annuleLe || '') < new Date(Date.now() - 29 * 86400000).toISOString()) return null;
@@ -250,7 +266,7 @@ const aiAAppeler = () => aiOperations().reduce((n, x) => n + x.appels, 0);
 // moyen : 'tel' | 'pers' (secrétariat : par téléphone, ou en personne)
 async function aiPrevenu(op, pid, oui, qui, moyen = 'tel') {
   const now = agNow();
-  for (const r of AG.rdv) if (r.annulationId === op && r.patientId === pid) { if (oui) { r.absPrevenu = now; r.absMoyen = moyen || 'tel'; delete r.absSans; } else { delete r.absPrevenu; delete r.absMoyen; } r.modifiePar = qui; r.maj = now; }
+  for (const r of AG.rdv) if (r.annulationId === op && r.patientId === pid) { delete r.absMoyen2; if (oui) { r.absPrevenu = now; r.absMoyen = moyen || 'tel'; delete r.absSans; } else { delete r.absPrevenu; delete r.absMoyen; } r.modifiePar = qui; r.maj = now; }
   const fini = agEnregistrer();
   rpCompteurs(); // sans attendre l'écriture du fichier
   await fini;
@@ -259,7 +275,7 @@ async function aiPrevenu(op, pid, oui, qui, moyen = 'tel') {
 // « Prévenu » ou « Ne pas prévenir » choisi par erreur : à nouveau à prévenir
 async function aiRemettre(op, pid, qui) {
   const now = agNow();
-  for (const r of AG.rdv) if (r.annulationId === op && r.patientId === pid) { delete r.absPrevenu; delete r.absMoyen; delete r.absSans; r.modifiePar = qui; r.maj = now; }
+  for (const r of AG.rdv) if (r.annulationId === op && r.patientId === pid) { delete r.absPrevenu; delete r.absMoyen; delete r.absMoyen2; delete r.absSans; r.modifiePar = qui; r.maj = now; }
   const fini = agEnregistrer();
   rpCompteurs();
   await fini;
@@ -455,57 +471,6 @@ function ouvrirAbsenceImprevue(pre = {}) {
   };
 }
 
-// ---------------- Annuler un ou plusieurs rendez-vous d'un même patient : par lui, ou par le cabinet ----------------
-// l : rendez-vous à annuler ; suite : séances suivantes de la série (proposées). Rend le nombre de rendez-vous annulés (0 = rien fait)
-const AI_MOTIFS_PATIENT = ['Malade', 'Empêchement professionnel', 'Empêchement familial', 'Rendez-vous médical', 'Transport', 'Oubli'];
-function demanderAnnulation(l, suite = []) {
-  return new Promise((fini) => {
-    const p = agPatient(l[0].patientId), mnt = aiMaintenant(), canaux = p ? aiCanaux(p) : ['appel'];
-    let par = 'patient', canal = aiCanalDefaut(p), ecrit = false, n = 0;
-    const m = modal({
-      title: `Annuler — ${agNomPatient(p)}`, boite: true,
-      onClose: () => fini(n),
-      body: `<p style="margin-top:0">${l.slice(0, 8).map((r) => `<b>${esc(capitaliser(D.long(r.date)))} à ${esc(r.heure)}</b>, ${esc(agNomPrat(r.praticienId))}`).join('<br>')}${l.length > 8 ? `<br>… et ${l.length - 8} autres` : ''}</p>
-        ${suite.length ? `<label class="field"><span>Série</span><select id="anSuite"><option value="">Ce rendez-vous seulement</option><option value="1">Celui-ci et ${suite.length > 1 ? 'les ' + suite.length + ' suivants' : 'le suivant'}</option></select></label>` : ''}
-        <div class="field" style="margin-top:12px"><span>Annulé par</span><div class="seg" id="anPar"><button type="button" data-anp="patient" class="on">Le patient</button><button type="button" data-anp="cabinet">Le cabinet</button></div></div>
-        <label class="field" id="anMotifBloc" style="margin-top:12px"><span>Motif <span class="muted small" id="anMotifAide">(facultatif)</span></span><input type="text" id="anMotif" list="anMotifs" maxlength="120" autocomplete="off"><datalist id="anMotifs">${AI_MOTIFS_PATIENT.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist></label>
-        <div id="anMsg" hidden><label class="field" style="margin-top:12px"><span>Prévenir le patient par</span><select id="anCanal">${canaux.map((c) => `<option value="${c}" ${c === canal ? 'selected' : ''}>${c === 'appel' ? 'Plus tard (à appeler)' : c === 'aucun' ? 'Ne pas prévenir' : AI_CANAUX[c] + ' ' + esc(c === 'sms' ? agTel(rpMobile(p)) : p.email)}</option>`).join('')}</select></label>
-          <label class="field" id="anTxtBloc" style="margin-top:12px"><span>Message</span><textarea id="anTxt" rows="4"></textarea></label></div>`,
-      footer: '<span style="flex:1"></span><button class="btn" data-c>Ne pas annuler</button><button class="btn danger" data-ok><span></span></button>',
-    });
-    const el = m.el, choisis = () => ($('#anSuite', el) && $('#anSuite', el).value ? [...l, ...suite] : l), futurs = () => choisis().filter((r) => r.date + r.heure >= mnt);
-    const maj = () => {
-      const cab = par === 'cabinet' && !!p && futurs().length > 0, k = choisis().length;
-      $('#anMsg', el).hidden = !cab;
-      $('#anMotifs', el).innerHTML = (par === 'patient' ? AI_MOTIFS_PATIENT : aiMotifs()).map((x) => `<option value="${esc(x)}"></option>`).join('');
-      $('#anMotifAide', el).textContent = cab ? '(facultatif, jamais dans le message)' : '(facultatif)';
-      $('#anTxtBloc', el).hidden = !aiEcrit(canal);
-      $('#anTxt', el).rows = canal === 'mail' ? 10 : 4;
-      if (cab && !ecrit) $('#anTxt', el).value = msTexte('annulation', canal === 'mail' ? 'mail' : 'sms', p, { rdvs: futurs(), annules: new Set(choisis().map((r) => r.id)) });
-      $('[data-ok] span', el).textContent = (k > 1 ? `Annuler ${k} rendez-vous` : 'Annuler le rendez-vous') + (cab && aiEcrit(canal) ? ' et prévenir' : '');
-    };
-    $$('[data-anp]', el).forEach((b) => b.onclick = () => { par = b.dataset.anp; $$('[data-anp]', el).forEach((x) => x.classList.toggle('on', x === b)); maj(); });
-    if ($('#anSuite', el)) $('#anSuite', el).onchange = maj;
-    $('#anCanal', el).onchange = (e) => { canal = e.target.value; maj(); };
-    $('#anTxt', el).oninput = () => { ecrit = true; };
-    $('[data-c]', el).onclick = () => m.close();
-    maj();
-    $('[data-ok]', el).onclick = async () => {
-      const ids = new Set(choisis().map((r) => r.id)), txt = $('#anTxt', el).value.trim(), cible = AG.rdv.filter((r) => ids.has(r.id) && agActif(r)), avertir = par === 'cabinet' && p ? cible.filter((r) => r.date + r.heure >= mnt) : [];
-      if (avertir.length && aiEcrit(canal) && !txt) return toast('Écrivez le message à envoyer.', 'err');
-      $('[data-ok]', el).disabled = true;
-      const motif = $('#anMotif', el).value.trim();
-      agMarquerAnnules(cible.filter((r) => !avertir.includes(r)), par, undefined, motif);
-      if (avertir.length) await aiAnnulerRdvs(avertir, { genre: 'annulation', motif, canaux: { [p.id]: canal }, textes: aiEcrit(canal) ? { [p.id]: txt } : {} }, agMoiNom());
-      else await agEnregistrer();
-      n = cible.length;
-      m.close();
-      toast(`${n > 1 ? n + ' rendez-vous annulés' : 'Rendez-vous annulé'}${avertir.length ? (canal === 'appel' ? ' : patient à appeler' : canal === 'aucun' ? ', patient non prévenu' : ` : ${AI_CANAUX[canal]} en cours d’envoi`) : ''}.`, 'ok');
-      if (avertir.length && canal === 'sms') rpLimite();
-    };
-  });
-}
-
 // Suivi, dans la fenêtre « Annulations » : une ligne par patient, les boutons alignés en colonnes sous ceux des patients cochés
 function aiSuivi(m, courante, change) {
   const el = m.el, corps = $('#asCorps', el), coches = new Set(), trouver = () => aiOperations().find((y) => y.op === courante());
@@ -513,9 +478,9 @@ function aiSuivi(m, courante, change) {
   const parti = (g) => pvEnvois(g.rdvs[0]).some((e) => ['env', 'recu'].includes(pvEtatEnvoi(e)));
   const btn = (attr, dessin, titre, plus = '') => `<td class="as-b"><button type="button" class="pv-b ${plus}" ${attr} title="${esc(titre)}" aria-label="${esc(titre)}">${dessin}</button></td>`;
   const boutons = (k, g) => {
-    const l = g && g.p ? aiCanaux(g.p) : [], v = g && (g.rdvs.find((r) => r.absPrevenu) || {}), moyen = v && v.absPrevenu ? (v.absMoyen === 'pers' ? 'pers' : 'tel') : '', a = (x) => `data-${k}="${x}${g ? '|' + esc(g.id) : ''}"`, on = (x, oui) => (g ? ` aria-pressed="${oui}"` : '');
+    const l = g && g.p ? aiCanaux(g.p) : [], v = g && (g.rdvs.find((r) => r.absPrevenu) || {}), voix = aiVoix(v), a = (x) => `data-${k}="${x}${g ? '|' + esc(g.id) : ''}"`, on = (x, oui) => (g ? ` aria-pressed="${oui}"` : '');
     return ['sms', 'mail'].map((c) => btn(a(c) + (g && !l.includes(c) ? ' disabled' : ''), pvIcone(c, '', 24), g && !l.includes(c) ? (c === 'sms' ? 'Pas de portable' : 'Pas d’e-mail, ou envoi non réglé') : c === 'sms' ? (g ? 'Envoyer un SMS' : 'Envoyer un SMS aux patients cochés') : g ? 'Envoyer un e-mail' : 'Envoyer un e-mail aux patients cochés')).join('')
-      + ['pers', 'tel'].map((c) => btn(a(c) + on(c, moyen === c), pvIcone(c, '', 24), `${g ? '' : 'Patients cochés : '}${g ? 'Prévenu' : 'prévenus'} ${c === 'pers' ? 'en personne' : 'par téléphone'}${moyen === c ? ' (cliquer pour annuler)' : ''}`, moyen === c ? 'on' : '')).join('')
+      + ['pers', 'tel'].map((c) => btn(a(c) + on(c, voix.includes(c)), pvIcone(c, '', 24), `${g ? '' : 'Patients cochés : '}${g ? 'Prévenu' : 'prévenus'} ${c === 'pers' ? 'en personne' : 'par téléphone'}${voix.includes(c) ? ' (cliquer pour annuler)' : ''}`, voix.includes(c) ? 'on' : '')).join('')
       + btn(a('sans') + (g ? on('sans', !!g.etat.sans) + (parti(g) ? ' disabled' : '') : ''), ico('corbeille', 22), !g ? 'Ne pas prévenir les patients cochés' : parti(g) ? 'Message déjà parti' : g.etat.sans ? 'Ne pas prévenir (cliquer pour annuler)' : 'Ne pas prévenir', 'as-x' + (g && g.etat.sans ? ' on' : ''));
   };
   const dessiner = () => {
@@ -561,9 +526,9 @@ function aiSuivi(m, courante, change) {
   const agir = async (quoi, g) => {
     const op = courante(), qui = agMoiNom();
     if (!aiEcrit(quoi)) {
-      const v = g.rdvs.find((r) => r.absPrevenu), actif = quoi === 'sans' ? g.etat.sans : v && (v.absMoyen === 'pers' ? 'pers' : 'tel') === quoi;
+      const v = g.rdvs.find((r) => r.absPrevenu), voix = aiVoix(v), actif = quoi === 'sans' ? g.etat.sans : voix.includes(quoi), reste = voix.find((c) => c !== quoi);
       if (!actif) return classer([g], quoi);
-      const fini = aiRemettre(op, g.id, qui);
+      const fini = quoi !== 'sans' && reste ? aiPrevenu(op, g.id, true, qui, reste) : aiRemettre(op, g.id, qui);
       refaire();
       return fini;
     }

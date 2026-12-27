@@ -80,10 +80,9 @@ await ev(`ouvrirPatient(agPatient('${T.B}'))`); await sleep(400); await clic('.o
 await ok(`FEN.length===1&&/Rappels/.test(fenHaut().ov.innerText)&&!document.querySelector('#fenetre')`, 'rien à perdre : la masquée disparaît');
 await clic('.overlay:not([hidden]) [data-prec]'); await sleep(500); await ok(`FEN.length===1&&fenHaut().nav.cle==='pt:${T.B}'`, 'précédent : elle peut revenir'); await ev(`while(fenHaut())fenHaut().close()`); await sleep(700);
 const salir = async () => { await ev(`ouvrirPatient(agPatient('${T.B}'),{onglet:'fiche'})`); await sleep(400); await clic('#ptNote'); await taper('à garder'); await clic('.overlay:not([hidden]) [data-masquer]'); await sleep(400); };
-await salir(); await ev(`ouvrirRappels('liste')`); await sleep(700); await ok(`/Fermer quand même \\?/.test(fenHaut().ov.innerText)&&/à garder/.test(document.querySelector('#ptNote').value)&&document.querySelector('#ptNote').offsetWidth>0`, 'saisie en cours : la masquée revient, avec le message'); await shot('11-quand-meme');
-await bouton('Rester'); await sleep(500); await ok(`FEN.length===1&&fenHaut().nav.cle==='pt:${T.B}'&&document.querySelector('#ptNote').value==='à garder'`, '« Rester » : saisie gardée');
-await clic('.overlay:not([hidden]) [data-masquer]'); await sleep(400); await ev(`ouvrirRappels('liste')`); await sleep(700); await bouton('Fermer quand même'); await sleep(500);
-await ok(`FEN.length===1&&/Rappels/.test(fenHaut().ov.innerText)&&fenHaut().ov.offsetWidth>0`, '« Fermer quand même » : la fenêtre demandée s’ouvre'); await shot('12-rappels');
+await salir(); await ev(`ouvrirRappels('liste')`); await sleep(700); await ok(`fenVisibles().length===1&&/Rappels/.test(fenHaut().ov.innerText)&&fenMasquees().length===1&&document.querySelector('#ptNote').value==='à garder'`, 'saisie en cours : la fenêtre demandée s’ouvre, la masquée attend'); await shot('11-attend');
+await ev(`fenHaut().close()`); await sleep(300); await clic('#fenetre .fen-voir'); await sleep(400); await ok(`fenHaut().nav.cle==='pt:${T.B}'&&document.querySelector('#ptNote').value==='à garder'`, 'reprise : saisie gardée');
+await clic('.overlay:not([hidden]) [data-masquer]'); await sleep(400); await clic('#fenetre .fen-x'); await sleep(400); await bouton('Fermer sans enregistrer'); await sleep(400); await ok(`FEN.length===0&&!document.querySelector('#fenetre')`, 'croix : fermée après confirmation'); await ev(`ouvrirRappels('liste')`); await sleep(600); await shot('12-rappels');
 
 // --- 11 à 13. rappels › envoi
 await clic('[data-rg="reglages"]'); await sleep(400);

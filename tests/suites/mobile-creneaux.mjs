@@ -1,30 +1,30 @@
 import { spawn, execSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
-const { ev, v, sleep, bilan, OUT } = await import('../harnais.mjs');
+const { ev, v, sleep, bilan, OUT, PORT, PORT_TEL, deverrouiller, vrai } = await import('../harnais.mjs');
 // Données : agenda vide, téléphone de K1 ; patient 0 suivi par K0
 await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.absences=[];S.data.contrats=[];window.K=agPraticiens().map(t=>t.id);window.PA=AG.patients[0];window.DE=D.addDays(chLundi(D.today()),35);
 AG.rdv.push({id:'old',praticienId:K[0],patientId:PA.id,date:D.addDays(D.today(),-10),heure:'09:00',duree:30,statut:'venu',materiels:[]},{id:'dom',praticienId:K[1],patientId:AG.patients[3].id,date:DE,heure:'10:00',duree:30,statut:'',materiels:[],domicile:true});agIndex();await persist();await agEnregistrer()})()`);
 const code = await ev('api.mobileStartPairing().then(r=>r.code)');
-const pr = await (await fetch('http://127.0.0.1:48750/api/pair', { method: 'POST', body: JSON.stringify({ code, name: 'Test' }) })).json();
+const pr = await (await fetch(`http://127.0.0.1:${PORT}/api/pair`, { method: 'POST', body: JSON.stringify({ code, name: 'Test' }) })).json();
 await sleep(1200); await ev('telDefinirMoi(S.data.telephones[S.data.telephones.length-1].id,K[1]).then(()=>1)');
 // Téléphone simulé : Edge sans fenêtre, 390 × 844
-const prof = path.resolve('edge-437'); fs.rmSync(prof, { recursive: true, force: true });
-const ed = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--remote-debugging-port=9556', '--user-data-dir=' + prof, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
+const prof = path.join(OUT, 'edge');
+const ed = spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', `--remote-debugging-port=${PORT_TEL}`, '--user-data-dir=' + prof, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 process.on('exit', () => { try { execSync(`taskkill /F /T /PID ${ed.pid}`, { stdio: 'ignore' }); } catch {} });
-let t; for (let i = 0; i < 80 && !t; i++) { await sleep(250); try { t = (await (await fetch('http://127.0.0.1:9556/json')).json()).find((x) => x.type === 'page'); } catch {} }
+let t; for (let i = 0; i < 80 && !t; i++) { await sleep(250); try { t = (await (await fetch(`http://127.0.0.1:${PORT_TEL}/json`)).json()).find((x) => x.type === 'page'); } catch {} }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.onopen = r); let n = 0; const w = new Map(), errs = [], dial = []; let rep = true;
 ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') errs.push(d.params.exceptionDetails.exception?.description); if (d.method === 'Page.javascriptDialogOpening') { dial.push(d.params.message); env('Page.handleJavaScriptDialog', { accept: rep }); } if (w.has(d.id)) w.get(d.id)(d); };
 const env = (method, params = {}) => new Promise((res) => { const id = ++n; w.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
 const m = async (e) => { const r = await env('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description; };
 await env('Runtime.enable'); await env('Page.enable'); await env('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 const shot = async (nom) => { await sleep(300); const r = await env('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(path.join(OUT, nom + '.png'), Buffer.from(r.result.data, 'base64')); };
-const ok = async (f, e, x) => { const r = await f(e); v(r === true || JSON.stringify(r), x); };
+const ok = vrai;
 const att = async (e) => { for (let i = 0; i < 40; i++) { if (await m(e) === true) return true; await sleep(150); } console.log('attente vaine', e); return false; };
 const met = async (s, x) => { await m(`(()=>{const e=$(${JSON.stringify(s)});e.value=${JSON.stringify(x)};e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(200); };
 const pret = () => att("!!$('#cRes')&&!$('#cRes').classList.contains('attend')&&!!$('#cSuiv')");
 const clic = async (s) => { await m(`$(${JSON.stringify(s)}).click()`); await sleep(250); };
-await env('Page.navigate', { url: 'http://127.0.0.1:48750/?k=' + encodeURIComponent(pr.token) }); await sleep(1500);
+await env('Page.navigate', { url: `http://127.0.0.1:${PORT}/?k=` + encodeURIComponent(pr.token) }); await sleep(1500);
 console.log(await m('document.body.innerText.slice(0,200)'));
-if (await m("!!$('#verrou')")) { for (let k = 0; k < 2; k++) { for (const c of '1379') { await m(`[...document.querySelectorAll('.v-pave button')].find(b=>b.innerText.trim()==='${c}').click()`); await sleep(120); } await sleep(700); } if (await m("!!$('#verrou')")) console.log(await m("$('#verrou').innerText")); }
+await deverrouiller(m);
 await att("!!$('#jListe')"); await ok(m, "!!monKine()||JSON.stringify([monKine(),A_.prat,S.pile.length])", 'agenda ouvert sur le kiné du téléphone');
 await m('retour()'); await sleep(400); await shot('00-accueil'); await ok(m, "!!$('#tCren')", 'accueil : Trouver un créneau');
 await clic('#tCren'); await pret(); const K = JSON.parse(await ev('JSON.stringify(K)')), DE = await ev('DE');
@@ -42,7 +42,7 @@ await ok(ev, "(()=>{const l=AG.rdv.filter(r=>r.patientId===PA.id&&r.id!=='old');
 const P2 = await ev('AG.patients[1].id'); await m(`aller(ecranPatient,${JSON.stringify(P2)})`); await att("!!$('#pCren')"); await clic('#pCren'); await pret(); await met('#cKine', ''); await met('#cDe', DE); await sleep(400); await pret(); await shot('04-tous');
 await ok(m, `new Set([...document.querySelectorAll('.cr-j')][0].innerText.match(/[A-Z][a-zé]+/g)).size>2`, 'tous les kinés : noms affichés');
 await m("$('#cRes [data-x]').click()"); await ev("(()=>{for(const t of K)AG.rdv.push({id:'cf'+t,praticienId:t,patientId:AG.patients[9].id,date:DE,heure:'08:00',duree:120,statut:'',materiels:[]});agIndex()})()"); rep = false; dial.length = 0; await clic('#cOk'); await sleep(500);
-v(dial.length === 1 && /Mettre quand même/.test(dial[0]) || JSON.stringify(dial), 'créneau pris entre-temps : avertissement'); console.log(dial[0]); await ok(ev, "!AG.rdv.some(r=>r.patientId===AG.patients[1].id)", 'refusé : rien'); rep = true; await clic('#cOk'); await att("!!$('#pCren')"); await ok(ev, "AG.rdv.filter(r=>r.patientId===AG.patients[1].id).length===1", '« Mettre quand même » : pris'); await sleep(300); await ok(m, "/à venir \\(1\\)/i.test($('#ecran').innerText)", 'retour à la fiche');
+for (let i = 0; i < 35 && !dial.length; i++) await sleep(150); v(dial.length === 1 && /Mettre quand même/.test(dial[0]) || JSON.stringify(dial), 'créneau pris entre-temps : avertissement'); console.log(dial[0]); await ok(ev, "!AG.rdv.some(r=>r.patientId===AG.patients[1].id)", 'refusé : rien'); rep = true; await clic('#cOk'); await att("!!$('#pCren')"); await ok(ev, "AG.rdv.filter(r=>r.patientId===AG.patients[1].id).length===1", '« Mettre quand même » : pris'); await sleep(300); await ok(m, "/à venir \\(1\\)/i.test($('#ecran').innerText)", 'retour à la fiche');
 // Répétition modifiée entre-temps : recherche relancée
 await clic('#pCren'); await pret(); await met('#cSem', '3'); await met('#cDe', DE); await sleep(400); await pret(); await m("$('#cRes [data-x]').click()"); const h = await m("$('#cRes [data-x]').innerText"), nb0 = await ev('AG.rdv.length'); console.log(h);
 await ev(`(()=>{const c=crJours({...crCriteres({patientId:AG.patients[1].id}),prats:[K[1]],semaines:3,de:DE}).jours[0].kines[0].l[0],d=c.seances[1].date;AG.rdv.push({id:'cx',praticienId:K[1],patientId:AG.patients[9].id,date:d,heure:agHm(c.m),duree:30,statut:'',materiels:[]});agIndex()})()`);
