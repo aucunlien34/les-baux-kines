@@ -154,9 +154,8 @@ async function ouvrirImportAgenda() {
   const preparer = () => {
     const c = lireCols();
     const v = (l, k) => (c[k] !== undefined ? String(l[c[k]] || '').trim() : '');
-    const patients = new Map(), rdv = [];
+    const patients = [], noms = new Map(), rdv = [];
     let ignores = 0;
-    const cleP = (p) => [agCleTitre(p.nom), agCleTitre(p.prenom), p.naissance || ''].join('|');
     for (const l of csv.lignes) {
       let nom = v(l, 'nom'), prenom = v(l, 'prenom');
       if (!nom && v(l, 'nomComplet')) {
@@ -171,8 +170,9 @@ async function ouvrirImportAgenda() {
       const p = { nom: nom.toUpperCase(), prenom: capitaliser(prenom.toLowerCase()).replace(/[- ]\p{L}/gu, (x) => x.toUpperCase()), naissance: agLireDate(v(l, 'naissance')),
         tel: v(l, 'tel'), tel2: v(l, 'tel2'), email: v(l, 'email'), adresse, note: v(l, 'noteP'),
         civilite: /^(mme|madame|mlle|f|femme)/.test(civ) ? 'Mme' : /^(m|mr|monsieur|h|homme)\b/.test(civ) ? 'M.' : '' };
-      const k = cleP(p);
-      if (!patients.has(k)) patients.set(k, p); else { const q = patients.get(k); for (const [f, x] of Object.entries(p)) if (!q[f] && x) q[f] = x; }
+      // Même patient sur plusieurs lignes du fichier : une seule fiche
+      let k = fuTrouver(p, noms);
+      if (k) fuCompleter(k, p, 'Import'); else { k = p; patients.push(p); const c1 = fuCle(p); if (!noms.has(c1)) noms.set(c1, []); noms.get(c1).push(p); }
       if (c.date !== undefined) {
         const date = agLireDate(v(l, 'date'));
         const heure = agLireHeure(v(l, 'heure') || v(l, 'date'));
@@ -182,17 +182,16 @@ async function ouvrirImportAgenda() {
         const fin = agLireHeure(v(l, 'heureFin'));
         if (!duree && fin) duree = agMin(fin) - agMin(heure);
         if (!(duree > 0 && duree <= 480)) duree = agReglages().duree;
-        rdv.push({ cle: k, praticienId: prat, date, heure, duree: Math.round(duree), motif: v(l, 'motif'), note: v(l, 'note'), statut: agLireStatut(v(l, 'statut')) });
+        rdv.push({ pat: k, praticienId: prat, date, heure, duree: Math.round(duree), motif: v(l, 'motif'), note: v(l, 'note'), statut: agLireStatut(v(l, 'statut')) });
       }
     }
     return { patients, rdv, ignores, avecRdv: c.date !== undefined };
   };
   const bilan = () => {
     const r = preparer();
-    const existants = new Map(AG.patients.map((p) => [[agCleTitre(p.nom), agCleTitre(p.prenom), p.naissance || ''].join('|'), p]));
-    const nouveaux = [...r.patients.keys()].filter((k) => !existants.has(k)).length;
+    const existants = fuIndexNoms(AG.patients), nouveaux = r.patients.filter((p) => !fuTrouver(p, existants)).length;
     const dates = r.rdv.map((x) => x.date).sort();
-    $('#impBilan', el).innerHTML = `<b>${r.patients.size}</b> patient${r.patients.size > 1 ? 's' : ''} (dont ${nouveaux} nouveau${nouveaux > 1 ? 'x' : ''}, les autres sont complétés)`
+    $('#impBilan', el).innerHTML = `<b>${r.patients.length}</b> patient${r.patients.length > 1 ? 's' : ''} (dont ${nouveaux} nouveau${nouveaux > 1 ? 'x' : ''}, les autres sont complétés)`
       + (r.avecRdv ? ` · <b>${r.rdv.length}</b> rendez-vous${dates.length ? ` du ${esc(D.fr(dates[0]))} au ${esc(D.fr(dates[dates.length - 1]))}` : ''}` : ' · aucun rendez-vous (pas de colonne de date)')
       + (r.ignores ? ` · <span style="color:var(--danger)">${r.ignores} ligne${r.ignores > 1 ? 's' : ''} ignorée${r.ignores > 1 ? 's' : ''}</span> (nom, date, heure ou kiné manquant)` : '')
       + '.<br><span class="small">Un rendez-vous déjà présent (même kiné, même patient, même jour, même heure) n’est pas importé deux fois.</span>';
@@ -202,29 +201,32 @@ async function ouvrirImportAgenda() {
   $('[data-c]', el).onclick = () => m.close();
   $('[data-ok]', el).onclick = async () => {
     const r = preparer();
-    if (!r.patients.size) return toast('Aucun patient à importer : vérifiez la colonne « Nom ».', 'err');
+    if (!r.patients.length) return toast('Aucun patient à importer : vérifiez la colonne « Nom ».', 'err');
     const now = agNow(), origine = `${lu.nom}, ${D.fr(D.today())}`;
-    const existants = new Map(AG.patients.map((p) => [[agCleTitre(p.nom), agCleTitre(p.prenom), p.naissance || ''].join('|'), p]));
-    const ids = new Map();
+    $('[data-ok]', el).disabled = true;
+    const existants = fuIndexNoms(AG.patients), ids = new Map();
     let nP = 0, nR = 0;
-    for (const [k, p] of r.patients) {
-      let f = existants.get(k);
-      if (f) { let ch = false; for (const [c, x] of Object.entries(p)) if (!f[c] && x) { f[c] = x; ch = true; } if (ch) f.maj = now; }
-      else { f = { id: 'pt' + uid(), ...p, creeLe: now, maj: now, importe: origine }; AG.patients.push(f); existants.set(k, f); nP++; }
-      ids.set(k, f.id);
+    for (const p of r.patients) {
+      let f = fuTrouver(p, existants);
+      if (f) { if (fuCompleter(f, p, `Import du ${D.fr(D.today())}`)) f.maj = now; }
+      else { f = { id: 'pt' + uid(), ...p, creeLe: now, maj: now, importe: origine }; AG.patients.push(f); nP++; }
+      ids.set(p, f.id);
     }
-    const deja = new Set(AG.rdv.map((x) => [x.praticienId, x.patientId, x.date, x.heure].join('|')));
+    const cleR = (x) => [x.praticienId, AGX.alias.get(x.patientId) || x.patientId, x.date, x.heure].join('|'), deja = new Set(AG.rdv.map(cleR));
+    // Rendez-vous de plus d'un an : déjà rangés dans les archives
+    const ans = new Set(r.rdv.filter((x) => x.date < agLimiteArchive()).map((x) => x.date.slice(0, 4)));
+    for (const an of ans) { const a = await api.agendaArchive(an).catch(() => null); for (const x of (a && a.rdv) || []) deja.add(cleR(x)); }
     for (const x of r.rdv) {
-      const pid = ids.get(x.cle), cle = [x.praticienId, pid, x.date, x.heure].join('|');
+      const pid = ids.get(x.pat), cle = [x.praticienId, pid, x.date, x.heure].join('|');
       if (deja.has(cle)) continue;
       deja.add(cle);
-      const { cle: _c, ...champs } = x;
+      const { pat: _p, ...champs } = x;
       AG.rdv.push({ id: 'rv' + uid(), ...champs, patientId: pid, creePar: 'Import', creeLe: now, maj: now, importe: origine, ...(x.statut === 'annule' ? { annuleLe: now } : {}) });
       nR++;
     }
     await agEnregistrer();
     m.close();
-    toast(`Import terminé : ${nP} nouveau${nP > 1 ? 'x' : ''} patient${nP > 1 ? 's' : ''}, ${nR} rendez-vous.`, 'ok');
+    toast(`Import terminé : ${nP} nouveau${nP > 1 ? 'x' : ''} patient${nP > 1 ? 's' : ''}, ${nR} rendez-vous.`, 'ok', fuDoublons().length ? [['Voir les doublons possibles', () => ouvrirDoublons()]] : [], 15000);
     if (S.view === 'agenda') render(); else go('agenda');
   };
 }

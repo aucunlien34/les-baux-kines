@@ -1,0 +1,26 @@
+// Onglets au même endroit ; « Masquer » en bas à gauche ; kiné prévenu quand le patient annule ; envoi proposé après la prise de rendez-vous
+import { ev, shot, ok, v, sleep, clic, fermerTout, bilan } from '../harnais.mjs';
+const R = (id) => `AG.rdv.find(r=>r.id==='${id}')`;
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.settings.agenda.jours=[0,1,2,3,4,5,6];S.data.absences=[];S.data.contrats=[];JM.delai=300;window.K=agPraticiens().map(t=>t.id);window.z_push=[];pushKine=async(...a)=>{z_push.push(a)};
+window.ZP=AG.patients;ZP[0].tel='0639980001';ZP[0].email='zero@example.com';ZP[1].tel='';ZP[1].tel2='';ZP[1].email='';const v='2026-01-01T08:00:00.000Z',mk=(id,i,date,heure,x={})=>({id,praticienId:K[1],patientId:ZP[i].id,type:'',date,heure,duree:30,motif:'',note:'',statut:'',materiels:[],creeLe:v,creePar:'Secrétariat',maj:v,...x});
+AG.rdv=[mk('a',0,D.today(),'23:30'),mk('b',0,D.addDays(D.today(),1),'10:00'),mk('c',0,D.addDays(D.today(),9),'10:00'),mk('d',0,D.addDays(D.today(),1),'11:00')];await persist();await agEnregistrer();jmReprendre();AGV.onglet='agenda';AGV.vue='cabinet';go('agenda')})()`); await sleep(900);
+const ou = () => ev("(()=>{const r=$('.page .tabs').getBoundingClientRect();return [r.x,r.y,r.width].map(Math.round).join()})()"); const pos = [];
+for (const o of ['agenda', 'patients', 'chroniques']) { await clic(`[data-onglet="${o}"]`); await sleep(600); pos.push(await ou()); await shot('01-' + o); }
+v(new Set(pos).size === 1 || pos.join(' / '), 'Agenda, Patients, Chroniques : même place dans les trois');
+await clic('[data-onglet="agenda"]'); await sleep(500); await ok("AGV.onglet==='agenda'&&!!$('.ag-corps')", 'de Chroniques à Agenda'); await clic('[data-onglet="chroniques"]'); await sleep(400); await ev("renderChroniques($('#agContenu'))"); await clic('[data-onglet="patients"]'); await sleep(400); await ok("AGV.onglet==='patients'", 'de Chroniques à Patients, même après une mise à jour'); await clic('[data-onglet="agenda"]'); await sleep(500);
+const ouvrir = async (id) => { ev(`demanderAnnulation([${R(id)}])`); await sleep(500); };
+await ouvrir('b'); await shot('02-annuler'); await ok("(()=>{const f=$('.overlay:last-of-type footer'),b=$('[data-anmasquer]',f).getBoundingClientRect(),r=f.getBoundingClientRect();return b.left-r.left<30&&b.top<$('[data-ok]',f).getBoundingClientRect().bottom})()", '« Masquer le rdv » : en bas à gauche');
+await ok("!$('#anKineBloc').hidden&&$('#anKine').checked&&$('#anKineBloc').textContent.includes(agNomPrat(K[1]))", 'demain : prévenir le kiné, déjà coché');
+await clic('[data-anp="cabinet"]'); await ok("$('#anKineBloc').hidden", 'annulé par le cabinet : pas proposé'); await clic('[data-anp="patient"]');
+await clic('.overlay:last-of-type footer [data-ok]'); await sleep(800);
+await ok("AG.messages.length===1&&AG.messages[0].conv===msgConvId(agMoi(),K[1])&&/annulé par le patient/.test(AG.messages[0].texte)&&/à 10:00/.test(AG.messages[0].texte)&&z_push.length===1&&z_push[0][0]===K[1]||JSON.stringify([AG.messages,z_push])", 'kiné prévenu : message et notification'); await ok("/Prévenu : /.test($$('.toast').pop().innerText)", 'confirmation');
+await ouvrir('c'); await ok("!$('#anKineBloc').hidden&&!$('#anKine').checked", 'dans neuf jours : proposé, pas coché'); await clic('.overlay:last-of-type footer [data-ok]'); await sleep(700); await ok("AG.messages.length===1&&z_push.length===1", 'pas coché : aucun message');
+await ouvrir('a'); await ok("$('#anKine').checked", 'aujourd’hui : coché'); await clic('.overlay:last-of-type footer [data-ok]'); await sleep(1500); await ok("AG.messages.length===2&&z_push.length===2||AG.messages.length", 'aujourd’hui : un seul message, pas deux');
+await ev("S.data.settings.messagerieMoi=K[1]"); await ouvrir('d'); await ok("$('#anKineBloc').hidden", 'le kiné annule lui-même : rien à proposer'); await fermerTout(); await ev("S.data.settings.messagerieMoi=''");
+// Prise de rendez-vous
+await ev("$$('.toast').forEach(t=>t.remove())"); await ev("ouvrirRdv({patientId:ZP[0].id,praticienId:K[2],date:D.addDays(D.today(),12),heure:'09:00'})"); await sleep(700); await clic('.overlay:last-of-type footer [data-ok]'); await sleep(900); await shot('03-pris');
+await ok("$$('.toast').pop().innerText.includes('Rendez-vous pris')&&[...$$('.toast').pop().querySelectorAll('button')].map(b=>b.textContent).join()==='Envoyer par SMS,Envoyer par e-mail'||$$('.toast').map(t=>t.innerText).join('|')", 'confirmation : envoi par SMS ou e-mail proposé'); await ok("AG.envois.length===0", 'rien d’envoyé tout seul');
+await sleep(9500); await ok("$$('.toast').some(t=>/Rendez-vous pris/.test(t.innerText))", 'encore affichée après dix secondes');
+await clic('.toast button'); await sleep(600); await shot('04-envoi'); await ok("!!$('#evTxt')&&$('#evCanal').value==='cabinetSms'&&AG.envois.length===0", 'SMS : la fenêtre d’envoi s’ouvre, à valider'); await fermerTout();
+await ev("ouvrirRdv({patientId:ZP[1].id,praticienId:K[2],date:D.addDays(D.today(),13),heure:'09:00'})"); await sleep(700); await clic('.overlay:last-of-type footer [data-ok]'); await sleep(900); await ok("$$('.toast').pop().querySelectorAll('button').length===0", 'patient sans contact : rien à proposer');
+bilan();

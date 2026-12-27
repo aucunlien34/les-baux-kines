@@ -45,6 +45,7 @@ namespace LesBauxKines
                     return;
                 }
                 MainForm.SignalAfficher = new EventWaitHandle(false, EventResetMode.AutoReset, lockName + "-afficher");
+                MainForm.SignalQuitter = new EventWaitHandle(false, EventResetMode.AutoReset, lockName + "-quitter"); // l'installateur demande une fermeture propre
                 // Dossier courant hors du dossier d'installation : les processus WebView2 en héritent,
                 // et ils ne doivent pas bloquer le remplacement des fichiers lors d'une mise à jour
                 try { Directory.SetCurrentDirectory(Path.GetTempPath()); } catch { }
@@ -158,7 +159,7 @@ namespace LesBauxKines
         // ---------------- Zone de notification (system tray) ----------------
         // La croix cache la fenêtre : l'application reste active (synchronisation, application mobile).
         // « Quitter » (menu de l'icône) la ferme vraiment. Réglage dans Paramètres (app:setTray).
-        public static EventWaitHandle SignalAfficher;
+        public static EventWaitHandle SignalAfficher, SignalQuitter;
         NotifyIcon tray;
         bool quitter, resterActif = true, bulleMontree;
 
@@ -171,12 +172,15 @@ namespace LesBauxKines
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(new ToolStripMenuItem("Quitter", null, (s, e) => Quitter()));
             ViderPdfTemp(0);
+            // Arrêt forcé (mise à jour, plantage, essais) : Windows garde l'ancienne icône jusqu'au passage de la souris
+            bool essai = Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null, visible = !essai || Environment.GetEnvironmentVariable("LBK_ICONE") == "1";
+            if (visible) { Native.EffacerIconesMortes(); var encore = new System.Windows.Forms.Timer { Interval = 3000 }; encore.Tick += (s, e) => { encore.Stop(); encore.Dispose(); Native.EffacerIconesMortes(); }; encore.Start(); }
             tray = new NotifyIcon
             {
                 Icon = Icon ?? SystemIcons.Application,
                 Text = AppName + (Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? " (test)" : ""),
                 ContextMenuStrip = menu,
-                Visible = true,
+                Visible = visible, // essais : pas d'icône
             };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Afficher(); };
             tray.BalloonTipClicked += (s, e) => Afficher();
@@ -191,6 +195,14 @@ namespace LesBauxKines
                     }
                 }) { IsBackground = true, Name = "LBK-afficher" };
                 t.Start();
+            }
+            if (SignalQuitter != null)
+            {
+                var q = new Thread(() =>
+                {
+                    try { SignalQuitter.WaitOne(); if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)Quitter); } catch { }
+                }) { IsBackground = true, Name = "LBK-quitter" };
+                q.Start();
             }
         }
 
@@ -518,6 +530,7 @@ namespace LesBauxKines
                 case "agenda:archiver": { string an = Str(args, "annee"), js = Str(args, "json"); return await Task.Run(() => ArchiverAgenda(an, js)); }
                 case "agenda:archive": return LireArchive(Str(args, "annee"));
                 case "agenda:archives": return ListeArchives();
+                case "ical:lire": { string iu = Str(args, "url"); return await Task.Run(() => LireIcal(iu)); }
                 case "fs:lireTexte": return LireTexte(Str(args, "chemin"));
                 case "dialog:pickImport":
                 {
@@ -1023,6 +1036,41 @@ namespace LesBauxKines
         }
 
         // Notification d'un téléphone (Web Push) : corps déjà chiffré par l'interface, services de notifications connus seulement
+        // Calendrier partagé (iCal), en lecture seule
+        static Dictionary<string, object> LireIcal(string url)
+        {
+            Uri u;
+            url = System.Text.RegularExpressions.Regex.Replace((url ?? "").Trim(), "^webcals?://", "https://", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (!Uri.TryCreate(url, UriKind.Absolute, out u)) throw new Exception("Lien invalide.");
+            bool essai = Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null && u.Host == "127.0.0.1";
+            if (u.Scheme != "https" && !essai) throw new Exception("Le lien doit commencer par https:// ou webcal://.");
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var r = (HttpWebRequest)WebRequest.Create(u);
+                r.Timeout = 30000; r.ReadWriteTimeout = 30000; r.UserAgent = "LesBauxKines"; r.Accept = "text/calendar, */*";
+                r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                using (var rep = (HttpWebResponse)r.GetResponse())
+                using (var s = rep.GetResponseStream())
+                using (var m = new MemoryStream())
+                {
+                    if (rep.ResponseUri.Scheme != "https" && !essai) throw new Exception("Ce lien renvoie vers une adresse non sécurisée.");
+                    var b = new byte[65536]; int n;
+                    while ((n = s.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (m.Length > 30L * 1024 * 1024) throw new Exception("Calendrier trop volumineux."); }
+                    string t = Encoding.UTF8.GetString(m.ToArray()).TrimStart('\uFEFF');
+                    if (t.IndexOf("BEGIN:VCALENDAR", StringComparison.OrdinalIgnoreCase) < 0) throw new Exception("Ce lien ne donne pas un calendrier iCal.");
+                    return new Dictionary<string, object> { { "texte", t } };
+                }
+            }
+            catch (WebException e)
+            {
+                var rep = e.Response as HttpWebResponse;
+                if (rep == null) throw new Exception("Calendrier injoignable (Internet ?).");
+                int code = (int)rep.StatusCode; rep.Close();
+                throw new Exception(code == 404 || code == 410 ? "Calendrier introuvable : lien changé ou supprimé." : code == 401 || code == 403 ? "Accès refusé par le calendrier." : "Le calendrier a répondu par une erreur (" + code + ").");
+            }
+        }
+
         static Dictionary<string, object> EnvoyerPush(string url, string corps, string autorisation)
         {
             Uri u;
@@ -1744,6 +1792,33 @@ namespace LesBauxKines
                 return name;
             }
             catch { return null; }
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr apres, string classe, string titre);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+
+        // Icônes de programmes qui ne tournent plus : Windows les retire quand la souris passe dessus. On simule ce passage.
+        public static void EffacerIconesMortes()
+        {
+            try
+            {
+                IntPtr z = IntPtr.Zero, zone = FindWindowEx(FindWindowEx(z, z, "Shell_TrayWnd", null), z, "TrayNotifyWnd", null), pager = zone == z ? z : FindWindowEx(zone, z, "SysPager", null);
+                var barres = new List<IntPtr>();
+                foreach (IntPtr p in new[] { pager, zone, FindWindowEx(z, z, "NotifyIconOverflowWindow", null) })
+                {
+                    if (p == z) continue;
+                    for (IntPtr b = FindWindowEx(p, z, "ToolbarWindow32", null); b != z; b = FindWindowEx(p, b, "ToolbarWindow32", null)) barres.Add(b);
+                }
+                foreach (IntPtr b in barres)
+                {
+                    RECT r;
+                    if (!GetClientRect(b, out r)) continue;
+                    for (int y = 4; y < r.B; y += 8) for (int x = r.R - 4; x > 0; x -= 8) PostMessage(b, 0x0200, z, (IntPtr)((y << 16) | x));
+                }
+            }
+            catch { }
         }
 
         public static void FocusExisting()

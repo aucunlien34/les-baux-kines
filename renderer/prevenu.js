@@ -60,7 +60,7 @@ function pvRappelRouge(r) {
   const na = rpNonAverti(r);
   if (na) return na;
   const rg = rpReglages(), auj = D.today(), delai = Math.max(1, Number(rg.delai) || 1), p = agPatient(r.patientId);
-  if (r.type === 'perso' || !agActif(r) || r.statut || !p || p.sansRappel || r.date <= auj || r.date > D.addDays(auj, delai) || (!rg.sms && !rg.mail)) return '';
+  if (r.type === 'perso' || !agActif(r) || r.statut || !p || p.sansRappel || icSansRappel(r) || r.date <= auj || r.date > D.addDays(auj, delai) || (!rg.sms && !rg.mail)) return '';
   if (r.rappelMail || (r.rappelSms && r.rappelSmsEtat !== 'nonrecu') || rpEfface(r) || rpTraite(r) || rpRetire(r) || rpEnvoiManuel(r, 'sms') || rpEnvoiManuel(r, 'mail')) return '';
   if (r.creeLe && agLocal(r.creeLe).slice(0, 10) >= D.addDays(r.date, -delai)) return ''; // pris après le moment du rappel
   const n = rpMinutes(new Date()), sms = rg.sms && rpMobile(p), mail = rg.mail && rpMailOk(p.email), tard = (h) => r.date < D.addDays(auj, delai) || n > agMin(h || '10:00') + 60;

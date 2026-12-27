@@ -491,14 +491,15 @@ function renderChroniques(box) {
       ${h >= 30 && c.motif && rg.motif ? `<div class="ag-ev-m">${esc(c.motif)}</div>` : ''}</div>`;
   };
   box.innerHTML = `
-    <div class="ag-nav ch-nav">
-      <h2 class="ag-titre">Planning patients chroniques</h2>
+    <div class="ag-nav ag-nav2 ch-nav"><div class="ag-nav-g">
+      <h2 class="ag-titre">Patients chroniques</h2>
       <select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select>
       <span class="muted small">${nbPat} patient${nbPat > 1 ? 's' : ''}, ${miens.length} rendez-vous par semaine</span>
       ${taux.pc ? `<span class="ch-taux" title="${taux.n} rendez-vous chroniques sur ${taux.places} places par semaine"><b>${taux.pc}</b> rempli <span class="muted">${taux.n}/${taux.places}</span></span>` : ''}
       <span style="flex:1"></span>
       ${icoBtn('data-chimprimer', 'imprimer', 'Imprimer la liste des patients chroniques')}
-      <button class="btn" data-chnouveau>${ico('calplus')}Chronique / report auto</button>
+      <button class="btn" data-chnouveau title="Nouvelle chronique / report auto">${ico('calplus')}Ajouter</button></div>
+      ${agOngletsHTML()}
     </div>
     <p class="hint" style="margin:0 0 8px">Semaine type : tout ce qui est placé ici se reporte chaque semaine dans l’agenda, jusqu’à ce que vous l’arrêtiez. Cliquez sur un emplacement pour ajouter, glissez pour déplacer.</p>
     ${sans.length ? `<div class="notice warn ch-sans"><b>Patients chroniques sans rendez-vous chaque semaine :</b> ${sans.slice(0, 30).map((p) => `<button type="button" class="btn sm" data-chsans="${esc(p.id)}">${esc(agNomPatient(p))}</button>`).join(' ')}</div>` : ''}
@@ -523,6 +524,7 @@ function renderChroniques(box) {
       </div></div>
     </div>`;
   $('#chKine', box).onchange = (e) => { AGV.prat = e.target.value; renderChroniques(box); };
+  agLierOnglets(box);
   $('[data-chnouveau]', box).onclick = () => ouvrirChronique(null, { praticienId: prat });
   $('[data-chimprimer]', box).onclick = async () => {
     const v = await choice({ title: 'Imprimer les patients chroniques', message: 'Liste numérotée, avec les horaires de chaque semaine.', options: [['kine', agNomPrat(prat), true], ['tous', 'Tout le cabinet']] });

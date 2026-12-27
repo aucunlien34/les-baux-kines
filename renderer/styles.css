@@ -845,7 +845,7 @@ body.sombre .ag-sel.double b { background: #c25e00; }
 
 /* Patients chroniques */
 .ag-chro { color: var(--accent-2); font-weight: 700; }
-.ch-nav { margin-top: 2px; }
+
 .ch-quand { font-size: 11px; font-weight: 700; background: var(--warn-soft); color: #7a4a00; border-radius: 5px; padding: 0 5px; }
 .ag-ev.ch-fin { opacity: .72; border-style: dashed; }
 .ch-sans .btn { margin: 2px 2px; }
@@ -1416,10 +1416,7 @@ body.sombre .ag-attente { border-color: #ffc55c; background: repeating-linear-gr
 #agTrouve b { font-size: 17px; letter-spacing: .06em; }
 #agTrouve button { width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 #agTrouve button:hover { background: rgba(0, 0, 0, .1); }
-.an-ok { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
-.an-ok .btn { justify-content: center; }
-.an-ok [data-anmasquer].on { border-color: var(--accent); background: var(--accent); color: #fff; }
-footer:has(.an-ok) { align-items: flex-end; }
+[data-anmasquer].on { border-color: var(--accent); background: var(--accent); color: #fff; }
 .rdv-aucune { margin: 10px 0; }
 .rp-prev th:nth-child(-n+4) { text-align: left; padding-left: 6px; }
 .rp-prev th { white-space: normal; vertical-align: bottom; }
@@ -1461,3 +1458,44 @@ footer:has(.an-ok) { align-items: flex-end; }
 .modal.wide .body { min-height: min(180px, 40vh); }
 .modal.wide .body:has(.ag-resultats:not([hidden]):not(:empty)) { min-height: min(440px, 100vh - 190px); }
 .modal footer:not(:has(> :not([hidden], span:empty))) { display: none; }
+
+/* 2.21.0 : onglets Agenda / Patients / Chroniques au même endroit, patients injoignables, doublons, calendriers partagés */
+.ag-nav2 { flex-wrap: nowrap; align-items: flex-start; }
+.ag-nav-g { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ag-nav2 .tabs { flex: none; }
+table.list tr.sans-contact td { background: #fde3df; }
+table.list tr.sans-contact:hover td { background: #f9d2cc; }
+body.sombre table.list tr.sans-contact td { background: #46231f; }
+body.sombre table.list tr.sans-contact:hover td { background: #55302b; }
+.pt-mail { overflow-wrap: anywhere; }
+.fu-qui { display: flex; align-items: center; gap: 18px; margin-bottom: 12px; }
+.fu-qui > div { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.fu-qui b { font-size: 16px; }
+table.list.fu-table { min-width: 0; margin-bottom: 12px; }
+.fu-table th { width: 190px; }
+.fu-table select { width: 100%; }
+.fu-l { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 150px 130px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+#fuIcal .fu-l { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 130px; }
+#fuIcal .fu-l select { width: 100%; }
+.fu-p { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.fu-r, .fu-b { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.fu-b .btn { width: 100%; justify-content: center; }
+.fu-tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: var(--gris); }
+.fu-tag.f3 { background: #b3200f; color: #fff; }
+.fu-tag.f2 { background: #9a4b00; color: #fff; }
+.fu-deux { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.fu-deux .ag-cherche { width: 100%; }
+.fu-choix { display: flex; gap: 16px; align-items: center; justify-content: space-between; width: 100%; max-width: 520px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.ic-l { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 8px; }
+.ic-l select, .ic-l input { width: 100%; }
+.ic-etat { grid-column: 2 / -1; color: var(--ink-2); }
+.ic-etat.ko { color: var(--danger); font-weight: 600; }
+.ic-etat.alerte { color: var(--warn); font-weight: 600; }
+.toast button { white-space: nowrap; }
+/* Liste des patients : elle défile seule, les onglets et les titres des colonnes restent */
+.ag-page:has(.pt-liste) { height: 100%; min-height: 0; }
+#agContenu:has(.pt-liste) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pt-liste { flex: 0 1 auto; min-height: 0; overflow: auto; }
+.pt-liste table.list { overflow: visible; }
+.pt-liste thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
+[data-doublons] { position: relative; }

@@ -80,7 +80,7 @@ function rpAEnvoyer(canal, maintenant = new Date()) {
   const out = [];
   for (let d = D.addDays(auj, 1); d <= fin; d = D.addDays(d, 1)) {
     for (const r of agRdvDuJour(d)) {
-      if (r.type === 'perso' || !agActif(r) || r.statut || rpRetire(r, canal)) continue;
+      if (r.type === 'perso' || !agActif(r) || r.statut || icSansRappel(r) || rpRetire(r, canal)) continue;
       const p = agPatient(r.patientId);
       if (!p || p.sansRappel) continue;
       if (canal === 'sms' && (Number(r.rappelSmsEssais) || 0) >= (d === D.addDays(auj, 1) && rpSoir(maintenant) ? 6 : 3) && !r.rappelSms) continue;
@@ -203,7 +203,7 @@ const rpObjet = (id) => AG.rdv.find((x) => x.id === id) || AG.envois.find((x) =>
 async function rpMarquer(ids, canal, compte = true) {
   const now = agNow(), champ = canal === 'mail' ? 'rappelMail' : 'rappelSms';
   let n = 0;
-  for (const id of ids) { const r = rpObjet(id); if (r && !r[champ]) { r[champ] = now; r.maj = now; n++; if (canal === 'sms') { r.rappelSmsNb = compte ? rpNbSms(r.texte || rpTexte(rpReglages().modeleSms, r)) : 0; delete r.smsForce; } } }
+  for (const id of ids) { const r = rpObjet(id); if (r && !r[champ]) { r[champ] = now; r.maj = now; n++; if (r.patientId && !r.type) { const p = agPatient(r.patientId); if (canal === 'sms') r.rappelSmsTel = rpMobile(p); else if (p) r.rappelMailA = p.email; } if (canal === 'sms') { r.rappelSmsNb = compte ? rpNbSms(r.texte || rpTexte(rpReglages().modeleSms, r)) : 0; delete r.smsForce; } } }
   if (n) await agEnregistrer();
   return n;
 }
@@ -568,7 +568,7 @@ function rpHistorique(jours) {
     } else if (r.rappelSmsErreur) out.push({ ...x, cle: 'sms', genre: 'echec', etat: 'SMS en échec', detail: r.rappelSmsErreur });
     if (r.rappelMail) out.push({ ...x, cle: 'mail', genre: 'envoye', etat: 'E-mail envoyé', detail: 'le ' + le(r.rappelMail) });
     // Non prévenu : ni rappel automatique ni rappel envoyé à la main
-    if (traite || retire || attente.has(r.id) || p.sansRappel || r.rappelMail || (r.rappelSms && r.rappelSmsEtat !== 'nonrecu') || rpEnvoiManuel(r, 'sms') || rpEnvoiManuel(r, 'mail')) continue;
+    if (traite || retire || attente.has(r.id) || p.sansRappel || icSansRappel(r) || r.rappelMail || (r.rappelSms && r.rappelSmsEtat !== 'nonrecu') || rpEnvoiManuel(r, 'sms') || rpEnvoiManuel(r, 'mail')) continue;
     const cree = (r.creeLe || '').slice(0, 10);
     if (cree >= D.addDays(r.date, -delai) && (cree <= r.date || r.importe)) continue; // pris la veille ou le jour même : prévenu de vive voix
     const raison = !rpMobile(p) && !rpMailOk(p.email) ? 'ni portable ni e-mail' : !actifs ? 'rappels non activés' : r.date >= auj ? rpNonAverti(r) : 'aucun rappel envoyé';
@@ -685,7 +685,7 @@ const rpEfface = (r) => !!r.rappelEfface && r.rappelEfface === r.date + r.heure;
 // Raison pour laquelle le patient n'a pas pu être prévenu ('' si averti, en attente, ou rappels refusés)
 function rpNonAverti(r) {
   const rg = rpReglages();
-  if ((!rg.mail && !rg.sms) || r.type === 'perso' || !agActif(r) || r.statut) return '';
+  if ((!rg.mail && !rg.sms) || r.type === 'perso' || !agActif(r) || r.statut || icSansRappel(r)) return '';
   const auj = D.today(), fin = D.addDays(auj, Math.max(1, Number(rg.delai) || 1));
   if (r.date < auj || r.date > fin) return '';
   const p = agPatient(r.patientId);

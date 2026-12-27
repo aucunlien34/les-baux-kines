@@ -92,6 +92,7 @@
     agendaArchive: async (annee) => { const s = await call('agenda:archive', { annee: String(annee) }); return s ? JSON.parse(s) : null; },
     agendaArchives: () => call('agenda:archives'),
     pickImport: () => call('dialog:pickImport'),
+    icalLire: (url) => call('ical:lire', { url }),
     lireTexte: (chemin) => call('fs:lireTexte', { chemin }),
     tailscale: () => call('tailscale:etat'),
     eveil: (actif) => call('app:eveil', !!actif),

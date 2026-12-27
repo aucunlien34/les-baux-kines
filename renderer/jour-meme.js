@@ -33,7 +33,9 @@ function jmDifferences(avant, apres, auj, d = new Date()) {
     const a = avant.get(id), b = apres.get(id);
     if (a && b && a.prat === b.prat && a.heure === b.heure && a.pat === b.pat) continue;
     if (passe(a) && passe(b)) continue;
-    const r = AG.rdv.find((x) => x.id === id), par = jmAuteur(r), nom = agNomPatient(agPatient((b || a).pat));
+    const r = AG.rdv.find((x) => x.id === id);
+    if (r && r.ical && (r.modifiePar || r.creePar) === IC_NOM) continue; // vient du calendrier du kiné : il le sait déjà
+    const par = jmAuteur(r), nom = agNomPatient(agPatient((b || a).pat));
     const dire = (kine, h, texte) => out.push({ kine, par, h, texte: `${h} ${nom} : ${texte}` });
     if (!a) dire(b.prat, b.heure, 'nouveau rendez-vous');
     else if (!b) {

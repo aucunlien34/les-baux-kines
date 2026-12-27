@@ -8,6 +8,21 @@ const AI_MOTIFS_PATIENT = ['Malade', 'Empêchement professionnel', 'Empêchement
 // Reports en cours au même horaire que ce rendez-vous
 const anReports = (r) => [...new Set([chTrouver(r.chroniqueId), ...chDuPatient(r.patientId).filter((c) => c.jour === dsJour(r.date) && c.heure === r.heure && c.praticienId === r.praticienId)])].filter((c) => c && chEnCours(c));
 
+// Kinés de ces rendez-vous, sauf la personne de ce PC
+const anKines = (l) => [...new Set(l.map((r) => r.praticienId))].filter((k) => k !== agMoi() && msgParticipants().some((x) => x.id === k));
+// Annulé par le patient : message au kiné (messagerie) et notification sur son téléphone. Rend les noms des kinés prévenus
+async function anPrevenirKines(l, p, motif) {
+  const now = agNow(), moi = agMoi(), kines = anKines(l);
+  for (const k of kines) {
+    const s = l.filter((r) => r.praticienId === k), lignes = s.slice(0, 15).map((r) => `${D.dayShort(r.date)} à ${r.heure}`), reste = s.length > 15 ? `\n… et ${s.length - 15} autres` : '';
+    const texte = `${agNomPatient(p)}${motif ? ` (${motif})` : ''}\n` + lignes.map((x) => '• ' + x).join('\n') + reste, titre = s.length > 1 ? `${s.length} rendez-vous annulés par le patient` : 'Rendez-vous annulé par le patient';
+    AG.messages.push({ id: 'ms' + uid(), conv: msgConvId(moi, k), de: moi, texte: titre + '\n' + texte, le: now, maj: now, auto: true });
+    pushKine(k, titre, texte).catch(() => {});
+  }
+  if (kines.length) await agEnregistrer();
+  return kines.map(agNomPrat);
+}
+
 // l : rendez-vous à annuler ; suite : séances suivantes de la série (proposées). Rend le nombre de rendez-vous annulés (0 = rien fait)
 function demanderAnnulation(l, suite = []) {
   return new Promise((fini) => {
@@ -19,6 +34,7 @@ function demanderAnnulation(l, suite = []) {
     const apres = semblables.filter((x) => x.date > r0.date), choix = creneau.length > 1 || reports.length > 0;
     // Au-delà, le report n'a pas encore créé les rendez-vous
     const max = reports.length ? reports.map((c) => (chGen(c.id) || {}).jusqua || '').sort().pop() || '' : '';
+    let kineChoisi = null; // case « Prévenir le kiné » touchée : son choix reste
     let par = 'patient', sans = false, masquer = false, n = 0, sem = 2, jusque = D.addDays(r0.date, 7);
     const etendue = () => ($('#anSuite', el) ? $('#anSuite', el).value : ''), fin = () => ($('#anBorne', el).value === 'date' ? jusque : D.addDays(r0.date, 7 * (sem - 1)));
     const choisis = () => { const e = etendue(); return e === 'creneau' ? creneau : e === 'certains' ? [r0, ...apres.filter((x) => x.date <= fin())] : e === 'serie' ? [...l, ...suite] : l; };
@@ -34,10 +50,11 @@ function demanderAnnulation(l, suite = []) {
         <div class="notice info" id="anReport" hidden>Le report automatique de ce créneau s’arrête aussi.</div>
         <div class="field" style="margin-top:12px"><span>Annulé par</span><div class="seg" id="anPar"><button type="button" data-anp="patient" class="on">Le patient</button><button type="button" data-anp="cabinet">Le cabinet</button></div></div>
         <label class="field" id="anMotifBloc" style="margin-top:12px"><span>Motif <span class="muted small" id="anMotifAide">(facultatif)</span></span><input type="text" id="anMotif" list="anMotifs" maxlength="120" autocomplete="off"><datalist id="anMotifs"></datalist></label>
+        <label class="check" id="anKineBloc" style="margin-top:12px" title="Message dans la messagerie, et notification sur son téléphone" hidden><input type="checkbox" id="anKine"> <span></span></label>
         <div id="anMsg" hidden><div class="field" style="margin-top:12px"><span>Prévenir le patient</span><div class="an-moyens">${pvBoutons((k) => `data-anm="${k}"`, canaux)}<button type="button" class="pv-b as-x" data-anm="sans" aria-pressed="false" title="Ne pas prévenir" aria-label="Ne pas prévenir">${ico('corbeille', 22)}</button></div></div>
           <p class="small an-dit" id="anDit" aria-live="polite"></p>
           ${['sms', 'mail'].map((k) => `<label class="field" id="anTxt-${k}-bloc" style="margin-top:12px" hidden><span>${k === 'sms' ? `SMS au ${esc(p ? agTel(rpMobile(p)) : '')}` : `E-mail à ${esc(p ? p.email : '')}`}</span><textarea id="anTxt-${k}" rows="${k === 'sms' ? 4 : 9}"></textarea></label>`).join('')}</div>`,
-      footer: '<span style="flex:1"></span><button class="btn" data-c>Ne pas annuler</button><div class="an-ok"><button type="button" class="btn sm" data-anmasquer aria-pressed="false" title="N’apparaît plus sur le planning, reste dans la fiche du patient">' + ico('masquer', 16) + '<span></span></button><button class="btn danger" data-ok><span></span></button></div>',
+      footer: '<button type="button" class="btn" data-anmasquer aria-pressed="false" title="N’apparaît plus sur le planning, reste dans la fiche du patient">' + ico('masquer', 16) + '<span></span></button><span style="flex:1"></span><button class="btn" data-c>Ne pas annuler</button><button class="btn danger" data-ok><span></span></button>',
     });
     const el = m.el;
     $$('[data-anm]', el).forEach((b) => { const k = b.dataset.anm; if (k === 'pers' || k === 'tel') b.title = `Prévenu ${k === 'pers' ? 'en personne' : 'par téléphone'}`; });
@@ -47,6 +64,7 @@ function demanderAnnulation(l, suite = []) {
       $('#anListe', el).innerHTML = (x.length > 1 ? `<div class="muted small">${x.length} rendez-vous</div>` : '') + x.map((r) => `<div><b>${esc(capitaliser(D.long(r.date)))} à ${esc(r.heure)}</b>, ${esc(agNomPrat(r.praticienId))}</div>`).join('');
       $('#anReport', el).hidden = !arret;
       $('#anMsg', el).hidden = !cab;
+      { const k = anKines(futurs()), b = $('#anKineBloc', el); b.hidden = par !== 'patient' || !p || !k.length; $('span', b).textContent = 'Prévenir ' + k.map(agNomPrat).join(', '); $('#anKine', el).checked = kineChoisi === null ? futurs().some((r) => k.includes(r.praticienId) && r.date <= D.addDays(D.today(), 1)) : kineChoisi; }
       $('#anMotifs', el).innerHTML = (par === 'patient' ? AI_MOTIFS_PATIENT : aiMotifs()).map((y) => `<option value="${esc(y)}"></option>`).join('');
       $('#anMotifAide', el).textContent = cab ? '(facultatif, jamais dans le message)' : '(facultatif)';
       $$('[data-anm]', el).forEach((b) => { const on = b.dataset.anm === 'sans' ? sans : moyens.has(b.dataset.anm); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
@@ -65,6 +83,7 @@ function demanderAnnulation(l, suite = []) {
       if (k === 'sans') { sans = !sans; moyens.clear(); } else { sans = false; if (!moyens.delete(k)) moyens.add(k); }
       maj();
     });
+    $('#anKine', el).onchange = (e) => { kineChoisi = e.target.checked; };
     $('[data-anmasquer]', el).onclick = () => { masquer = !masquer; maj(); };
     if ($('#anSuite', el)) $('#anSuite', el).onchange = maj;
     $('#anBorne', el).onchange = maj;
@@ -85,18 +104,21 @@ function demanderAnnulation(l, suite = []) {
       for (const k of voulus.filter(aiEcrit)) textes[k] = $(`#anTxt-${k}`, el).value.trim();
       if (avertir.length && Object.values(textes).some((t) => !t)) return toast('Écrivez le message à envoyer.', 'err');
       $('[data-ok]', el).disabled = true;
-      const motif = $('#anMotif', el).value.trim(), av = chAvant();
+      const motif = $('#anMotif', el).value.trim(), av = chAvant(), kineLa = !$('#anKineBloc', el).hidden, dire = kineLa && $('#anKine', el).checked ? futurs().filter((r) => cible.includes(r)) : [];
       cible.forEach((r) => { if (masquer) r.annuleEfface = true; else delete r.annuleEfface; });
       agMarquerAnnules(cible.filter((r) => !avertir.includes(r)), par, undefined, motif);
+      // Le choix fait ici remplace le message automatique des changements du jour
+      if (kineLa && JM.vu) ids.forEach((id) => JM.vu.delete(id));
       // Les rendez-vous annulés restent visibles : seul le report s'arrête
       const arreter = () => { for (const c of arret) { const y = chTrouver(c.id); if (y) chArreter(y, D.addDays(D.today(), -1)); } if (arret.length && p && !chDuPatient(p.id).some((c) => !c.fin)) { p.chronique = false; p.maj = agNow(); } };
       if (avertir.length) await aiAnnulerRdvs(avertir, { genre: 'annulation', motif, moyens: { [p.id]: sans ? ['aucun'] : voulus }, textes: { [p.id]: textes } }, agMoiNom(), () => { arreter(); return false; });
       else { arreter(); await agEnregistrer(); }
+      const kines = dire.length ? await anPrevenirKines(dire, p, motif) : [];
       n = cible.length;
       m.close();
       const suiteTexte = !avertir.length ? '' : sans ? ', patient non prévenu' : !voulus.length ? ' : patient à prévenir' : voulus.some(aiEcrit) ? ` : ${voulus.filter(aiEcrit).map((k) => AI_CANAUX[k]).join(' et ')} en cours d’envoi` : ', patient prévenu';
       const seuls = !avertir.length && n > 1 && cible.every((r) => r.date >= D.today());
-      toast(`${n > 1 ? n + ' rendez-vous annulés' : 'Rendez-vous annulé'}${masquer ? (n > 1 ? ' et masqués' : ' et masqué') : ''}${suiteTexte}${arret.length ? '. Report automatique arrêté' : ''}.`, 'ok', seuls && p ? [['Annuler', () => chRestaurer(av, p.id)]] : undefined);
+      toast(`${n > 1 ? n + ' rendez-vous annulés' : 'Rendez-vous annulé'}${masquer ? (n > 1 ? ' et masqués' : ' et masqué') : ''}${suiteTexte}${arret.length ? '. Report automatique arrêté' : ''}${kines.length ? `. Prévenu : ${kines.join(', ')}` : ''}.`, 'ok', seuls && p ? [['Annuler', () => chRestaurer(av, p.id)]] : undefined);
       if (avertir.length && voulus.includes('sms')) rpLimite();
     };
   });

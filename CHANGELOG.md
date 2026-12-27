@@ -1,5 +1,26 @@
 # Nouveautés
 
+## 2.21.0
+
+**Patients**
+- La liste montre le **téléphone** et l’**e-mail** (plus la date de naissance). Aucun moyen de contact : ligne en rouge pâle.
+- **Doublons** : recherche automatique, puis fusion de deux fiches. Tout suit (rendez-vous, messages, chroniques, soins à domicile). Le numéro et l’e-mail gardés sont les derniers utilisés avec succès, au choix ; ce qui est écarté est écrit dans la note de la fiche. « Annuler » remet les deux fiches.
+- **Import** : un patient ou un rendez-vous déjà connu n’est plus créé en double ; ses informations différentes sont ajoutées à sa fiche.
+
+**Mon Rendez-vous Kiné : calendrier partagé (iCal)**
+- Réglages de l’agenda › Calendriers partagés : un lien par kiné, ou pour tout le cabinet. Lu toutes les 15 minutes, jamais modifié.
+- Les patients y sont « Prénom N. » ; **Rapprocher les patients** propose, à la demande, la fiche correspondante.
+- Les rappels de ces rendez-vous restent envoyés par Mon Rendez-vous Kiné (réglable).
+
+**Rendez-vous**
+- Après la prise de rendez-vous, la confirmation reste 15 secondes et propose d’**envoyer les rendez-vous à venir** par SMS ou e-mail. Rien ne part tout seul.
+- Annulé par le patient : **prévenir le kiné** (message et notification sur son téléphone), déjà coché pour aujourd’hui et demain.
+- Annulation : « Masquer le rdv » est en bas à gauche.
+
+**Affichage**
+- Agenda, Patients, Chroniques : au même endroit dans les trois écrans, à droite.
+- Zone de notification de Windows : plus d’icônes en trop laissées par un arrêt forcé.
+
 ## 2.20.0
 
 **Rappels**

@@ -128,6 +128,10 @@ namespace LesBauxKinesSetup
                 {
                     // Seule la copie installée bloque la mise à jour : on ne ferme pas une copie portable lancée ailleurs
                     if (!string.Equals(Path.GetFullPath(p.MainModule.FileName), installedExe, StringComparison.OrdinalIgnoreCase)) continue;
+                    // Depuis la 2.21.0, l'application se ferme elle-même (la croix ne fait que la cacher)
+                    bool demande = false;
+                    try { using (var ev = System.Threading.EventWaitHandle.OpenExisting("LesBauxKines-instance-unique-quitter")) demande = ev.Set(); } catch { }
+                    if (demande && p.WaitForExit(10000)) continue;
                     if (!p.CloseMainWindow() || !p.WaitForExit(8000))
                     {
                         p.Kill();

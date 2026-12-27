@@ -14,7 +14,7 @@ JM.delai=300;agIndex();await persist();await agEnregistrer();AGV.date=LU;AGV.vue
 
 // 1. Masquer
 const annuler = async (id) => { ev(`(async()=>{if(await annulerRdv(${R(id)}))render()})()`); await sleep(500); };
-await annuler('a4'); await ok("(()=>{const a=$('[data-anmasquer]').getBoundingClientRect(),b=$('.overlay [data-ok]').getBoundingClientRect();return a.bottom<=b.top&&Math.abs(a.right-b.right)<2&&/Masquer le rdv/.test($('[data-anmasquer]').innerText)})()", '« Masquer le rdv » juste au-dessus d’« Annuler le rendez-vous »'); await ok("$('[data-anmasquer]').getAttribute('aria-pressed')==='false'", 'non choisi au départ');
+await annuler('a4'); await ok("(()=>{const a=$('[data-anmasquer]').getBoundingClientRect(),b=$('.overlay [data-ok]').getBoundingClientRect();return Math.abs(a.bottom-b.bottom)<2&&a.right<b.left&&/Masquer le rdv/.test($('[data-anmasquer]').innerText)})()", '« Masquer le rdv » en bas, à gauche d’« Annuler le rendez-vous »'); await ok("$('[data-anmasquer]').getAttribute('aria-pressed')==='false'", 'non choisi au départ');
 await clic('[data-anmasquer]'); await ok("$('[data-anmasquer]').classList.contains('on')", 'choisi'); await shot('01-masquer'); await clic(haut('[data-ok]')); await sleep(700);
 await ok(`${R('a4')}.statut==='annule'&&!$('.ag-ev[data-rdv="a4"]')&&agRdvPatient(ZP[4].id).some(r=>r.id==='a4')`, 'annulé, absent du planning, gardé dans la fiche');
 await annuler('a5'); await clic(haut('[data-ok]')); await sleep(700); await ok(`!!$('.ag-ev[data-rdv="a5"]')`, 'sans le bouton : barré sur le planning'); await ev(`menuRdv({clientX:500,clientY:120},${R('a5')})`); await sleep(200); await shot('02-menu');

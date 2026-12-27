@@ -7,7 +7,7 @@ const domFreq = (x) => Math.max(1, Math.min(5, Number(x.frequence) || 1));
 const domPris = (x) => JOURS_DOM.filter(([j]) => x.jours && x.jours[j] && P.get(x.jours[j])).length;
 const domAPourvoir = () => S.data.domiciles.filter((x) => !x.termine && domPris(x) < domFreq(x)).length;
 // ---------------- Soins à domicile ↔ fiches patients de l'agenda ----------------
-const domDuPatient = (id) => (S.data && S.data.domiciles ? S.data.domiciles.filter((x) => x.patientId === id) : []);
+const domDuPatient = (id) => (S.data && S.data.domiciles ? S.data.domiciles.filter((x) => x.patientId === id || AGX.alias.get(x.patientId) === id) : []);
 const domCle = (s) => norm(String(s || '')).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean).sort().join(' ');
 // Relie la demande à une fiche patient (existante : même nom, ou création). Renvoie true si l'agenda a changé.
 function domLierPatient(x, idNouveau) {

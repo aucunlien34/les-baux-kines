@@ -347,7 +347,7 @@ async function pageAller(d) {
 // ====================================================================
 // Notifications & boîtes de dialogue
 // ====================================================================
-function toast(msg, kind = '', actions = []) {
+function toast(msg, kind = '', actions = [], duree = 0) {
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
   t.innerHTML = `<span>${esc(msg)}</span>`;
@@ -358,7 +358,7 @@ function toast(msg, kind = '', actions = []) {
     t.appendChild(b);
   });
   $('#toasts').appendChild(t);
-  setTimeout(() => t.remove(), actions.length ? 9000 : 4000);
+  setTimeout(() => t.remove(), duree || (actions.length ? 9000 : 4000));
 }
 
 // Anniversaire d'un titulaire, ou d'un remplaçant présent au cabinet ce jour-là (contrat de remplacement en cours),
@@ -2414,6 +2414,7 @@ async function installUpdate(r) {
   if (sigRetirees) await persist();
   await agCharger();
   render();
+  icDemarrer(); // calendriers partagés
   setTimeout(() => chDemarrer().catch(() => {}), 3000); // patients chroniques : prolonge les rendez-vous de chaque semaine
   surveillerMenus();
   majBadgeMessages();
