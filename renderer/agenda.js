@@ -211,6 +211,16 @@ const agAnnulePar = (r) => (r.statut !== 'annule' ? '' : r.annulePar || (r.annul
 const agMotifAnnul = (r) => (r.statut === 'annule' && r.annuleMotif ? ' : ' + r.annuleMotif : '');
 const agStatutTexte = (r) => AG_STATUTS[r.statut || ''] + ({ patient: ' par le patient', cabinet: ' par le cabinet' }[agAnnulePar(r)] || '');
 function agMarquerAnnules(l, par, qui = agMoiNom(), motif = '') { const now = agNow(); for (const r of l) { Object.assign(r, { statut: 'annule', annulePar: par, annuleLe: now, modifiePar: qui, maj: now }); if (motif) r.annuleMotif = motif; else delete r.annuleMotif; } }
+// Masqués auparavant : à nouveau barrés sur le planning
+const agAnnulesMasques = (date, pratId) => (AGX.jour.get(date) || []).filter((r) => !agActif(r) && r.type !== 'perso' && (r.annulePar || r.annulationId) && r.annuleEfface && (!pratId || r.praticienId === pratId));
+async function agMontrerAnnules(l) {
+  const now = agNow();
+  for (const r of l) { delete r.annuleEfface; r.maj = now; }
+  AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
+  await agEnregistrer();
+  if (S.view === 'agenda') render();
+  toast(`${l.length} rendez-vous annulé${l.length > 1 ? 's' : ''} affiché${l.length > 1 ? 's' : ''}.`, 'ok');
+}
 async function agEffacerAnnules(l) {
   const now = agNow();
   for (const r of l) { r.annuleEfface = true; r.maj = now; }
@@ -1416,15 +1426,16 @@ function menuPlanning(e, r, grp) {
 // ---------------- Clic droit sur la date (ou l'en-tête d'un kiné) : actions sur la journée ----------------
 // prat = '' : tout le cabinet
 function menuJour(e, date, prat) {
-  const n = agNbRdv(date, prat), avenir = date >= D.today(), ann = agAnnulesDuJour(date, prat);
+  const n = agNbRdv(date, prat), avenir = date >= D.today(), ann = agAnnulesDuJour(date, prat), caches = agAnnulesMasques(date, prat);
   const b = (k, ic, lib, info = '', off = false, cl = '') => `<button type="button" role="menuitem" class="${cl}" data-mr="${k}" ${off ? 'disabled' : ''}>${ico(ic, 17)}<b>${esc(lib)}</b>${info ? `<span>${esc(info)}</span>` : ''}</button>`;
   ouvrirMenuAgenda(e, 'menu-rdv menu-jour', `<div class="menu-tel-tete">${esc(capitaliser(D.dayShort(date)))} · ${esc(prat ? agNomPrat(prat) : 'tout le cabinet')} · ${n} rendez-vous</div>
     ${b('nouveau', 'calplus', 'Nouveau rendez-vous…', '', !avenir)}
-    ${b('bloquer', 'calendar', 'Bloquer une période…')}
+    ${b('bloquer', 'calendar', 'Rdv personnel…')}
     ${b('note', 'crayon', 'Ajouter une note…')}
     ${b('imprimer', 'imprimer', 'Imprimer la journée', '', !n)}<hr>
     ${avenir ? b('annuler', 'calx', 'Annuler…', '▸', false, 'danger') : ''}
     ${ann.length ? b('effacer', 'masquer', 'Masquer les annulés', String(ann.length)) : ''}
+    ${caches.length ? b('montrer', 'calx', 'Afficher les annulés', String(caches.length)) : ''}
     ${AGV.vue !== 'cabinet' ? '<hr>' + b('cabinet', 'people', 'Tout le cabinet ce jour-là') : ''}`, (k) => {
     const o = { praticienId: prat, date };
     if (k === 'nouveau') return ouvrirCreneauLibre({ praticienId: prat, de: date });
@@ -1432,6 +1443,7 @@ function menuJour(e, date, prat) {
     if (k === 'note') return editerNote(date, prat, '');
     if (k === 'imprimer') return imprimerJournee(date, prat);
     if (k === 'effacer') return agEffacerAnnules(ann);
+    if (k === 'montrer') return agMontrerAnnules(caches);
     // « Annuler… » s'ouvre sur les quatre choix, tous modifiables dans la fenêtre
     if (k === 'annuler') return ouvrirMenuAgenda(e, 'menu-rdv menu-jour', `<div class="menu-tel-tete">Annuler · ${esc(capitaliser(D.dayShort(date)))} · ${esc(prat ? agNomPrat(prat) : 'tout le cabinet')}</div>
       ${b('maintenant', 'calx', 'Annuler à partir de maintenant…', date === D.today() ? '' : 'aujourd’hui seulement', date !== D.today())}${b('jour', 'calx', 'Annuler la journée…')}${b('jusqua', 'calx', 'Annuler jusqu’à…', '13 h')}${b('apartir', 'calx', 'Annuler à partir de…', '13 h')}${b('periode', 'calx', 'Annuler une période…')}`, (mode) => ouvrirAbsenceImprevue({ ...o, mode }));

@@ -1,5 +1,25 @@
 # Nouveautés
 
+## 2.19.0
+
+**Rappels › À prévenir**
+- Une seule liste, rangée par **groupes à déplier** : « Absence Jules le 12/07/27 », « Annulations », « Rappels du lundi 13/07/27 »… Filtres SMS, E-mails et Secrétariat en haut.
+- La case d’un groupe coche tous ses patients. Le compteur indique combien il en reste : « 2 sur 5 à prévenir ».
+- Un patient qui attend un SMS et un e-mail pour le même rendez-vous n’a plus qu’une ligne.
+
+**Archive rappels**
+- Remplace « Annulations » et « Historique ». Chaque rappel traité y passe, sous le même groupe.
+- Filtres : SMS, e-mail, téléphone, en personne, non envoyés, échecs, non prévenus.
+- « Ouvrir » sur une absence : tous ses patients, et rétablir les rendez-vous.
+
+**Messages**
+- **{Mots clés}** : proposés pendant la saisie dès « { ». « {c » propose {Cabinet} et {Civilité}, « {ci » seulement {Civilité}. Majuscules et accents sont libres.
+- Leurs valeurs et formats passent de « Envoi » à « Messages », derrière le bouton {Mots clés}.
+
+**Planning, clic droit sur l’en-tête d’une colonne**
+- **Afficher les annulés** : les rendez-vous masqués réapparaissent, barrés.
+- « Bloquer une période » devient **Rdv personnel**.
+
 ## 2.18.0
 
 **Annuler un rendez-vous**

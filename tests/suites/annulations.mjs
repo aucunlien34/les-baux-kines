@@ -42,7 +42,7 @@ await clic('[data-aiop]'); await sleep(300); await ok("$$('[data-lp]').length===
 
 // 5. À prévenir : secrétariat à la place de « Traité »
 await ev("ouvrirRappels()"); await sleep(700); await clic('[data-rpc="tel"]');
-await ok("/Secrétariat/.test($('[data-rpc=\"tel\"]').textContent)&&!$('[data-rpa^=\"traite\"]')&&$$('[data-rpa^=\"pers|\"]').length===$$('.rp-prev tbody tr').length", 'catégorie « Secrétariat », deux icônes par ligne'); await shot('03-secretariat'); await sansDebord('à prévenir : rien ne dépasse');
+await ok("/Secrétariat/.test($('[data-rpc=\"tel\"]').textContent)&&!$('[data-rpa^=\"traite\"]')&&$$('[data-rpa^=\"pers|\"]').length===$$('.rp-prev tbody tr.rp-l').length", 'catégorie « Secrétariat », deux icônes par ligne'); await shot('03-secretariat'); await sansDebord('à prévenir : rien ne dépasse');
 await clic(`(document.querySelector('[data-rpa="pers|tel|${await ev(`${R('r2')}.annulationId`)}|'+ZP[2].id+'"]'))`); await sleep(500); await ok(`${R('r2')}.absMoyen==='pers'&&hiLignes(${R('r2')}).some(x=>x.titre==='Prévenu de l’annulation'&&x.detail==='en personne')`, 'prévenu en personne, noté dans les modifications'); await fermerTout();
 
 // 6. Bandeau du rendez-vous annulé : envoi au clic, sans fermer la fiche

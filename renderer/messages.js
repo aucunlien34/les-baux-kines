@@ -19,6 +19,62 @@ const MS_GENRES = [
   { k: 'libre', lib: 'Message libre', cles: ['libreSms', 'libreMail', 'libreSujet'], mots: [...MS_QUI, ...MS_CAB] },
 ];
 const msGenre = (k) => MS_GENRES.find((x) => x.k === k);
+// Mots clés : enregistrés « {civilite} », lisibles aussi par une version plus ancienne ; montrés et saisis « {Civilité} » (casse et accents libres)
+const MS_NOMS = { cabinet: 'Cabinet', tel: 'Téléphone', adresse: 'Adresse', civilite: 'Civilité', nom: 'Nom', prenom: 'Prénom', patient: 'Patient', jour: 'Jour', date: 'Date', heure: 'Heure', kine: 'Kiné', liste: 'Liste', vos: 'Vos', ancien: 'Ancien', annulation: 'Annulation', suite: 'Suite', reprise: 'Reprise', maintien: 'Maintien' };
+const msCleMot = (t) => { const q = norm(t.trim()); return MS_NOMS[q] ? q : Object.keys(MS_NOMS).find((k) => norm(MS_NOMS[k]) === q) || ''; };
+const msJoli = (t) => String(t || '').replace(/\{(\w+)\}/g, (x, k) => (MS_NOMS[k] ? `{${MS_NOMS[k]}}` : x));
+const msNu = (t) => String(t || '').replace(/\{([^{}\n]{1,20})\}/g, (x, k) => (msCleMot(k) ? `{${msCleMot(k)}}` : x));
+// Propositions dès « { » : champ (texte ou zone de texte), mots [[clé, libellé]], exemple(clé) facultatif
+function msProposer(champ, mots, exemple) {
+  let box = null, l = [], n = 0, de = 0;
+  const fermer = () => { if (box) box.remove(); box = null; removeEventListener('scroll', fermer, true); };
+  const mettre = (k) => {
+    const fin = champ.selectionStart, plus = champ.value[fin] === '}' ? 1 : 0;
+    fermer();
+    champ.focus();
+    champ.setRangeText(`{${MS_NOMS[k]}}`, de, fin + plus, 'end');
+    champ.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const choisi = () => $$('button', box).forEach((b, i) => { b.classList.toggle('on', i === n); b.setAttribute('aria-selected', i === n); if (i === n) b.scrollIntoView({ block: 'nearest' }); });
+  // Position du curseur : même texte dans un bloc invisible aux mêmes mesures
+  const place = () => {
+    const c = getComputedStyle(champ), r = champ.getBoundingClientRect(), d = document.createElement('div'), s = document.createElement('span');
+    for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'borderTopWidth', 'borderLeftWidth', 'borderRightWidth', 'boxSizing']) d.style[p] = c[p];
+    Object.assign(d.style, { position: 'fixed', visibility: 'hidden', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', borderStyle: 'solid', whiteSpace: champ.tagName === 'TEXTAREA' ? 'pre-wrap' : 'pre', overflowWrap: 'break-word' });
+    d.textContent = champ.value.slice(0, de); s.textContent = '{'; d.appendChild(s); document.body.appendChild(d);
+    const q = s.getBoundingClientRect(), x = q.left - champ.scrollLeft, bas = Math.min(q.bottom - champ.scrollTop, r.bottom), haut = Math.max(q.top - champ.scrollTop, r.top);
+    d.remove();
+    box.style.left = Math.max(8, Math.min(x, innerWidth - box.offsetWidth - 8)) + 'px';
+    box.style.top = (bas + 4 + box.offsetHeight > innerHeight - 8 ? Math.max(8, haut - 4 - box.offsetHeight) : bas + 4) + 'px';
+  };
+  const voir = () => {
+    const m = champ.selectionStart === champ.selectionEnd && champ.value.slice(0, champ.selectionStart).match(/\{([^{}\s]{0,20})$/), q = m ? norm(m[1]) : '';
+    fermer();
+    if (!m) return;
+    l = mots.filter(([k]) => norm(MS_NOMS[k]).startsWith(q) || k.startsWith(q)); n = 0; de = champ.selectionStart - m[0].length;
+    if (!l.length) return;
+    box = document.createElement('div');
+    box.className = 'ms-prop'; box.setAttribute('role', 'listbox');
+    box.innerHTML = l.map(([k, lib]) => `<button type="button" role="option" tabindex="-1" data-mot="${k}"><b>{${esc(MS_NOMS[k])}}</b><span>${esc(String((exemple && exemple(k)) || lib).replace(/\s+/g, ' ').slice(0, 60))}</span></button>`).join('');
+    document.body.appendChild(box);
+    box.onmousedown = (e) => { e.preventDefault(); e.stopPropagation(); };
+    box.onclick = (e) => { const b = e.target.closest('[data-mot]'); if (b) mettre(b.dataset.mot); };
+    place(); choisi();
+    addEventListener('scroll', fermer, true);
+    box.addEventListener('scroll', (e) => e.stopPropagation(), true);
+  };
+  champ.addEventListener('input', (e) => { if (e.isTrusted) voir(); });
+  champ.addEventListener('click', voir);
+  champ.addEventListener('blur', fermer);
+  champ.addEventListener('keydown', (e) => {
+    if (!box) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { n = (n + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length; choisi(); }
+    else if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) mettre(l[n][0]);
+    else if (e.key === 'Escape') fermer();
+    else { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) fermer(); return; }
+    e.preventDefault(); e.stopPropagation();
+  });
+}
 const MS_PIED = '\n\nÀ bientôt,\n{cabinet}\n{adresse}';
 // SMS : ni « ê », ni « ’ » (hors de l'alphabet des SMS, ils font passer un message de 160 à 70 caractères)
 const MS_DEFAUTS = {
@@ -55,7 +111,7 @@ const MS_EXEMPLE = { id: '', civilite: 'Mme', nom: 'Martin', prenom: 'Claire' };
 
 // Texte rempli. c : { r (rendez-vous), ancien, rdvs (liste, annulés, maintenus), prat, mat, modele, rg }
 function msTexte(genre, canal, p, c = {}) {
-  const rg = c.rg || rpReglages(), modele = c.modele === undefined ? msModele(genre, canal, rg) : c.modele;
+  const rg = c.rg || rpReglages(), modele = msNu(c.modele === undefined ? msModele(genre, canal, rg) : c.modele);
   if (genre === 'annulation' || genre === 'absence') return msTasser(aiTexte(modele, p, c.rdvs || [c.r], c.annules || new Set((c.rdvs || [c.r]).map((r) => r.id)), rg));
   if (genre === 'liste' && canal !== 'sujet') return rpTexteListe(p, { prat: c.prat !== false, mat: !!c.mat, rdvs: c.rdvs || null, modele, rg }, canal);
   const r = { date: D.today(), heure: '08:00', praticienId: '', patientId: p.id, ...(c.r || {}), _p: p }, l = c.rdvs || [r], t = P.get(l[0].praticienId), avec = t ? ' avec ' + P.display(t) : '';
@@ -73,11 +129,11 @@ const msTexteListe = (genre, c, p, rdvs) => (c === 'sujet' ? MS_LISTES[genre][1]
 const MS_VUE = { canal: 'sms' };
 const MS_DEP = [['propose', 'Proposer de prévenir le patient'], ['auto', 'Prévenir automatiquement'], ['non', 'Ne rien proposer']];
 function msMonter(box, reglages = rpReglages) {
-  const rg = rpReglages(), champ = (cle, sujet) => (sujet ? `<input type="text" data-ms="${cle}" id="${{ sujet: 'rpSujet' }[cle] || 'ms-' + cle}" value="${esc(rg[cle] || msDefaut(cle))}">`
-    : `<textarea data-ms="${cle}" id="${{ modeleSms: 'rpModSms', modeleMail: 'rpModMail', modeleOrdo: 'rpModOrdo' }[cle] || 'ms-' + cle}" rows="${/Mail$/.test(cle) ? 9 : 4}">${esc(rg[cle] || msDefaut(cle))}</textarea>`);
+  const rg = rpReglages(), champ = (cle, sujet) => (sujet ? `<input type="text" data-ms="${cle}" id="${{ sujet: 'rpSujet' }[cle] || 'ms-' + cle}" value="${esc(msJoli(rg[cle] || msDefaut(cle)))}">`
+    : `<textarea data-ms="${cle}" id="${{ modeleSms: 'rpModSms', modeleMail: 'rpModMail', modeleOrdo: 'rpModOrdo' }[cle] || 'ms-' + cle}" rows="${/Mail$/.test(cle) ? 9 : 4}">${esc(msJoli(rg[cle] || msDefaut(cle)))}</textarea>`);
   const carte = (g, canal) => { const cle = msCle(g.k, canal), suj = msCle(g.k, 'sujet'); return `<details class="ms-carte" name="ms-${canal}" data-msg="${g.k}|${canal}"><summary><b>${esc(g.lib)}</b><span class="ms-perso" hidden>personnalisé</span><span class="ms-ap"></span></summary>
       <div class="ms-corps">${canal === 'mail' ? `<label class="field"><span>Objet</span>${champ(suj, true)}</label>` : ''}<label class="field"><span>Message <span class="muted small" data-msnb></span></span>${champ(cle)}</label>
-      <div class="rp-mots" aria-label="Insérer un mot">${g.mots.map(([k, l]) => `<button type="button" class="chip" data-code="${k}" title="Insérer {${k}}">${esc(l)}</button>`).join('')}</div>
+      <div class="rp-mots" aria-label="Insérer un mot">${g.mots.map(([k, l]) => `<button type="button" class="chip" data-code="${k}" title="Insérer {${esc(MS_NOMS[k])}}">${esc(l)}</button>`).join('')}</div>
       <div class="ms-ex"><span class="muted small">Exemple</span><div data-msex></div></div>
       <button type="button" class="link-btn small" data-msdef>Revenir au message proposé</button></div></details>`; };
   box.innerHTML = `<div class="seg ms-canaux" role="tablist"><button type="button" role="tab" data-msc="sms">${ico('sms', 17)} SMS</button><button type="button" role="tab" data-msc="mail">${ico('mail', 17)} E-mail</button></div>
@@ -87,28 +143,32 @@ function msMonter(box, reglages = rpReglages) {
   $$('[data-msc]', box).forEach((b) => b.onclick = () => montrer(b.dataset.msc));
   const demain = () => { let d = D.addDays(D.today(), 1); while (!agOuvert(d) && d < D.addDays(D.today(), 15)) d = D.addDays(d, 1); return d; };
   const ex = (d, h) => ({ id: 'ex' + d + h, date: d, heure: h, duree: 30, praticienId: (agPraticiens()[0] || {}).id || '', patientId: '', statut: '', materiels: [], _p: MS_EXEMPLE });
+  const remplir = (k, canal, modele) => {
+    const r = ex(demain(), '10:15'), r2 = ex(D.addDays(demain(), 7), '10:15');
+    try { return msTexte(k, canal, MS_EXEMPLE, { r, rdvs: k === 'liste' ? [r, r2] : null, ancien: [D.addDays(demain(), 2), '09:00'], modele, rg: { ...rpReglages(), ...reglages() } }); } catch { return ''; } // aperçu seulement
+  };
   const apercu = (carteEl) => {
-    const [k, canal] = carteEl.dataset.msg.split('|'), ta = $(`[data-ms="${msCle(k, canal)}"]`, carteEl), r = ex(demain(), '10:15'), r2 = ex(D.addDays(demain(), 7), '10:15');
-    let t = '';
-    try { t = msTexte(k, canal, MS_EXEMPLE, { r, rdvs: k === 'liste' ? [r, r2] : null, ancien: [D.addDays(demain(), 2), '09:00'], modele: ta.value || msDefaut(msCle(k, canal)), rg: { ...rpReglages(), ...reglages() } }); } catch { /* aperçu seulement */ }
+    const [k, canal] = carteEl.dataset.msg.split('|'), t = remplir(k, canal, $(`[data-ms="${msCle(k, canal)}"]`, carteEl).value || msDefaut(msCle(k, canal)));
     $('[data-msex]', carteEl).textContent = t;
     $('.ms-ap', carteEl).textContent = t.replace(/\s+/g, ' ');
     if (canal === 'sms') $('[data-msnb]', carteEl).textContent = `(${rpNbTxt(t)})`;
-    $('.ms-perso', carteEl).hidden = !$$('[data-ms]', carteEl).some((c) => c.value.trim() && c.value.trim() !== msDefaut(c.dataset.ms).trim());
+    $('.ms-perso', carteEl).hidden = !$$('[data-ms]', carteEl).some((c) => c.value.trim() && msNu(c.value).trim() !== msDefaut(c.dataset.ms).trim());
   };
   const cartes = $$('[data-msg]', box), tout = () => cartes.forEach(apercu);
   for (const c of cartes) {
     let actif = $('textarea', c);
+    const [k, canal] = c.dataset.msg.split('|');
+    $$('[data-ms]', c).forEach((x) => msProposer(x, msGenre(k).mots, (mot) => remplir(k, canal, `{${mot}}`)));
     $$('[data-ms]', c).forEach((x) => { x.addEventListener('focus', () => { actif = x; }); x.addEventListener('input', () => apercu(c)); });
-    $$('[data-code]', c).forEach((b) => b.onclick = () => { actif.focus(); actif.setRangeText(`{${b.dataset.code}}`, actif.selectionStart, actif.selectionEnd, 'end'); actif.dispatchEvent(new Event('input', { bubbles: true })); });
-    $('[data-msdef]', c).onclick = () => $$('[data-ms]', c).forEach((x) => { x.value = msDefaut(x.dataset.ms); x.dispatchEvent(new Event('input', { bubbles: true })); });
+    $$('[data-code]', c).forEach((b) => b.onclick = () => { actif.focus(); actif.setRangeText(`{${MS_NOMS[b.dataset.code]}}`, actif.selectionStart, actif.selectionEnd, 'end'); actif.dispatchEvent(new Event('input', { bubbles: true })); });
+    $('[data-msdef]', c).onclick = () => $$('[data-ms]', c).forEach((x) => { x.value = msJoli(msDefaut(x.dataset.ms)); x.dispatchEvent(new Event('input', { bubbles: true })); });
   }
   montrer(MS_VUE.canal); tout();
   // Seulement ce qui a changé ici : un message réglé entre-temps dans l'autre fenêtre n'est pas écrasé
   const avant = Object.fromEntries($$('[data-ms]', box).map((x) => [x.dataset.ms, x.value])), dep0 = $('[data-msdep]', box).value;
   const lire = () => {
     const out = {};
-    for (const x of $$('[data-ms]', box)) if (x.value !== avant[x.dataset.ms]) { const v = x.value.trim(); out[x.dataset.ms] = v && v !== msDefaut(x.dataset.ms).trim() ? v : msDefaut(x.dataset.ms); }
+    for (const x of $$('[data-ms]', box)) if (x.value !== avant[x.dataset.ms]) { const v = msNu(x.value).trim(); out[x.dataset.ms] = v && v !== msDefaut(x.dataset.ms).trim() ? v : msDefaut(x.dataset.ms); }
     if ($('[data-msdep]', box).value !== dep0) out.depPrevenir = $('[data-msdep]', box).value;
     return out;
   };

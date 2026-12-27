@@ -93,7 +93,7 @@ async function aiAnnuler(o, qui) {
 // Annulation par le cabinet : un message par patient (canal « appel » : à prévenir plus tard)
 // o.moyens : { patientId: ['sms', 'mail', 'pers', 'tel'] } à la place de canaux, plusieurs à la fois ([] : à prévenir plus tard, ['aucun'] : ne pas prévenir) ; o.textes : alors { patientId: { sms, mail } }
 // o.genre : 'absence' (par défaut) ou 'annulation' ; o.modele : texte écrit pour l'occasion, sinon ceux des réglages ; o.motif : cause, jamais envoyée
-const aiMessage = (genre, canal, modele, p, rdvs, annules) => msTexte(genre, canal, p, { rdvs, annules, ...(modele && modele.trim() !== msModele(genre, 'sms').trim() ? { modele } : {}) });
+const aiMessage = (genre, canal, modele, p, rdvs, annules) => msTexte(genre, canal, p, { rdvs, annules, ...(modele && msNu(modele).trim() !== msModele(genre, 'sms').trim() ? { modele } : {}) });
 async function aiAnnulerRdvs(rdvs, o, qui, avant) {
   const op = 'ab' + uid(), now = agNow(), annules = new Set(rdvs.map((r) => r.id));
   const n = { rdv: rdvs.length, sms: 0, mail: 0, appel: 0, aucun: 0 }, mails = [], sans = new Set(), voix = new Map();
@@ -362,7 +362,7 @@ function ouvrirAbsenceImprevue(pre = {}) {
       <div id="aiInfos"></div>
       <div id="aiListe"></div>
       <label class="check" style="margin-top:10px"><input type="checkbox" id="aiBloquer" checked><span><b>Noter l’absence</b> au planning<span class="aide"> : cette période n’est plus proposée pour de nouveaux rendez-vous</span></span></label>
-      <div id="aiMsg" hidden><label class="field" style="margin-top:10px"><span>Message <span class="hint">(les mots entre accolades sont remplacés pour chaque patient)</span></span><textarea id="aiModele" rows="3">${esc(modele)}</textarea></label>
+      <div id="aiMsg" hidden><label class="field" style="margin-top:10px"><span>Message <span class="hint">(les mots entre accolades sont remplacés pour chaque patient)</span></span><textarea id="aiModele" rows="3">${esc(msJoli(modele))}</textarea></label>
         <div class="ai-apercu" id="aiApercu"></div></div></div>`,
     footer: '<button class="btn" data-ret hidden>Rétablir les rendez-vous…</button><span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn danger" data-ok disabled><span></span></button>',
   });
@@ -432,6 +432,7 @@ function ouvrirAbsenceImprevue(pre = {}) {
     chercher();
   };
   $('#aiBloquer', el).onchange = (e) => { o.bloquer = e.target.checked; compte(); };
+  msProposer($('#aiModele', el), msGenre('absence').mots);
   $('#aiModele', el).oninput = (e) => { modele = e.target.value; compte(); };
   // Annulations récentes : les groupes et celles à annoncer en boutons, les autres dans un menu
   const dessinerOps = () => {
