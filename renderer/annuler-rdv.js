@@ -54,7 +54,7 @@ function demanderAnnulation(l, suite = []) {
         <div id="anMsg" hidden><div class="field" style="margin-top:12px"><span>Prévenir le patient</span><div class="an-moyens">${pvBoutons((k) => `data-anm="${k}"`, canaux)}<button type="button" class="pv-b as-x" data-anm="sans" aria-pressed="false" title="Ne pas prévenir" aria-label="Ne pas prévenir">${ico('corbeille', 22)}</button></div></div>
           <p class="small an-dit" id="anDit" aria-live="polite"></p>
           ${['sms', 'mail'].map((k) => `<label class="field" id="anTxt-${k}-bloc" style="margin-top:12px" hidden><span>${k === 'sms' ? `SMS au ${esc(p ? agTel(rpMobile(p)) : '')}` : `E-mail à ${esc(p ? p.email : '')}`}</span><textarea id="anTxt-${k}" rows="${k === 'sms' ? 4 : 9}"></textarea></label>`).join('')}</div>`,
-      footer: '<button type="button" class="btn" data-anmasquer aria-pressed="false" title="N’apparaît plus sur le planning, reste dans la fiche du patient">' + ico('masquer', 16) + '<span></span></button><span style="flex:1"></span><button class="btn" data-c>Ne pas annuler</button><button class="btn danger" data-ok><span></span></button>',
+      footer: '<button type="button" class="btn" data-anmasquer aria-pressed="false" title="N’apparaît plus sur le planning, reste dans la fiche du patient">' + ico('masquer', 16) + '<span></span></button><span style="flex:1"></span><button class="btn" data-c>Ne pas annuler</button><button class="btn danger" data-ok data-entree><span></span></button>',
     });
     const el = m.el;
     $$('[data-anm]', el).forEach((b) => { const k = b.dataset.anm; if (k === 'pers' || k === 'tel') b.title = `Prévenu ${k === 'pers' ? 'en personne' : 'par téléphone'}`; });

@@ -389,6 +389,8 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
   });
   m.el.addEventListener('click', (e) => { if (e.target.closest('[data-qrsms]')) rpQrAppliSms(); if (e.target.closest('[data-testappli]')) rpTestAppli(e.target.closest('[data-testappli]')); if (e.target.closest('[data-testsms]')) rpTestSms(); });
   const el = m.el;
+  // Réglages touchés : fermer sans enregistrer le signale
+  for (const t of ['input', 'change']) el.addEventListener(t, (e) => { if (e.isTrusted && e.target.closest('[data-rg-cat="reglages"], [data-rg-cat="messages"], [data-rg-cat="compte"]')) m.fen.saisie = true; });
   const msgs = msMonter($('#rpMsgs', el), enCours);
   const montrer = agMenuLier(el, 'reglages', (o) => {
     $('[data-ok]', el).hidden = !['reglages', 'messages', 'compte'].includes(o);
@@ -449,7 +451,7 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
     if (res && res.ok) toast('E-mail de test envoyé.', 'ok'); else toast('Échec : ' + ((res && res.error) || 'erreur inconnue'), 'err');
   };
   $('[data-c]', el).onclick = () => m.close();
-  $('[data-ok]', el).onclick = async () => { await enregistrer(); toast('Réglages des rappels enregistrés.', 'ok'); onglet('liste'); };
+  $('[data-ok]', el).onclick = async () => { await enregistrer(); m.fen.sale = m.fen.saisie = false; toast('Réglages des rappels enregistrés.', 'ok'); onglet('liste'); };
   onglet(cats.some((x) => x[0] === ongletInitial) ? ongletInitial : 'liste');
 }
 

@@ -362,7 +362,7 @@ function ouvrirAbsenceImprevue(pre = {}) {
   const decoches = new Set(), canaux = {};
   let modele = msModele('absence', 'sms'), groupes = [], op = pre.op || '', suivi = null;
   const m = modal({
-    title: 'Annulations',
+    title: 'Annulations', saisie: true,
     onClose: () => { if (suivi) { suivi.fin(); aiRafraichir(); } },
     wide: 'xl', lieu: () => (op ? (aiOperations().some((x) => x.op === op) ? ouvrirSuiviAbsence(op) : false) : ouvrirAbsenceImprevue({ ...pre, op: '', praticienId: o.prat, date: o.du, au: o.au, hd: o.hd, hf: o.hf, mode })),
     body: `<div id="asCorps" hidden></div><div id="aiForm">
@@ -454,7 +454,7 @@ function ouvrirAbsenceImprevue(pre = {}) {
     $('.modal', el).classList.toggle('xl', !!op); // le formulaire tient dans une fenêtre moins large
     $('#aiForm', el).hidden = $('[data-ok]', el).hidden = !!op; $('#asCorps', el).hidden = $('[data-ret]', el).hidden = !op;
     $('.modal .body', el).scrollTop = 0;
-    if (op) { if (!suivi) suivi = aiSuivi(m, () => op, () => {}); suivi.dessiner(); } else chercher();
+    if (op) { m.fen.sale = m.fen.saisie = false; if (!suivi) suivi = aiSuivi(m, () => op, () => {}); suivi.dessiner(); } else chercher();
   };
   m.fen.auRetour = () => { if (op) suivi.dessiner(); };
   $('[data-c]', el).onclick = () => m.close();

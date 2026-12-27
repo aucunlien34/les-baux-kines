@@ -1593,7 +1593,7 @@ function ouvrirAjoutCreneau(r, modif = null) {
   const v0 = modif || { mat: '', places: travaille ? 2 : 1, hebdo: false };
   const opt = (v) => heures.map((h) => `<option ${h === v ? 'selected' : ''}>${h}</option>`).join('');
   const m = modal({
-    title: modif ? 'Modifier le créneau' : 'Ajouter un créneau',
+    title: modif ? 'Modifier le créneau' : 'Ajouter un créneau', saisie: true,
     body: `<p style="margin-top:0"><b>${esc(agNomPrat(r.praticienId))}</b>, ${esc(D.long(r.date))}</p>
       <div class="grid2"><div class="field"><span>De</span>${agPasHeure(`<select id="crA" aria-label="De">${opt(agHm(a0))}</select>`)}</div><div class="field"><span>À</span>${agPasHeure(`<select id="crB" aria-label="À">${opt(fin0)}</select>`)}</div></div>
       <div class="grid2" style="margin-top:12px"><label class="field"><span>Matériel</span><select id="crType"><option value="">Aucun</option>${rg.materiels.map((g) => `<option value="${esc(g.id)}" ${g.id === v0.mat ? 'selected' : ''}>${esc(g.nom)}${g.groupe ? ` (en groupe, ${Number(g.quantite) || 1} places)` : ''}</option>`).join('')}</select></label>
@@ -2961,6 +2961,7 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
   dessinerHor();
   $$('[data-jo]', el).forEach((c) => c.onchange = dessinerHor);
   $('#rgHoraires', el).addEventListener('change', dessinerHor);
+  const matOuverts = new Set(); // créneaux dépliés ; tous repliés à l'ouverture
   const dessinerMat = () => {
     const box = $('#rgMat', el);
     box.innerHTML = materiels.length ? materiels.map((x, i) => `<div class="row ag-mat-ligne">
@@ -2971,15 +2972,16 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
         <label class="small" title="Plusieurs patients en même temps"><input type="checkbox" data-mg="${i}" ${x.groupe ? 'checked' : ''}> en groupe</label>
         <label class="small" title="Affiché directement dans la prise de rendez-vous, sans passer par « Choisir le matériel »"><input type="checkbox" data-mf="${i}" ${x.favori ? 'checked' : ''}> favori</label>
         <button class="btn sm danger" data-md="${i}">Retirer</button></div>
-        ${(x.seances || []).length || x.groupe ? `<div class="ag-seances"><div class="small"><b>Créneaux réservés chaque semaine</b></div>
+        ${(x.seances || []).length || x.groupe ? `<details class="ag-seances" data-so="${esc(x.id)}" ${matOuverts.has(x.id) ? 'open' : ''}><summary>Créneaux réservés chaque semaine <span class="muted">${(x.seances || []).length || 'aucun'}</span></summary>
           ${(x.seances || []).map((se, j) => `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">
             <select data-sp="${i}:${j}" style="width:auto"><option value="">Tous les kinés</option>${titus.map((t) => `<option value="${esc(t.id)}" ${se.prat === t.id ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select>
             <span class="ag-jours">${JOURS7.map((d) => `<label><input type="checkbox" data-sj="${i}:${j}:${d}" ${(se.jours || []).includes(d) ? 'checked' : ''}> ${['dim', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam'][d]}</label>`).join('')}</span>
             <input type="text" data-sh="${i}:${j}" value="${esc(se.horaires || '')}" placeholder="11h-12h" style="width:140px">
             ${x.groupe ? `<label class="small">Places <input type="number" data-sl="${i}:${j}" min="1" max="50" value="${agPlacesMat(x, se)}" style="width:60px"></label>` : ''}
             <button class="icon-btn" data-sx="${i}:${j}" title="Retirer la séance">×</button></div>`).join('')}
-          <button class="btn sm" data-sa="${i}" style="margin-top:4px">+ Séance</button></div>` : ''}`).join('') : '<div class="muted small">Aucun matériel.</div>';
+          <button class="btn sm" data-sa="${i}" style="margin-top:4px">+ Séance</button></details>` : ''}`).join('') : '<div class="muted small">Aucun matériel.</div>';
     const ij = (v) => v.split(':').map(Number);
+    $$('[data-so]', box).forEach((d) => d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.open) matOuverts.add(d.dataset.so); else matOuverts.delete(d.dataset.so); }));
     $$('[data-sp]', box).forEach((c) => c.onchange = () => { const [i, j] = ij(c.dataset.sp); materiels[i].seances[j].prat = c.value; });
     $$('[data-sh]', box).forEach((c) => c.oninput = () => { const [i, j] = ij(c.dataset.sh); materiels[i].seances[j].horaires = c.value; });
     $$('[data-sl]', box).forEach((c) => c.oninput = () => { const [i, j] = ij(c.dataset.sl), n = Number(c.value); if (n >= 1 && n !== agPlacesMat(materiels[i])) materiels[i].seances[j].places = Math.min(50, Math.round(n)); else delete materiels[i].seances[j].places; });
@@ -3324,7 +3326,7 @@ async function agActionGroupee(ids, action, apres) {
       : action === 'heure' ? agPasHeure(`<select id="agVal" aria-label="Nouvelle heure">${heures.map((h) => `<option>${h}</option>`).join('')}</select>`)
       : `<select id="agVal">${AG_DUREES.map((d) => `<option value="${d}">${d} min</option>`).join('')}</select>`;
     const v = await new Promise((ok) => {
-      const mm = modal({ title: `${{ kine: 'Changer de kiné', heure: 'Changer l’heure', duree: 'Changer la durée' }[action]} (${l.length} rendez-vous)`, body: `<div class="field"><span>${{ kine: 'Kiné', heure: 'Nouvelle heure (même jour)', duree: 'Durée' }[action]}</span>${champ}</div>`,
+      const mm = modal({ title: `${{ kine: 'Changer de kiné', heure: 'Changer l’heure', duree: 'Changer la durée' }[action]} (${l.length} rendez-vous)`, saisie: true, body: `<div class="field"><span>${{ kine: 'Kiné', heure: 'Nouvelle heure (même jour)', duree: 'Durée' }[action]}</span>${champ}</div>`,
         footer: '<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Appliquer</button>', onClose: () => ok(null) });
       $('[data-c]', mm.el).onclick = () => mm.close();
       $('[data-ok]', mm.el).onclick = () => { const val = $('#agVal', mm.el).value; ok(val); mm.close(); };

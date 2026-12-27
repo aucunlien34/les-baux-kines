@@ -591,7 +591,7 @@ document.addEventListener('keydown', (e) => {
   if (dedans && c.matches('textarea, a, summary, [contenteditable], input[type=search], input[type=file]')) return;
   if (dedans && c.matches('button') && c !== fenClic) return;
   try { if (dedans && c.matches('select:open')) return; } catch {}
-  const ok = [...f.ov.querySelectorAll('footer [data-ok], footer .btn.primary')].find((b) => !b.disabled && b.offsetParent && !b.classList.contains('danger'));
+  const ok = [...f.ov.querySelectorAll('footer [data-ok], footer .btn.primary')].find((b) => !b.disabled && b.offsetParent && (!b.classList.contains('danger') || 'entree' in b.dataset)); // bouton rouge : seulement s'il le permet (tout s'y rétablit d'un clic)
   if (!ok && dedans) return;
   e.preventDefault();
   if (!ok) return;
@@ -642,7 +642,7 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
   // Saisie en cours (gestes de l'utilisateur seulement)
   const sale = (e) => { if (e.isTrusted && !e.target.matches('[type=search], [data-ck], [data-ck-tout], [data-lrf], [data-lp], [data-lp-tout]') && !e.target.closest('[data-auto]')) { f.sale = true; if (e.type === 'input' && e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]):not([type=date]):not([type=file])')) f.texte = true; } };
   ov.addEventListener('input', sale); ov.addEventListener('change', sale);
-  ov.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('.body .seg button, [data-pas]')) f.sale = true; });
+  ov.addEventListener('click', (e) => { if (e.isTrusted && e.target.closest('.body .seg button, [data-pas], [data-hp]')) f.sale = true; });
   ov.querySelectorAll('footer .btn').forEach((b) => {
     const x = !b.querySelector('svg') && ICO_BOUTONS.find(([re]) => re.test(b.textContent.trim()));
     if (!x) return;
@@ -756,7 +756,7 @@ function openPersonEditor(person, role, onSaved) {
   const roleLbl = isT ? 'titulaire' : 'remplaçant(e)';
 
   const m = modal({
-    title: isNew ? `Nouveau ${roleLbl}` : `${P.display(p)}`,
+    title: isNew ? `Nouveau ${roleLbl}` : `${P.display(p)}`, saisie: true,
     body: `
       <form class="grid2" id="pf" autocomplete="off">
         <div class="field full"><span>Civilité</span>

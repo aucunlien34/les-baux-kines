@@ -35,7 +35,10 @@ await ch('#crType', 'mo'); await ok("$('#crNb').value==='1'&&$('#crNb').options.
 await ok(`pl('${L1}').includes('=2')&&!pl('${L2}').includes('=2')&&agMultiples(K[0],'${L1}').length===0`, 'créé avec 2 places');
 
 // Réglages : places par séance, 5 par défaut « en groupe »
-await ev("ouvrirReglagesAgenda('materiel')"); await sleep(500); await ok("$('[data-sl=\"0:0\"]').value==='7'", 'réglages : 7 places sur la séance'); await shot('04-reglages');
+await ev("ouvrirReglagesAgenda('materiel')"); await sleep(500); await ok("$('[data-sl=\"0:0\"]').value==='7'", 'réglages : 7 places sur la séance');
+await ok("!$('[data-so]').open&&!$('[data-sp]').checkVisibility()&&$('[data-so] summary .muted').textContent==='1'", 'créneaux repliés, avec leur nombre'); await shot('04-reglages');
+await clic('[data-so] summary'); await sleep(200); await ok("$('[data-so]').open&&$('[data-sp]').checkVisibility()", 'un clic : dépliés');
+await clic('[data-sa="0"]'); await sleep(200); await ok("$('[data-so]').open&&$$('[data-sp]').length===2", 'ajouter une séance : reste déplié'); await shot('05-deplie'); await clic('[data-sx="0:1"]');
 await clic('[data-mg="1"]'); await ok("$('[data-mq=\"1\"]').value==='5'", '« en groupe » coché : 5 places'); await clic('[data-mg="1"]'); await ok("$('[data-mq=\"1\"]').value==='1'", 'décoché : retour à 1');
 await clic('.overlay:last-of-type footer [data-ok]'); await sleep(800); await ok(`pl('${L2}')==='10:00-11:00=7'&&S.data.settings.agenda.materiels[1].quantite===1`, 'conservé après les réglages'); await fermerTout();
 await ev('(()=>{const m=S.data.settings.agenda.materiels[0];window.z7=chPlaces(K[0],1);delete m.seances[0].places;window.z5=chPlaces(K[0],1)})()'); await ok('z7-z5===4||[z7,z5].join()', 'planning Chroniques : places du créneau comptées');

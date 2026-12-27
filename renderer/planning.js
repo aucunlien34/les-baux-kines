@@ -554,7 +554,7 @@ function openAbsenceEditor(abs, defaults = {}) {
   const a = abs ? { ...abs } : { id: uid(), titulaireId: defaults.titulaireId || '', debut: defaults.debut || '', fin: defaults.fin || defaults.debut || '', motif: 'Congés', note: '' };
   const titus = P.list('titulaire', { court: true });
   const m = modal({
-    title: isNew ? 'Nouvelle absence' : 'Absence',
+    title: isNew ? 'Nouvelle absence' : 'Absence', saisie: true,
     body: `
       <div class="grid2">
         <label class="field full"><span>Titulaire absent</span>

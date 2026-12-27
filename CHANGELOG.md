@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 2.22.1
+
+- **Réglages › Matériel** : les créneaux de chaque matériel sont repliés, avec leur nombre. Un clic les déplie.
+- **Entrée** valide aussi l’annulation d’un rendez-vous. **Échap** (comme un clic à côté) prévient maintenant avant de perdre une saisie dans : créneau, absence, annulations, fiche d’un kiné, fusion, changement groupé et réglages des rappels.
+
 ## 2.22.0
 
 **Homonymes du calendrier partagé** (« Alice M. » : Alice Modèle ou Alice Martinet ?)

@@ -595,6 +595,10 @@ body.vue-agenda main { padding: 12px 16px 8px; }
 .ag-grp span { position: absolute; right: 4px; bottom: 2px; font-size: 11px; color: var(--accent-2); background: rgba(255,255,255,.85); border-radius: 6px; padding: 0 5px; }
 .ag-grp.plein span { color: #b45309; }
 .ag-seances { margin: 2px 0 10px 18px; padding: 6px 10px; border-left: 2px solid var(--line); }
+.ag-seances summary { cursor: pointer; font-size: 13px; font-weight: 600; list-style: none; }
+.ag-seances summary::-webkit-details-marker { display: none; }
+.ag-seances summary::before { content: '▸'; display: inline-block; width: 16px; color: var(--ink-2); }
+.ag-seances[open] summary::before { content: '▾'; }
 /* Accueil : tuiles par thème, déplaçables */
 .theme + .theme { margin-top: 4px; }
 .theme-titre { margin: 22px 0 10px; }

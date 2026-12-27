@@ -208,7 +208,7 @@ function fuOuvrir(a, b, apres) {
   const x = fuPreparer(a, b), nb = (p) => agRdvPatient(p.id).length, cal = [a, b].find((p) => fuInitiale(p) && hoSuivie(p)) || [a, b].find(hoSuivie);
   const quand = (k, v) => { const le = (k === 'tel' || k === 'tel2' || k === 'email') && x.succes.get(k === 'email' ? fuMail(v) : fuTel(v)); return le ? ` (${k === 'email' ? 'envoyé' : 'SMS reçu'} le ${D.fr(agLocal(le).slice(0, 10))})` : ''; };
   const m = modal({
-    title: 'Fusionner deux fiches', wide: true,
+    title: 'Fusionner deux fiches', wide: true, saisie: true,
     body: `<div class="fu-qui">${[x.garde, x.retire].map((p, i) => `<div><span class="muted small">${i ? 'Fiche retirée' : 'Fiche gardée'}</span><b>${esc(agNomPatient(p))}</b><span class="small">${nb(p)} rendez-vous</span></div>`).join(ico('transfert', 20))}</div>
       <table class="list fu-table"><tbody>${FU_CHAMPS.map(([k, lib]) => { const o = x.options[k], libre = k === 'tel2' ? o.length > 1 : o.length > 1;
         return o.length && (k !== 'tel2' || o.length > 1) ? `<tr data-fuk="${k}"><th>${lib}</th><td>${libre ? `<select data-fuc="${k}" aria-label="${lib}">${o.map((v, i) => `<option value="${i}" ${i === x.choix[k] ? 'selected' : ''}>${esc(fuDire(k, v) + quand(k, v))}</option>`).join('')}${k === 'tel2' ? '<option value="-1">—</option>' : ''}</select>` : esc(fuDire(k, o[0]) + quand(k, o[0]))}</td></tr>` : ''; }).join('')}</tbody></table>
