@@ -166,9 +166,11 @@ async function fuFusionner(x) {
   g.sansRappel = !!(g.sansRappel || s.sansRappel);
   g.chronique = !!(g.chronique || s.chronique);
   const unir = (k) => { const l = [...new Set([...(g[k] || []), ...(s[k] || [])])].filter((i) => !deux.has(i)); if (l.length) g[k] = l; else delete g[k]; };
+  if (s.aTrier) s.icals = hoCles(s);
+  if (g.aTrier) { g.icals = hoCles(g); delete g.aTrier; }
   unir('icals'); unir('distincts');
   if (!fuInitiale(g)) delete g.ical;
-  for (const [k, v] of Object.entries(s)) if (g[k] === undefined && !['id', 'fusions', 'ical'].includes(k)) g[k] = v;
+  for (const [k, v] of Object.entries(s)) if (g[k] === undefined && !['id', 'fusions', 'ical', 'aTrier', 'icalOk'].includes(k)) g[k] = v;
   if ((s.creeLe || '') < (g.creeLe || '')) g.creeLe = s.creeLe;
   g.fusions = [...(g.fusions || []), ...(s.fusions || []), { id: s.id, le: now, par: agMoiNom(), fiche }];
   g.maj = now;
@@ -176,6 +178,7 @@ async function fuFusionner(x) {
   AG.patients = AG.patients.filter((p) => p !== s); AG.supprimes[s.id] = now;
   agIndex();
   fuUnirRdv(g.id, now);
+  if (hoSuivie(g)) { agIndex(); hoVerifie(g); }
   for (const d of S.data.domiciles) if (d.patientId === s.id) d.patientId = g.id;
   await agEnregistrer();
   if (av.doms.length) await persist();
@@ -184,7 +187,7 @@ async function fuFusionner(x) {
   return g;
 }
 // « Annuler » : les deux fiches et ce qui leur appartenait redeviennent comme avant
-async function fuDefaire(av, idG, idS) {
+async function fuDefaire(av, idG, idS, texte = 'Annulé : les deux fiches sont de nouveau séparées.') {
   const now = agNow();
   for (const c of ['patients', 'rdv', 'envois', 'chroniques']) {
     const l = JSON.parse(av[c]), ids = new Set(l.map((x) => x.id));
@@ -197,20 +200,21 @@ async function fuDefaire(av, idG, idS) {
   rpCompteurs();
   if (S.view === 'agenda') render();
   fenVerifier();
-  toast('Annulé : les deux fiches sont de nouveau séparées.', 'ok');
+  toast(texte, 'ok');
 }
 
 // ---------------- Fenêtre : comparer puis fusionner ----------------
 function fuOuvrir(a, b, apres) {
-  const x = fuPreparer(a, b), nb = (p) => agRdvPatient(p.id).length;
+  const x = fuPreparer(a, b), nb = (p) => agRdvPatient(p.id).length, cal = [a, b].find((p) => fuInitiale(p) && hoSuivie(p)) || [a, b].find(hoSuivie);
   const quand = (k, v) => { const le = (k === 'tel' || k === 'tel2' || k === 'email') && x.succes.get(k === 'email' ? fuMail(v) : fuTel(v)); return le ? ` (${k === 'email' ? 'envoyé' : 'SMS reçu'} le ${D.fr(agLocal(le).slice(0, 10))})` : ''; };
   const m = modal({
     title: 'Fusionner deux fiches', wide: true,
     body: `<div class="fu-qui">${[x.garde, x.retire].map((p, i) => `<div><span class="muted small">${i ? 'Fiche retirée' : 'Fiche gardée'}</span><b>${esc(agNomPatient(p))}</b><span class="small">${nb(p)} rendez-vous</span></div>`).join(ico('transfert', 20))}</div>
       <table class="list fu-table"><tbody>${FU_CHAMPS.map(([k, lib]) => { const o = x.options[k], libre = k === 'tel2' ? o.length > 1 : o.length > 1;
         return o.length && (k !== 'tel2' || o.length > 1) ? `<tr data-fuk="${k}"><th>${lib}</th><td>${libre ? `<select data-fuc="${k}" aria-label="${lib}">${o.map((v, i) => `<option value="${i}" ${i === x.choix[k] ? 'selected' : ''}>${esc(fuDire(k, v) + quand(k, v))}</option>`).join('')}${k === 'tel2' ? '<option value="-1">—</option>' : ''}</select>` : esc(fuDire(k, o[0]) + quand(k, o[0]))}</td></tr>` : ''; }).join('')}</tbody></table>
-      <div class="notice info" id="fuNote" aria-live="polite"></div>`,
-    footer: '<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Fusionner</button>',
+      <div class="notice info" id="fuNote" aria-live="polite"></div>
+      <details class="fu-rdv"><summary>Rendez-vous des deux fiches (${nb(a) + nb(b)})</summary><div>${[a, b].flatMap((p) => agRdvPatient(p.id).map((r) => [r, p])).sort((x, y) => (x[0].date + x[0].heure).localeCompare(y[0].date + y[0].heure)).map(([r, p]) => `<div><span>${esc(capitaliser(D.dayShort(r.date)))} ${esc(r.heure)}</span><span>${esc(agNomPrat(r.praticienId))}</span><span>${esc(agNomPatient(p))}</span></div>`).join('')}</div></details>`,
+    footer: (cal ? '<button class="btn" data-repartir title="Ce nom peut être celui de plusieurs patients">Plusieurs patients : répartir…</button>' : '') + '<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Fusionner</button>',
   });
   const el = m.el;
   const maj = () => { const e = fuEcartes(x), n = $('#fuNote', el); n.hidden = !e.length; n.innerHTML = `<b>Noté dans la fiche :</b> ${esc(e.join(' ; '))}`; };
@@ -222,6 +226,7 @@ function fuOuvrir(a, b, apres) {
     maj();
   });
   maj();
+  if (cal) $('[data-repartir]', el).onclick = () => { m.close(); hoRepartir(cal, [a, b].filter((p) => p !== cal), () => { if (apres) apres(null); }); };
   $('[data-c]', el).onclick = () => m.close();
   $('[data-ok]', el).onclick = async () => { $('[data-ok]', el).disabled = true; const g = await fuFusionner(x); m.close(); if (S.view === 'agenda') render(); if (apres) apres(g); };
 }
@@ -233,23 +238,29 @@ function fuCandidats(p) {
   const note = (y) => { const l = agRdvPatient(y.id); return (l.some((r) => quand.has(r.date + r.heure)) ? 4 : 0) + (kines.has(y.kineId) || l.some((r) => kines.has(r.praticienId)) ? 2 : 0) + (agAVenir(y.id) ? 1 : 0); };
   return AG.patients.filter((y) => y !== p && !fuInitiale(y) && domCle(y.prenom) === pre && norm(y.nom).startsWith(ini) && !fuDistincts(p, y)).map((y) => [note(y), y]).sort((a, b) => b[0] - a[0] || agParNom(a[1], b[1])).map((y) => y[1]);
 }
-function ouvrirDoublons(onglet = 'doublons', premier = null) {
+function ouvrirDoublons(onglet = '', premier = null) {
+  if (!onglet) onglet = !fuDoublons().length && hoSuspects().length ? 'homonymes' : 'doublons';
   const deux = [premier ? premier.id : '', ''], aRapprocher = () => AG.patients.filter(fuInitiale).sort((a, b) => norm(a.prenom).localeCompare(norm(b.prenom)));
   let courant = onglet;
   const m = modal({
     title: 'Doublons de patients', wide: 'xl', lieu: (o) => ouvrirDoublons(o || courant),
-    body: agMenuHTML([['doublons', 'Doublons', 'people', fuDoublons().length], ['choisir', 'Choisir deux fiches', 'patient'], ['ical', 'Calendrier partagé', 'calendar']],
-      '<section data-rg-cat="doublons"><div id="fuListe"></div></section><section data-rg-cat="choisir"><h4 class="ag-rg-t">Choisir deux fiches</h4><div class="fu-deux" id="fuDeux"></div></section><section data-rg-cat="ical"><h4 class="ag-rg-t">Rapprocher les patients du calendrier</h4><div id="fuIcal"></div></section>', 'Doublons'),
+    body: agMenuHTML([['doublons', 'Doublons', 'people', fuDoublons().length], ['homonymes', 'Homonymes possibles', 'patient', hoSuspects().length], ['choisir', 'Choisir deux fiches', 'transfert'], ['ical', 'Calendrier partagé', 'calendar']],
+      '<section data-rg-cat="doublons"><div id="fuListe"></div></section><section data-rg-cat="homonymes"><h4 class="ag-rg-t">Un nom, peut-être plusieurs patients</h4><div id="hoListe"></div></section><section data-rg-cat="choisir"><h4 class="ag-rg-t">Choisir deux fiches</h4><div class="fu-deux" id="fuDeux"></div></section><section data-rg-cat="ical"><h4 class="ag-rg-t">Rapprocher les patients du calendrier</h4><div id="fuIcal"></div></section>', 'Doublons'),
   });
   const el = m.el;
   const fiche = (p) => { const n = agRdvPatient(p.id).length; return `<div class="fu-p">${agNomLien(p)}<span class="small">${[p.naissance ? D.fr(p.naissance) : '', ...fuTels(p).map(agTel), p.email].filter(Boolean).map(esc).join(' · ') || '<span class="muted">aucune coordonnée</span>'}</span><span class="muted small">${n} rendez-vous${p.kineId ? ' · ' + esc(agNomPrat(p.kineId)) : ''}</span></div>`; };
-  const suite = () => { if (!el.isConnected) return; dessiner(courant); $('[data-rgnb="doublons"]', el).textContent = fuDoublons().length || ''; };
+  const suite = () => { if (!el.isConnected) return; dessiner(courant); $('[data-rgnb="doublons"]', el).textContent = fuDoublons().length || ''; $('[data-rgnb="homonymes"]', el).textContent = hoSuspects().length || ''; };
   const dessiner = (id) => {
     if (id === 'doublons') {
       const l = fuDoublons(), vus = l.slice(0, 100);
       $('#fuListe', el).innerHTML = l.length ? vus.map((d, i) => `<div class="fu-l">${fiche(d.a)}${fiche(d.b)}<div class="fu-r"><span class="fu-tag f${d.force}">${['', 'À vérifier', 'Probable', 'Presque sûr'][d.force]}</span><span class="muted small">${esc(d.raisons.join(', '))}</span></div><div class="fu-b"><button type="button" class="btn sm primary" data-fuo="${i}">Fusionner…</button><button type="button" class="btn sm" data-fun="${i}">Pas un doublon</button></div></div>`).join('') + (l.length > 100 ? `<p class="muted small">${l.length - 100} autres ensuite.</p>` : '') : '<div class="empty-state">Aucun doublon trouvé.</div>';
       $$('[data-fuo]', el).forEach((b) => b.onclick = () => { const d = vus[Number(b.dataset.fuo)]; fuOuvrir(d.a, d.b, suite); });
       $$('[data-fun]', el).forEach((b) => b.onclick = async () => { const d = vus[Number(b.dataset.fun)], p = agPatient(d.a.id); p.distincts = [...(p.distincts || []), d.b.id]; p.maj = agNow(); await agEnregistrer(); suite(); });
+    } else if (id === 'homonymes') {
+      const l = hoSuspects();
+      $('#hoListe', el).innerHTML = l.length ? l.map((x, i) => `<div class="fu-l">${fiche(x.p)}<div class="fu-r">${x.raisons.map((t) => `<span class="small">⚠ ${esc(capitaliser(t))}</span>`).join('')}</div><div class="fu-b"><button type="button" class="btn sm primary" data-hoo="${i}">Répartir…</button><button type="button" class="btn sm" data-hom="${i}">Même patient</button></div></div>`).join('') : '<div class="empty-state">Aucun homonyme à vérifier.</div>';
+      $$('[data-hoo]', el).forEach((b) => b.onclick = () => hoRepartir(l[Number(b.dataset.hoo)].p, [], suite));
+      $$('[data-hom]', el).forEach((b) => b.onclick = async () => { await hoMemePatient(agPatient(l[Number(b.dataset.hom)].p.id)); suite(); });
     } else if (id === 'choisir') {
       const box = $('#fuDeux', el), ps = deux.map(agPatient);
       box.innerHTML = ps.map((p, i) => (p ? `<div class="fu-choix">${fiche(p)}<button type="button" class="btn sm" data-fux="${i}">Changer</button></div>` : `<div class="ag-cherche"><input type="search" data-fuq="${i}" placeholder="Fiche ${i + 1} : nom, prénom ou téléphone" autocomplete="off"><div class="ag-resultats" data-fures="${i}" hidden></div></div>`)).join('') + `<button type="button" class="btn primary" data-fug ${ps[0] && ps[1] && ps[0] !== ps[1] ? '' : 'disabled'}>Fusionner…</button>`;
@@ -259,11 +270,11 @@ function ouvrirDoublons(onglet = 'doublons', premier = null) {
       const libre = $('[data-fuq]', box); if (libre) libre.focus();
     } else {
       const l = aRapprocher();
-      $('#fuIcal', el).innerHTML = l.length ? l.map((p, i) => { const c = fuCandidats(p); return `<div class="fu-l">${fiche(p)}<div>${c.length ? `<select data-fus="${i}" aria-label="Fiche de ${esc(agNomPatient(p))}">${c.map((y) => `<option value="${esc(y.id)}">${esc(agNomPatient(y))}${y.naissance ? ', ' + esc(D.fr(y.naissance)) : ''}</option>`).join('')}</select>` : '<span class="muted small">aucune fiche possible</span>'}</div><div class="fu-b">${c.length ? `<button type="button" class="btn sm primary" data-fur="${i}">Rapprocher…</button>` : ''}</div></div>`; }).join('') : '<div class="empty-state">Aucun patient de calendrier à rapprocher.</div>';
-      $$('[data-fur]', el).forEach((b) => b.onclick = () => { const p = l[Number(b.dataset.fur)], y = agPatient($(`[data-fus="${b.dataset.fur}"]`, el).value); if (y) fuOuvrir(y, p, suite); });
+      $('#fuIcal', el).innerHTML = l.length ? l.map((p, i) => { const c = fuCandidats(p); return `<div class="fu-l">${fiche(p)}<div>${c.length ? `<select data-fus="${i}" aria-label="Fiche de ${esc(agNomPatient(p))}">${c.length > 1 ? `<option value="">${c.length} fiches possibles, à choisir</option>` : ''}${c.map((y) => `<option value="${esc(y.id)}">${esc(agNomPatient(y))}${y.naissance ? ', ' + esc(D.fr(y.naissance)) : ''}</option>`).join('')}</select>` : '<span class="muted small">aucune fiche possible</span>'}</div><div class="fu-b">${c.length ? `<button type="button" class="btn sm primary" data-fur="${i}">Rapprocher…</button>` : ''}</div></div>`; }).join('') : '<div class="empty-state">Aucun patient de calendrier à rapprocher.</div>';
+      $$('[data-fur]', el).forEach((b) => b.onclick = () => { const p = l[Number(b.dataset.fur)], y = agPatient($(`[data-fus="${b.dataset.fur}"]`, el).value); if (!y) return toast('Plusieurs patients portent ce prénom et cette initiale : choisissez la fiche.', 'warn'); if (hoSuspect(p)) hoRepartir(p, [y], suite); else fuOuvrir(y, p, suite); });
     }
   };
   agMenuLier(el, onglet, (id) => { courant = id; dessiner(id); });
 }
 // Pastille du bouton « Doublons » de la liste des patients : calculée après l'affichage
-function fuPastille(b) { setTimeout(() => { if (!b.isConnected) return; const n = fuDoublons().length; b.innerHTML = `${ico('people', 16)} Doublons${n ? ` <span class="nav-nb">${n}</span>` : ''}`; }, 0); }
+function fuPastille(b) { setTimeout(() => { if (!b.isConnected) return; const n = fuDoublons().length + hoSuspects().length; b.innerHTML = `${ico('people', 16)} Doublons${n ? ` <span class="nav-nb">${n}</span>` : ''}`; }, 0); }

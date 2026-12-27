@@ -33,7 +33,7 @@ await ev("(()=>{AG.rdv.push({...AG.rdv[0],id:'tard',patientId:'a2',date:D.addDay
 await ev("$$('.toast button').filter(b=>b.textContent==='Annuler').pop().click()"); await sleep(900);
 await ok(`!!${P0('a1')}&&!!${P0('a2')}&&${P0('a1')}.tel==='0639980101'&&!${P0('a1')}.fusions&&agRdvPatient('a2').map(r=>r.id).sort().join()==='r3,r4'&&domDuPatient('a2').length===1`, '« Annuler » : tout redevient comme avant');
 // Calendrier partagé : à la demande
-await clic('[data-rg="ical"]'); await sleep(300); await shot('04-rapprocher'); await ok("$$('#fuIcal .fu-l').length===1&&$('[data-fus=\"0\"]').options.length===2", '« Marc D. » : fiches possibles proposées');
+await clic('[data-rg="ical"]'); await sleep(300); await shot('04-rapprocher'); await ok("$$('#fuIcal .fu-l').length===1&&$('[data-fus=\"0\"]').options.length===3&&$('[data-fus=\"0\"]').value===''", '« Marc D. » : deux fiches possibles, aucune choisie d’avance');
 await mettre('[data-fus="0"]', 'a1'); await clic('[data-fur="0"]'); await sleep(400); await clic('.overlay:last-of-type footer [data-ok]'); await sleep(800);
 await ok(`!${P0('f1')}&&${P0('a1')}.nom==='DUVAL'&&${P0('a1')}.icals.join()==='marc d'&&!${P0('a1')}.ical&&agRdvPatient('a1').some(r=>r.id==='r5')`, 'rapproché : nom complet gardé, nom du calendrier retenu');
 await clic('[data-rg="choisir"]'); await sleep(300); await ok("$$('[data-fuq]').length===2&&$('[data-fug]').disabled", 'choisir deux fiches'); await fermerTout();

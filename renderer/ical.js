@@ -99,7 +99,7 @@ const icCle = (q) => agCleTitre(`${q.prenom} ${q.nom}`);
 const icConvient = (p, q) => !!p && ((p.icals || []).includes(icCle(q)) || (domCle(p.prenom) === domCle(q.prenom) && (fuInitiale(q) || fuInitiale(p) ? norm(p.nom).charAt(0) === norm(q.nom).charAt(0) : domCle(p.nom) === domCle(q.nom))));
 function icFiche(q, kine, now) {
   const cle = icCle(q), id = 'pi' + icHash(cle), init = fuInitiale(q);
-  const p = AG.patients.find((x) => (x.icals || []).includes(cle)) || agPatient(id) || (init ? null : fuTrouver(q, fuIndexNoms(AG.patients.filter((x) => !fuInitiale(x)))));
+  const p = hoFiche(cle, q, kine, now) || agPatient(id) || (init ? null : fuTrouver(q, fuIndexNoms(AG.patients.filter((x) => !fuInitiale(x)))));
   if (p) return p;
   const n = { id, civilite: '', nom: q.nom, prenom: q.prenom, naissance: '', tel: '', tel2: '', email: '', adresse: '', kineId: kine, note: '', icals: [cle], ...(init ? { ical: true } : {}), creeLe: now, maj: now, importe: 'calendrier partagé' };
   delete AG.supprimes[id];
@@ -120,6 +120,8 @@ function icAppliquer(lien, evts, forcer = false) {
     if (r) {
       if (r.icalRetire) { if (r.statut === 'annule') r.statut = ''; for (const k of ['icalRetire', 'annuleLe', 'annuleMotif']) delete r[k]; }
       else if (r.ical.sig === sig) continue;
+      // Autre patient à la même place du calendrier
+      if (q && (r.type === 'perso' || String(r.ical.sig || '').split('|').slice(4).join('|') !== icCle(q))) Object.assign(r, { type: '', libelle: '', patientId: icFiche(q, kine, now).id });
       Object.assign(r, { date: e.date, heure: e.heure, duree: e.duree, praticienId: kine, ical: { ...r.ical, sig }, modifiePar: IC_NOM, maj: now });
       if (r.type === 'perso') r.libelle = e.titre || 'Occupé';
       res.changes++;

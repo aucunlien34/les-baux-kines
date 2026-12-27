@@ -1499,3 +1499,21 @@ table.list.fu-table { min-width: 0; margin-bottom: 12px; }
 .pt-liste table.list { overflow: visible; }
 .pt-liste thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); box-shadow: 0 1px 0 var(--line); }
 [data-doublons] { position: relative; }
+#hoListe .fu-l { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 130px; }
+.fu-rdv { margin-top: 12px; }
+.fu-rdv summary { cursor: pointer; font-weight: 600; }
+.fu-rdv > div { max-height: 220px; overflow: auto; margin-top: 6px; }
+.fu-rdv > div > div { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.ho-tag { background: #9a4b00; color: #fff; }
+.ho-avis { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ho-pats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.ho-pat { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-left: 6px solid var(--h); border-radius: 10px; overflow-wrap: anywhere; }
+.ho-pb { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.ho-outils { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.ho-outils .ag-cherche { width: 260px; }
+#hoIdees { display: flex; flex-wrap: wrap; gap: 6px; }
+.ho-rdv { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.ho-k { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 280px); gap: 12px; align-items: center; padding: 8px 12px; background: var(--gris); }
+.ho-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 280px); gap: 12px; align-items: center; padding: 5px 12px 5px 8px; border-left: 6px solid var(--h); border-top: 1px solid var(--line); }
+.ho-r.annule > span:first-child { text-decoration: line-through; opacity: .7; }
+.ho-k select, .ho-r select { width: 100%; }

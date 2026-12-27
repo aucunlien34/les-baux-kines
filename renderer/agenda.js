@@ -178,7 +178,7 @@ async function agCharger() {
 }
 function agIndex() {
   AGX.pat = new Map(AG.patients.map((p) => [p.id, p]));
-  AGX.doublons = null;
+  AGX.doublons = null; AGX.homonymes = null;
   // Fiches fusionnées (fusion.js) : ce qu'un autre PC a encore noté sur la fiche retirée passe sur la fiche gardée
   AGX.alias = new Map(AG.patients.flatMap((p) => (p.fusions || []).filter((f) => !AGX.pat.has(f.id)).map((f) => [f.id, p.id])));
   if (AGX.alias.size) for (const l of [AG.rdv, AG.envois, AG.chroniques]) for (const r of l) if (AGX.alias.has(r.patientId)) { r.patientId = AGX.alias.get(r.patientId); r.maj = agNow(); }
@@ -2686,7 +2686,7 @@ function premierLibreDuJour(pratId, date, duree) {
 // ====================================================================
 function renderListePatients(box) {
   const q = AGV.recherche || '';
-  const tous = q.trim() ? agChercher(q, Infinity).sort(agParNom) : [...AG.patients].sort(agParNom), max = AGV.patTous ? Infinity : 150, liste = tous.slice(0, max);
+  const tous = q.trim() ? agChercher(q, Infinity).sort(agParNom) : [...AG.patients].sort(agParNom), max = AGV.patTous ? Infinity : 150, liste = tous.slice(0, max), suspects = new Map(hoSuspects().map((x) => [x.p.id, x.raisons.join(' ; ')]));
   box.innerHTML = `
     <div class="ag-nav ag-nav2"><div class="ag-nav-g">
       <button class="btn primary" data-np>${ICONS.plus.replace(/22/g, '16')} Nouveau patient</button>
@@ -2696,7 +2696,7 @@ function renderListePatients(box) {
       ${agOngletsHTML()}
     </div>
     ${liste.length ? `<div class="table-wrap pt-liste"><table class="list"><thead><tr><th>Patient</th><th>Téléphone</th><th>E-mail</th><th>Kiné habituel</th><th>Prochain rendez-vous</th></tr></thead><tbody>
-      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic ${p.tel || p.tel2 || p.email ? '' : 'sans-contact'}" data-pat="${esc(p.id)}" ${p.tel || p.tel2 || p.email ? '' : 'title="Ni téléphone ni e-mail"'}><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}${p.chronique ? ' <span class="tag" title="Rendez-vous reportés chaque semaine">↻ chronique</span>' : ''}</td><td>${agTelLien(p, p.tel || p.tel2)}</td><td class="pt-mail">${esc(p.email || '')}</td>
+      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic ${p.tel || p.tel2 || p.email ? '' : 'sans-contact'}" data-pat="${esc(p.id)}" ${p.tel || p.tel2 || p.email ? '' : 'title="Ni téléphone ni e-mail"'}><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}${p.chronique ? ' <span class="tag" title="Rendez-vous reportés chaque semaine">↻ chronique</span>' : ''}${suspects.has(p.id) ? ` <span class="tag ho-tag" title="Peut-être plusieurs patients : ${esc(suspects.get(p.id))}">homonymes ?</span>` : ''}</td><td>${agTelLien(p, p.tel || p.tel2)}</td><td class="pt-mail">${esc(p.email || '')}</td>
         <td>${p.kineId ? esc(agNomPrat(p.kineId)) : ''}</td><td>${pro ? esc(`${D.dayShort(pro.date)} ${pro.heure} · ${nomCourt(P.get(pro.praticienId))}`) : '<span class="inactif">inactif</span>'}</td></tr>`; }).join('')}
     </tbody></table></div>${tous.length > max ? `<button type="button" class="link-btn" data-pattous style="margin:10px 0">Afficher les ${tous.length - max} autres</button>` : ''}` : `<div class="empty-state">${AG.patients.length ? 'Aucun patient trouvé.' : 'Aucun patient pour l’instant. Ils sont créés au fil des rendez-vous, ou repris de votre ancien logiciel avec « Importer des données… ».'}</div>`}`;
   $('[data-np]', box).onclick = () => ouvrirPatient(null);
@@ -2748,6 +2748,7 @@ function ouvrirPatient(p0, { apres, onglet = '', brouillon = null } = {}) {
       signature: () => { if (!existe) return ''; const x = agPatient(p.id); return x ? JSON.stringify([x, agRdvPatient(p.id), chDuPatient(p.id), domDuPatient(p.id)]) : null; },
       rouvrir: () => { const b = m.fen.sale ? lire() : null; ouvrirPatient(agPatient(p.id), { apres, onglet: courant, brouillon: b }); if (b) fenHaut().sale = true; } },
     body: `
+      ${existe && hoSuspect(agPatient(p.id)) ? `<div class="notice warn ho-avis"><span><b>Peut-être plusieurs patients :</b> ${esc(hoSuspect(agPatient(p.id)).raisons.join(' ; '))}</span><button type="button" class="btn sm" data-hosuspect>Répartir…</button></div>` : ''}
       ${existe && (p.tel || p.tel2) ? `<div class="ag-fiche-tels">${[p.tel, p.tel2].filter(Boolean).map((t) => agTelLien(p, t)).join('')}</div>` : ''}
 ${existe ? agMenuHTML(cats, `
       <section data-rg-cat="liste" class="ag-fiche-rdv"><h4>Liste des rendez-vous et rappels</h4><div id="ptListe"></div></section>
@@ -2811,6 +2812,7 @@ ${existe ? agMenuHTML(cats, `
     m.close();
     if (apres) apres(f); else if (S.view === 'agenda') render();
   };
+  if ($('[data-hosuspect]', el)) $('[data-hosuspect]', el).onclick = async () => { if (m.fen.sale && !await enregistrer()) return; m.fen.sale = false; m.close(); const x = agPatient(p.id); if (x) hoRepartir(x); };
   const bImp = $('[data-imprimer]', el);
   if (bImp) bImp.onclick = () => listeRdv.imprimer();
   if ($('[data-fusion]', el)) $('[data-fusion]', el).onclick = async () => { if (m.fen.sale && !await enregistrer()) return; m.fen.sale = false; m.close(); ouvrirDoublons('choisir', agPatient(p.id)); };

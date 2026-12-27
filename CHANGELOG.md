@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.22.0
+
+**Homonymes du calendrier partagé** (« Alice M. » : Alice Modèle ou Alice Martinet ?)
+- Un nom suivi par **plusieurs kinés**, ou avec **deux rendez-vous le même jour**, est signalé : liste des patients, fiche, et Doublons › Homonymes possibles. Rien n’est séparé tout seul.
+- **Répartir…** : tous les rendez-vous de ce nom, à affecter un par un, par kiné ou d’un coup, entre autant de patients que nécessaire. Fiches à créer, à compléter ou existantes. « Annuler » remet tout.
+- **Même patient** : ne le signale plus, sauf nouveau kiné.
+- Ensuite, un nouveau rendez-vous va au patient déjà suivi par ce kiné ; dans le doute, il est mis à part et signalé.
+- **Fusion** : les rendez-vous des deux fiches sont visibles. Plusieurs fiches possibles : aucune n’est choisie d’avance.
+
 ## 2.21.3
 
 - **Créneaux** : jusqu’à 10 patients en même temps (6 auparavant), avec ou sans matériel.
