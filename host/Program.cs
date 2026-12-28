@@ -62,7 +62,9 @@ namespace LesBauxKines
             {
                 if (browserPid > 0) { try { Process.GetProcessById(browserPid).WaitForExit(10000); } catch { } }
                 Thread.Sleep(300);
-                try { Process.Start(new ProcessStartInfo(relaunch) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(relaunch) }); } catch { }
+                var psi = new ProcessStartInfo(relaunch) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(relaunch) };
+                psi.EnvironmentVariables["LBK_REPRISE"] = MainForm.RelaunchEtat ?? "";
+                try { Process.Start(psi); } catch { }
             }
         }
     }
@@ -90,6 +92,7 @@ namespace LesBauxKines
             Text = AppName;
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(0xf6, 0xf3, 0xee);
+            if (reprise != "") WindowState = FormWindowState.Minimized;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             // WebView caché (derrière la vue principale) servant uniquement à produire les PDF
@@ -1595,6 +1598,16 @@ namespace LesBauxKines
 
         // Renseignés quand une mise à jour est appliquée : Main relance la nouvelle version après la fermeture
         public static string RelaunchExe;
+        // Mise à jour faite sans personne devant l'écran : la fenêtre revient comme elle était (LBK_REPRISE = cachee | reduite)
+        public static string RelaunchEtat;
+        readonly string reprise = Environment.GetEnvironmentVariable("LBK_REPRISE") ?? "";
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (reprise == "cachee" && tray != null) Hide();
+        }
+
         public static int BrowserPid;
 
         async Task<string> Download(string url, string file, string expectedSize, string digest)
@@ -1635,6 +1648,7 @@ namespace LesBauxKines
                 try { File.Delete(zip); } catch { }
                 try { BrowserPid = (int)web.CoreWebView2.BrowserProcessId; } catch { }
                 RelaunchExe = Application.ExecutablePath;
+                RelaunchEtat = !a.ContainsKey("seule") ? "" : !Visible ? "cachee" : WindowState == FormWindowState.Minimized ? "reduite" : "";
                 BeginInvoke((Action)(async () => { await Task.Delay(300); Quitter(); }));
                 return true;
             }

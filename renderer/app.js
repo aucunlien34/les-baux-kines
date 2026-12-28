@@ -2420,6 +2420,7 @@ async function installUpdate(r) {
   majBadgeMessages();
   if (typeof rpDemarrer === 'function') rpDemarrer();
   initTelephones();
+  mjDemarrer();
   demarrerSync();
   setTimeout(annoncerAnniversaires, 800);
   // Vacances scolaires : calendrier officiel actualisé en arrière-plan (au plus une fois par semaine)

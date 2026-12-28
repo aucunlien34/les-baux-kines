@@ -188,13 +188,14 @@ const syncActive = () => !!(S.data && (S.data.settings.syncDir || lanPeers().len
 // Gardé sur ce PC : les adresses de l'autre servent encore quand il est en panne.
 const PC_CLE = 'lbk-pcs';
 const pcConnus = () => { try { return JSON.parse(localStorage.getItem(PC_CLE) || '{}'); } catch { return {}; } };
-const pcMoi = () => ({ id: (S.lan && S.lan.id) || '', hotes: (S.lan && S.lan.hotes) || [], sms: typeof rpEtatPartage === 'function' ? rpEtatPartage() : null, mail: mpcEtat() });
+const pcMoi = () => ({ id: (S.lan && S.lan.id) || '', hotes: (S.lan && S.lan.hotes) || [], sms: typeof rpEtatPartage === 'function' ? rpEtatPartage() : null, mail: mpcEtat(), version: (S.info && S.info.version) || '', smsAppli: (S.info && S.info.smsAppli) || '' });
 function pcNoter(x) {
   if (!x || !x.id) return;
   const t = pcConnus();
   t[x.id] = { hotes: (Array.isArray(x.hotes) ? x.hotes : []).map(String).slice(0, 6), sms: x.sms || null, le: Date.now() };
   localStorage.setItem(PC_CLE, JSON.stringify(t));
   mpcRecevoir(x.id, x.mail);
+  mjRecevoir(x);
 }
 // Adresses des PC associés, sans celles de ce PC
 function pcHotes() {

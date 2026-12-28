@@ -53,7 +53,8 @@ final class Maj {
     /** Appelé à chaque tournée : demande au PC sa version de l'appli. */
     static void verifier(Context c, boolean auto) {
         try {
-            JSONObject v = new JSONObject(new String(lire(c, "/lbk-sms.json"), "UTF-8"));
+            JSONObject v = meilleure(c);
+            if (v == null) return;
             long code = v.optLong("versionCode", 0);
             if (code <= versionLocale(c)) { Config.setEtat(c, "majDispo", ""); annulerNotif(c); return; }
             String nom = v.optString("versionName", String.valueOf(code));
@@ -61,8 +62,30 @@ final class Maj {
             Config.setEtat(c, "majDispo", code + "|" + nom);
             if (nouvelle) Config.journal(c, "Mise à jour " + nom + " disponible sur le PC.");
             if (auto && Build.VERSION.SDK_INT >= 31 && installeeParElleMeme(c)) installer(c, false);
-            else if (nouvelle) notifier(c, nom);
+            else if (nouvelle || System.currentTimeMillis() - Config.prefs(c).getLong("majNotif", 0) > 86400000L) { Config.prefs(c).edit().putLong("majNotif", System.currentTimeMillis()).apply(); notifier(c, nom); } // rappelée chaque jour
         } catch (Exception ignore) { }
+    }
+
+    /** Tous les PC du cabinet interrogés à la fois (4 s au plus) : l'appli la plus récente, et les PC qui la proposent (« majHotes »). */
+    private static JSONObject meilleure(Context c) {
+        final String[] l = Config.adresses(c).split(",");
+        final JSONObject[] r = new JSONObject[l.length];
+        Thread[] fils = new Thread[l.length];
+        for (int i = 0; i < l.length; i++) {
+            final int k = i; final String h = l[i].trim();
+            fils[i] = new Thread(() -> { try { if (!h.isEmpty()) { JSONObject v = new JSONObject(new String(lire(h, "/lbk-sms.json", 3000, 3000), "UTF-8")); synchronized (r) { r[k] = v; } } } catch (Exception ignore) { } });
+            fils[i].start();
+        }
+        long fin = System.currentTimeMillis() + 4000;
+        for (Thread t : fils) try { t.join(Math.max(1, fin - System.currentTimeMillis())); } catch (InterruptedException e) { break; }
+        JSONObject mieux = null;
+        StringBuilder hotes = new StringBuilder();
+        synchronized (r) {
+            for (JSONObject v : r) if (v != null && (mieux == null || v.optLong("versionCode") > mieux.optLong("versionCode"))) mieux = v;
+            for (int i = 0; i < l.length; i++) if (r[i] != null && r[i].optLong("versionCode") == mieux.optLong("versionCode")) hotes.append(hotes.length() > 0 ? "," : "").append(l[i].trim());
+        }
+        if (mieux != null) Config.setEtat(c, "majHotes", hotes.toString());
+        return mieux;
     }
 
     static boolean installeeParElleMeme(Context c) {
@@ -129,26 +152,29 @@ final class Maj {
         try { NotificationManager nm = c.getSystemService(NotificationManager.class); if (nm != null) nm.cancel(NOTIF); } catch (Exception ignore) { }
     }
 
-    // ---------- lecture d'un fichier servi par le PC (essaie chaque adresse connue) ----------
-    static byte[] lire(Context c, String chemin) throws Exception {
+    // ---------- lecture d'un fichier servi par un PC ----------
+    /** L'appli, depuis un PC qui a la version la plus récente (jamais celle d'un PC en retard). */
+    private static byte[] lire(Context c, String chemin) throws Exception {
+        String hotes = Config.etat(c, "majHotes");
         Exception derniere = new Exception("Adresse du PC inconnue.");
-        for (String h : Config.adresses(c).split(",")) {
-            String hote = h.trim();
-            if (hote.isEmpty()) continue;
-            HttpURLConnection x = null;
-            try {
-                x = (HttpURLConnection) new URL("http://" + hote + chemin).openConnection();
-                x.setConnectTimeout(6000); x.setReadTimeout(60000);
-                if (x.getResponseCode() != 200) throw new Exception("Erreur " + x.getResponseCode() + " (" + chemin + ")");
-                try (InputStream in = x.getInputStream()) {
-                    ByteArrayOutputStream b = new ByteArrayOutputStream();
-                    byte[] t = new byte[16384]; int n;
-                    while ((n = in.read(t)) > 0) b.write(t, 0, n);
-                    return b.toByteArray();
-                }
-            } catch (Exception e) { derniere = e; }
-            finally { if (x != null) x.disconnect(); }
+        for (String h : (hotes.isEmpty() ? Config.adresses(c) : hotes).split(",")) {
+            if (h.trim().isEmpty()) continue;
+            try { return lire(h.trim(), chemin, 6000, 60000); } catch (Exception e) { derniere = e; }
         }
         throw derniere;
+    }
+
+    private static byte[] lire(String hote, String chemin, int connexion, int lecture) throws Exception {
+        HttpURLConnection x = (HttpURLConnection) new URL("http://" + hote + chemin).openConnection();
+        try {
+            x.setConnectTimeout(connexion); x.setReadTimeout(lecture);
+            if (x.getResponseCode() != 200) throw new Exception("Erreur " + x.getResponseCode() + " (" + chemin + ")");
+            try (InputStream in = x.getInputStream()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] t = new byte[16384]; int n;
+                while ((n = in.read(t)) > 0) b.write(t, 0, n);
+                return b.toByteArray();
+            }
+        } finally { x.disconnect(); }
     }
 }

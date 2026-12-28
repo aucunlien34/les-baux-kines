@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 2.28.0
+
+**Mises à jour qui se propagent toutes seules** (PC associés, à partir de cette version)
+- Dès qu’un PC du cabinet est à jour, **l’autre PC l’apprend et se met à jour seul**, quand personne ne s’en sert depuis 5 minutes et qu’aucune saisie n’est en cours. Un bandeau permet de le faire tout de suite.
+- La fenêtre revient comme elle était : cachée si elle était cachée.
+- « Ignorer cette version » est respecté.
+
+**Téléphone des SMS** (appli SMS 1.12)
+- Il est prévenu aussitôt, interroge **tous les PC** et prend l’appli la plus récente, même si le PC auquel il est relié n’est pas encore à jour.
+- Une mise à jour à confirmer est rappelée chaque jour sur le téléphone.
+
 ## 2.27.0
 
 **SMS : chaque patient garde sa SIM** (appli SMS 1.11, qui se met à jour depuis le PC)
