@@ -487,7 +487,7 @@ function renderChroniques(box) {
     const p = agPatient(c.patientId), top = Math.max(0, (a - d0) * AG_PX), h = Math.max(16, (Math.min(b, d1) - Math.max(a, d0)) * AG_PX - 2), mats = (c.materiels || []).map(agMateriel).filter(Boolean);
     const quand = c.debut > auj && c.fin ? `du ${D.fr(c.debut).slice(0, 5)} au ${D.fr(c.fin).slice(0, 5)}` : c.debut > auj ? `dès le ${D.fr(c.debut).slice(0, 5)}` : c.fin ? `jusqu’au ${D.fr(c.fin).slice(0, 5)}` : '';
     return `<div class="ag-ev ${mats.length ? 'avec-mat' : ''} ${n > 2 ? 'etroit' : ''} ${h < 30 ? 'court' : ''} ${c.fin ? 'ch-fin' : ''}" data-ch="${esc(c.id)}" data-pid="${esc(c.patientId)}" style="${mats.length ? `--m:${agCouleurMat(mats[0])};` : ''}top:${top}px;height:${h}px;left:calc((100% - var(--ag-libre)) * ${lane / n} + 2px);width:calc((100% - var(--ag-libre)) / ${n} - 4px)">
-      <span class="ag-ev-h">${esc(c.heure)}</span> <b>${esc(agNomPatient(p))}</b>${c.domicile ? ' 🏠' : ''}${quand ? ` <span class="ch-quand">${esc(quand)}</span>` : ''}${mats.map((x) => ` <span class="ag-mat" style="background:${agCouleurMat(x)}">${esc(x.nom)}</span>`).join('')}
+      <span class="ag-ev-h">${esc(c.heure)}</span> <b>${esc(agNomPatient(p))}</b>${c.domicile ? ' 🏠' : ''}${quand ? ` <span class="ch-quand">${esc(quand)}</span>` : ''}${mats.map((x) => ` <span class="ag-mat" style="${agStyleMat(x)}">${esc(x.nom)}</span>`).join('')}
       ${h >= 30 && c.motif && rg.motif ? `<div class="ag-ev-m">${esc(c.motif)}</div>` : ''}</div>`;
   };
   box.innerHTML = `

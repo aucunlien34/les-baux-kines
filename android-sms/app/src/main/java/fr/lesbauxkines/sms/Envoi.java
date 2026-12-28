@@ -140,7 +140,7 @@ final class Envoi {
             // Accusé de réception demandé sur la dernière partie seulement
             if (p == nb - 1) {
                 Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + essai)
-                        .putExtra("id", id).putExtra("patient", patient);
+                        .putExtra("id", id).putExtra("patient", patient).putExtra("place", Sim.place(c, sim));
                 accuses.add(PendingIntent.getBroadcast(c, 0, ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
             } else accuses.add(null);
         }
@@ -165,12 +165,13 @@ final class Envoi {
         }
         // 1. Réservation sur le PC : si quelqu'un l'a déjà envoyé (appli web), on passe
         if (!cle.isEmpty()) { if (x.optString("ref").isEmpty()) x.put("ref", java.util.UUID.randomUUID().toString()).put("refLe", System.currentTimeMillis()); garderReserve(c, x); }
-        JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id).put("ref", x.optString("ref")));
+        int sim = Sim.pour(c, x.optInt("sim", 0));
+        JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id).put("ref", x.optString("ref")).put("sim", Sim.place(c, sim)));
         if (m.optInt("n", 0) == 0) { garderReserve(c, null); return false; }
-        // 2. Envoi, par la SIM la moins chargée
+        // 2. Envoi, par la SIM du patient
         try {
             if (!cle.isEmpty()) noterParti(c, cle);
-            partir(c, id, cle, patient, tel, texte, x.optString("jour") + " " + x.optString("heure"), Sim.choisir(c, ""), ",", ",");
+            partir(c, id, cle, patient, tel, texte, x.optString("jour") + " " + x.optString("heure"), sim, ",", ",");
             garderReserve(c, null);
             return true;
         } catch (Exception e) {
@@ -210,7 +211,7 @@ final class Envoi {
             java.util.List<Sim.Carte> sims = Sim.bonnes(c);
             StringBuilder noms = new StringBuilder();
             for (Sim.Carte s : sims) noms.append(noms.length() > 0 ? ", " : "").append(s.nom.isEmpty() ? s.libelle() : s.nom);
-            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)).put("sims", Math.max(1, sims.size())).put("simNoms", noms.toString()));
+            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)).put("sims", Math.max(1, sims.size())).put("simNoms", noms.toString()).put("cartes", Sim.cartes(c)));
             Api.apprendre(c, r.optString("adresses"));
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");

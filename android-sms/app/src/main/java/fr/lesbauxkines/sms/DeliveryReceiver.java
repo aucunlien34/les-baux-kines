@@ -30,7 +30,7 @@ public class DeliveryReceiver extends BroadcastReceiver {
         else if (statut < 0x40) return;                           // remise en cours : un autre accusé suivra
         else etat = "nonrecu";
         try {
-            JSONObject corps = new JSONObject().put("action", "rappelSmsStatut").put("id", id).put("statut", etat);
+            JSONObject corps = new JSONObject().put("action", "rappelSmsStatut").put("id", id).put("statut", etat).put("sim", i.getIntExtra("place", 0));
             if (etat.equals("nonrecu")) corps.put("erreur", "non remis au téléphone du patient (code " + statut + ")");
             Config.journal(c, (etat.equals("recu") ? "✓✓ reçu : " : "✗ NON REÇU : ") + i.getStringExtra("patient"));
             Rapport.envoyer(c, corps, goAsync());

@@ -1132,16 +1132,15 @@ tr.annule td.lr-etat, tr.annule td.ag-ck, tr.annule td.ag-plus { text-decoration
 .rp-codes td input, .rp-codes td select { width: 100%; min-width: 150px; padding: 6px 9px; }
 .rp-codes td { padding: 5px 10px; vertical-align: middle; }
 [data-qrsms][hidden] { display: none; }
-/* Matériels : teintes pastel, pour laisser ressortir les rendez-vous en surbrillance */
-.ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 11%, #fff); border-color: color-mix(in srgb, var(--m) 32%, #fff); border-left-color: var(--c); }
-.ag-mat { background: color-mix(in srgb, var(--m) 26%, #fff); color: color-mix(in srgb, var(--m) 40%, #1c1a17); }
-.ag-grp { background: color-mix(in srgb, var(--m) 11%, var(--surface)); border-left-color: color-mix(in srgb, var(--m) 50%, var(--surface)); border-bottom-color: color-mix(in srgb, var(--m) 28%, var(--surface)); }
-.ag-place { border-color: color-mix(in srgb, var(--m) 48%, var(--surface)); }
+/* Matériels : teinte franche, bande à droite et nom sur fond plein ; la surbrillance reste au-dessus (bords épais, orange) */
+.ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 24%, #fff); border-color: color-mix(in srgb, var(--m) 70%, #fff); border-left-color: var(--c); border-right: 5px solid var(--m); }
+.ag-mat { background: var(--m); color: var(--e, #fff); }
+.ag-grp { background: color-mix(in srgb, var(--m) 24%, var(--surface)); border-left-color: var(--m); border-bottom-color: color-mix(in srgb, var(--m) 55%, var(--surface)); }
+.ag-place { border-color: color-mix(in srgb, var(--m) 80%, var(--surface)); }
 .ag-jours .mat-case { background: color-mix(in srgb, var(--m) 9%, var(--surface)); border-color: color-mix(in srgb, var(--m) 40%, var(--surface)); }
 .ag-jours .mat-case:has(input:checked) { background: color-mix(in srgb, var(--m) 30%, var(--surface)); border-color: var(--m); color: var(--ink); }
-body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 20%, #1e2426); border-color: color-mix(in srgb, var(--m) 42%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); }
-body.sombre .ag-mat { background: color-mix(in srgb, var(--m) 38%, #2a3235); color: #f1eee8; }
-body.sombre .ag-grp { background: color-mix(in srgb, var(--m) 18%, var(--surface)); }
+body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 38%, #1e2426); border-color: color-mix(in srgb, var(--m) 72%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); border-right-color: color-mix(in srgb, var(--m) 80%, #fff); }
+body.sombre .ag-grp { background: color-mix(in srgb, var(--m) 34%, var(--surface)); }
 /* Surbrillance : bords épaissis, au-dessus de la teinte d'un matériel */
 .ag-ev.du-patient { background: #ffd89a; border: 3px solid #e07b00; box-shadow: 0 0 0 4px rgba(224, 123, 0, .4); }
 .ag-ev.surligne { background: #cfe5ff; border-color: #1673d1; box-shadow: 0 0 0 5px #1673d1, 0 5px 16px rgba(22, 115, 209, .5); }

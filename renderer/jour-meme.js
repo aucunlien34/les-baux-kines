@@ -22,7 +22,7 @@ function jmReprendre() { clearTimeout(JM.t); JM.t = 0; JM.date = D.today(); JM.v
 function jmPrevoir() { if (JM.vu && !JM.t) JM.t = setTimeout(() => jmVerifier().catch(() => {}), JM.delai); }
 // Qui a fait le changement : le nom noté sur le rendez-vous, sinon la personne de ce PC
 function jmAuteur(r) {
-  const n = String((r && (r.modifiePar || r.creePar)) || '').replace(/ \(téléphone\)$/, ''), p = n && msgParticipants().find((x) => x.court === n || x.nom === n);
+  const n = String((r && (r.modifiePar || r.creePar)) || '').replace(/ \(téléphone\)$/, ''), p = n && (n === 'Secrétariat' ? { id: 'secretariat' } : msgParticipants().find((x) => x.court === n || x.nom === n));
   return p ? p.id : agMoi();
 }
 // Lignes à envoyer : [{ kine, par, h, texte }]

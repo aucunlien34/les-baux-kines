@@ -113,13 +113,9 @@ async function rpEnvoyerTaches(l0, canal) {
   if (canal === 'mail' && !await mpcPret()) return false;
   const sms = canal === 'sms' ? l : [], mails = canal === 'mail' ? l : [];
   if (l0.length > 1 && !await ask({ title: 'Envoyer maintenant ?', message: `<b>${rpPl(l.length, canal === 'sms' ? 'SMS' : 'e-mail')}</b>.${refus.length ? `<br><b>Envoi impossible, ou déjà fait :</b> ${noms(refus)}` : ''}`, ok: 'Envoyer' })) return false;
-  // SMS déjà dans la file : passés devant ; au-delà de la limite sur 30 minutes, la question est posée
+  // SMS déjà dans la file : passés devant
   const file = sms.filter((x) => x.cat === 'sms'), neufs = [];
-  if (file.length) {
-    const nb = file.reduce((s, x) => s + rpNbSms(x.e ? x.e.texte : rpTexte(rpReglages().modeleSms, x.r)), 0), pris = rpCompteur();
-    if (pris + nb <= rpMax() || await choice({ title: 'Limite de SMS atteinte', message: `Compteur : <b>${pris} / ${rpMax()} SMS</b> sur les 30 dernières minutes. Android peut demander une confirmation <b>sur le téléphone du cabinet</b>, une par message.`, options: [['', 'Attendre leur tour', true], ['oui', 'Envoyer maintenant']] })) await rpForcer(file.map((x) => (x.e || x.r).id));
-    else file.length = 0;
-  }
+  if (file.length) await rpForcer(file.map((x) => (x.e || x.r).id));
   let nMail = 0, err = '';
   const ecrire = async (x, canal, plus) => { try { const id = await rpEcrire(x, canal, plus); if (id) neufs.push(id); if (canal === 'mail') nMail++; } catch (e) { err = e.message; } };
   for (const x of sms.filter((y) => y.cat !== 'sms')) await ecrire(x, 'sms', x.cat === 'mail'); // en plus de l’e-mail qui attend
@@ -266,6 +262,6 @@ function rpRenderPrevenir(box, apres) {
     if (quoi === 'sans' && liste.length > 1 && !await ask({ title: choix.length ? `Ne pas prévenir ces ${liste.length} patients ?` : 'Vider toute la liste ?', message: `<b>${liste.length} ligne${liste.length > 1 ? 's' : ''}</b> : ${aiEcrit(cat) ? 'ces messages ne partiront pas' : 'ces patients ne seront pas prévenus'}.`, ok: rpNon(cat), danger: true })) return;
     agir(quoi, liste);
   });
-  if ($('[data-smsforcer]', box)) $('[data-smsforcer]', box).onclick = async () => { await rpLimite(rpRetenus().map(([id]) => id)); if (box.isConnected) rpRenderPrevenir(box, apres); };
+  if ($('[data-smsforcer]', box)) $('[data-smsforcer]', box).onclick = async () => { await rpForcer(rpRetenus().map(([id]) => id)); toast('Rappels passés devant.', 'ok'); if (box.isConnected) rpRenderPrevenir(box, apres); };
   if (apres) apres();
 }

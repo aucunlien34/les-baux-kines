@@ -13,8 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * SIM du téléphone, utilisées à tour de rôle sans aucun réglage : chaque SMS part de celle qui en a envoyé le moins
- * dans les 30 dernières minutes. Android compte sa limite par SIM (AOSP : un SmsUsageMonitor par Phone), deux SIM en permettent donc le double.
+ * SIM du téléphone, sans aucun réglage : le PC indique celle de chaque patient, toujours la même ; à défaut, celle qui a envoyé le moins
+ * de SMS dans les 30 dernières minutes. Android compte sa limite par SIM (AOSP : un SmsUsageMonitor par Phone), deux SIM en permettent donc le double.
  * La SIM est toujours indiquée à Android : sans SIM par défaut pour les SMS, un envoi fait en arrière-plan échoue.
  * Aucune autorisation supplémentaire (numéro d'abonnement par emplacement, nom de l'opérateur).
  */
@@ -65,6 +65,28 @@ final class Sim {
         long t = System.currentTimeMillis();
         for (Carte s : l) { JSONObject f = o.optJSONObject(String.valueOf(s.id)); if (f == null || f.optLong("repos") <= t) b.add(s); }
         return b.isEmpty() ? l : b;
+    }
+
+    /** SIM demandée par le PC (emplacement 1, 2…) si elle est utilisable ; sinon la moins chargée. */
+    static int pour(Context c, int place) {
+        for (Carte s : bonnes(c)) if (s.place + 1 == place) return s.id;
+        return choisir(c, "");
+    }
+
+    static int place(Context c, int id) { for (Carte s : toutes(c)) if (s.id == id) return s.place + 1; return 0; }
+
+    /** Annoncées au PC, qui répartit les patients : [{ p, nom, ok }]. */
+    static org.json.JSONArray cartes(Context c) {
+        org.json.JSONArray l = new org.json.JSONArray();
+        List<Carte> b = bonnes(c);
+        try {
+            for (Carte s : toutes(c)) {
+                boolean ok = false;
+                for (Carte x : b) if (x.id == s.id) ok = true;
+                l.put(new JSONObject().put("p", s.place + 1).put("nom", s.nom).put("ok", ok));
+            }
+        } catch (Exception ignore) { }
+        return l;
     }
 
     /** SIM la moins chargée, hors celles déjà essayées pour ce message (« ,3,5, ») ; INCONNUE s'il n'y en a pas. */

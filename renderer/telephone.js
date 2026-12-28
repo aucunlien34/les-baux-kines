@@ -60,7 +60,7 @@ const telFiche = (id) => (S.data.telephones || []).find((t) => t.id === id);
 const telMoi = (t) => (t && t.moi && msgParticipants().find((p) => p.id === t.moi)) || null;
 function telQui(d) {
   const p = telMoi(telFiche(d.telephoneId));
-  return p ? p.court + ' (téléphone)' : d.telephone ? d.telephone + ' (téléphone)' : 'Téléphone';
+  return p ? (p.id === 'secretariat' ? 'Secrétariat' : p.court) + ' (téléphone)' : d.telephone ? d.telephone + ' (téléphone)' : 'Téléphone';
 }
 async function telDefinirMoi(id, moi) {
   const t = telFiche(id);
@@ -143,7 +143,7 @@ async function recevoirScan(d) {
   if (d.bureau) return deposerSurBureau(d);
   const c = S.data.contrats.find((x) => x.id === d.contratId);
   if (!c) throw new Error('Contrat introuvable sur le PC (retiré de l’historique ?).');
-  const chemin = await importerSigne(c, d.tmp, { silencieux: true, remplacer: !!d.remplacer, source: 'scanné avec ' + (telMoi(telFiche(d.telephoneId)) ? telQui(d) : d.telephone || 'le téléphone') });
+  const chemin = await importerSigne(c, d.tmp, { silencieux: true, remplacer: !!d.remplacer, source: 'scanné avec ' + (telMoi(telFiche(d.telephoneId)) ? agQui(telQui(d)) : d.telephone || 'le téléphone') });
   return { ok: true, fichier: nomFichier(chemin), pages: d.pages || 0 };
 }
 

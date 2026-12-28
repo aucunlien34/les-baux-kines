@@ -6,7 +6,7 @@
 
 const MSG_TOUS = 'tous';
 function msgParticipants() {
-  return [{ id: 'secretariat', nom: 'Secrétariat', court: 'Secrétariat', couleur: '#6b655c' },
+  return [{ id: 'secretariat', nom: agSecretariat(), court: agSecretariat(), couleur: '#6b655c' },
     ...P.list('titulaire', { court: true }).map((t) => ({ id: t.id, nom: nomCourt(t), court: nomCourt(t), couleur: couleurTitulaire(t.id) }))];
 }
 const msgConvId = (a, b) => [a, b].sort().join('~');

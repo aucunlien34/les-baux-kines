@@ -73,7 +73,7 @@ function aiAvertissements(o, groupes) {
   const l = [], c = rpCompte(), nSms = groupes.filter((g) => g.canal === 'sms').length;
   const vu = rpReliee() || (RPX.smsApp && Date.now() - Date.parse(RPX.smsApp.vu) < 20 * 60000);
   if (nSms && !vu) l.push('Le téléphone SMS du cabinet n’est pas relié : les SMS partiront dès son retour.');
-  if (nSms > rpMax()) l.push(`${nSms} SMS à envoyer : ${rpMax()} par 30 minutes, les suivants partent d’eux-mêmes.`);
+  if (nSms > RP_LIMITE * rpSims()) l.push(`${nSms} SMS à envoyer : ${RP_LIMITE * rpSims()} par 30 minutes, les suivants partent d’eux-mêmes.`);
   if (groupes.some((g) => g.p && !rpMobile(g.p) && rpMailOk(g.p.email)) && !(c.host && c.from)) l.push('L’envoi d’e-mails n’est pas réglé sur ce PC (Rappels › Réglages) : les patients sans portable sont à appeler.');
   const jour = [...new Set(groupes.flatMap((g) => g.rdvs.map((r) => r.date)))].sort().find((d) => (agAbsence(o.prat, d) || {}).remplace);
   if (jour) l.push(`${agAbsence(o.prat, jour).texte} ${D.range(jour, jour)} : décochez les rendez-vous qui sont assurés.`);
@@ -495,7 +495,7 @@ function aiSuivi(m, courante, change) {
     if (!x) { vu = ''; corps.innerHTML = '<p class="muted">Plus aucun rendez-vous annulé ici.</p>'; return; }
     const joindre = x.patients.filter((g) => g.etat.appel && g.p && aiCanaux(g.p).some(aiEcrit)), ordre = { non: 0, echec: 0, cours: 1, envoye: 2, efface: 3 };
     const etat = (g) => { const l = pvMoyens(g.rdvs.find((r) => r.absPrevenu) || g.rdvs[0]); return `<div class="as-e">${g.etat.sans ? '' : pvIcones(l, 24)}<span class="rp-h-et ${g.etat.genre}">${esc(g.etat.genre === 'non' ? 'Pas prévenu' : g.etat.sans ? 'Ne pas prévenir' : l.length > 1 ? pvDit(l) : g.etat.texte)}</span></div>${g.etat.detail ? `<div class="muted small">${esc(g.etat.detail)}</div>` : ''}`; };
-    const html = `<p><b>${esc(aiTitre(x))}</b> : ${x.rdvs.length} rendez-vous annulé${aiS(x.rdvs.length)}${x.par ? ', par ' + esc(x.par) : ''}.</p>
+    const html = `<p><b>${esc(aiTitre(x))}</b> : ${x.rdvs.length} rendez-vous annulé${aiS(x.rdvs.length)}${x.par ? ', par ' + esc(agQui(x.par)) : ''}.</p>
       ${x.appels ? `<div class="notice warn"><b>${x.appels} patient${aiS(x.appels)} à prévenir.</b>${joindre.length ? ` <button type="button" class="btn sm primary" data-astous>${ico('sms', 14)}Écrire à ${joindre.length > 1 ? 'ces ' + joindre.length + ' patients' : 'ce patient'}</button>` : ''}</div>` : x.attente ? '<div class="notice info">Messages en cours d’envoi.</div>' : `<div class="notice info">${x.sans ? `Plus personne à prévenir (${x.sans} non prévenu${aiS(x.sans)}, par choix).` : 'Tous les patients ont été prévenus.'}</div>`}
       <div class="ai-liste suivi"><table class="as-t"><thead><tr><th></th><th></th><th></th><th>SMS</th><th>E-mail</th><th colspan="2">Secrétariat</th><th>Ne pas prévenir</th><th></th></tr>
         <tr class="as-tete"><td><input type="checkbox" data-lptout aria-label="Tout cocher"></td><td colspan="2"><b data-asnb></b></td>${boutons('asenv')}<td>${icoBtn('data-asimp', 'imprimer', 'Imprimer la liste, ou les patients cochés', 'sm')}</td></tr></thead><tbody>
@@ -575,7 +575,7 @@ function aiSuivi(m, courante, change) {
 // ---------------- Appli mobile : mêmes étapes ----------------
 async function absencesMobile(d) {
   const qui = telQui(d);
-  const court = (x) => ({ op: x.op, titre: aiTitre(x), couleur: couleurTitulaire(x.prat), nb: x.rdvs.length, par: x.par, appels: x.appels, attente: x.attente, sans: x.sans });
+  const court = (x) => ({ op: x.op, titre: aiTitre(x), couleur: couleurTitulaire(x.prat), nb: x.rdvs.length, par: agQui(x.par), appels: x.appels, attente: x.attente, sans: x.sans });
   const quand = (r) => capitaliser(D.dayShort(r.date)) + ' ' + r.heure;
   const rafraichir = () => { if (!document.querySelector('.overlay:not([hidden])')) aiRafraichir(); };
   if (d.action === 'absListe') return { ops: aiOperations().map(court), praticiens: agPraticiens().map((t) => ({ id: t.id, nom: nomCourt(t) })), motifs: aiMotifs(), heures: aiHeures(), modele: msModele('absence', 'sms'), today: D.today() };

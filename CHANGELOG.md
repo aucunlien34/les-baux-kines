@@ -1,5 +1,25 @@
 # Nouveautés
 
+## 2.27.0
+
+**SMS : chaque patient garde sa SIM** (appli SMS 1.11, qui se met à jour depuis le PC)
+- Un téléphone à deux SIM n’alterne plus : **un patient reçoit toujours ses SMS du même numéro**. Le PC répartit les patients entre les SIM, sans aucun réglage.
+- Il n’en change que si la SIM n’envoie plus (le patient retrouve ensuite la sienne), ou après deux SMS de suite non remis.
+- **SMS de test** : un par SIM, pour vérifier les deux.
+
+**SMS demandés à la main : tout de suite, sans question**
+- Ils passent devant les rappels automatiques. **5 places par demi-heure** leur sont toujours gardées, sur l’ensemble des deux SIM.
+- La fenêtre « Limite de SMS atteinte » disparaît, sur le PC et sur les téléphones. Pour un très gros envoi, les derniers SMS partent d’eux-mêmes dès qu’une place se libère.
+
+**Planning**
+- **Matériels plus contrastés** : couleur plus franche, bande à droite du rendez-vous et nom sur fond plein, aussi en mode sombre.
+
+**Cabinet**
+- **Nom du secrétariat** au choix (Réglages de l’agenda › Cabinet) : affiché dans la messagerie, les téléphones et l’historique, anciens rendez-vous compris.
+
+**Appli SMS**
+- Le **numéro de version** est affiché tout en haut.
+
 ## 2.26.0
 
 **Téléphone à deux SIM** (appli SMS 1.10, qui se met à jour depuis le PC)

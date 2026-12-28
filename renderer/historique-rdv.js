@@ -96,5 +96,5 @@ const hiQuand = (le) => { const l = agLocal(le); return l ? `${D.fr(l.slice(0, 1
 function hiHTML(r) {
   return `<table class="list hi-table"><thead><tr><th>Date</th><th>Événement</th><th>Par</th><th>Outil</th></tr></thead><tbody>${hiLignes(r).map((x) => `<tr class="${x.genre}">
       <td class="nw">${esc(hiQuand(x.le))}</td><td><span class="hi-ic">${ico(x.ic, 17)}</span><span><b>${esc(x.titre)}</b>${x.detail ? `<span class="hi-d">${esc(x.detail)}</span>` : ''}${x.texte ? `<details class="hi-msg"><summary>Message</summary>${esc(x.texte)}</details>` : ''}</span></td>
-      <td>${esc(x.par || '—')}</td><td class="nw">${ico(x.outil[0], 15)} ${esc(x.outil[1])}</td></tr>`).join('')}</tbody></table>`;
+      <td>${esc(agQui(x.par) || '—')}</td><td class="nw">${ico(x.outil[0], 15)} ${esc(x.outil[1])}</td></tr>`).join('')}</tbody></table>`;
 }

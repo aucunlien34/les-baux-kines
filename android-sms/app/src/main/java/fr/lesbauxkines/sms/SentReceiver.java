@@ -37,7 +37,7 @@ public class SentReceiver extends BroadcastReceiver {
                 if (part != nb - 1 || !traites.add(e0 + ":ok")) { Alerte.resultat(c, id); return; } // une seule fois, à la dernière partie
                 Alerte.resultat(c, id);
                 Sim.reussi(c, sim, fautives);
-                corps.put("action", "rappelSmsStatut").put("id", id).put("statut", "envoye");
+                corps.put("action", "rappelSmsStatut").put("id", id).put("statut", "envoye").put("sim", Sim.place(c, sim));
                 Config.journal(c, "✓ envoyé : " + i.getStringExtra("patient"));
             } else {
                 if (!traites.add(e0 + ":ko")) return;

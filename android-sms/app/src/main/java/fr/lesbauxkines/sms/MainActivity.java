@@ -106,7 +106,10 @@ public class MainActivity extends Activity {
         int p = dp(18);
         l.setPadding(p, dp(28), p, dp(64)); // au-dessus de la barre d'Android
         sv.addView(l);
+        // Android 15 et plus : l'écran passe sous la barre d'état, la version doit rester visible
+        l.setOnApplyWindowInsetsListener((v, in) -> { v.setPadding(p, in.getSystemWindowInsetTop() + dp(14), p, in.getSystemWindowInsetBottom() + dp(64)); return in; });
 
+        l.addView(texte("Version " + Maj.nomLocal(this), 14, GRIS, true));
         TextView titre = texte("Rappels SMS", 24, TEXTE, true);
         l.addView(titre);
         l.addView(texte("Les Baux Kinés — envoi automatique des rappels de rendez-vous depuis ce téléphone.", 14, GRIS, false));
@@ -178,7 +181,7 @@ public class MainActivity extends Activity {
         journal = texte("", 12, GRIS, false);
         journal.setTypeface(Typeface.MONOSPACE);
         l.addView(journal, marge());
-        l.addView(texte("Android compte chaque partie d'un message long comme un SMS et demande une confirmation, message par message, au-delà de sa limite. Le PC attend donc de lui-même (30 SMS par 30 minutes et par SIM ; avec deux SIM, elles servent à tour de rôle). Avec « Envoyer maintenant », ce téléphone sonne si une confirmation est nécessaire.", 12, GRIS, false), marge());
+        l.addView(texte("Android compte chaque partie d'un message long comme un SMS et demande une confirmation, message par message, au-delà de sa limite. Le PC attend donc de lui-même (30 SMS par 30 minutes et par SIM ; avec deux SIM, chaque patient garde la sienne). Ce téléphone sonne si une confirmation est nécessaire.", 12, GRIS, false), marge());
         Button essai = bouton("Tester l'alerte sonore", false);
         essai.setOnClickListener(v -> Alerte.montrer(this, true));
         l.addView(essai, marge());

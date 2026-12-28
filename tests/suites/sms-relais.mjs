@@ -25,13 +25,13 @@ await sleep(2500);
 const code = await ev('api.mobileStartPairing().then(r=>r.code)');
 const jeton = (await (await fetch(`http://127.0.0.1:${PA}/api/pair`, { method: 'POST', body: JSON.stringify({ code, name: 'Téléphone SMS' }) })).json()).token;
 const post = async (chemin, corps) => (await fetch(`http://127.0.0.1:${PA}${chemin}`, { method: 'POST', headers: { 'X-LBK-Token': jeton }, body: JSON.stringify(corps) })).json();
-const tel = { sims: 2, marche: true, partis: [], tests: 0, nettoyage: null };
+const tel = { sims: 2, parSim: {}, marche: true, partis: [], tests: 0, nettoyage: null };
 const appel = (o) => post('/api/agenda', { client: 'android', version: '1.10', ...o });
 const tournee = async () => {
-  const r = await appel({ action: 'rappelsSms', sims: tel.sims, simNoms: tel.sims > 1 ? 'Opérateur A, Opérateur B' : 'Opérateur A' });
+  const r = await appel({ action: 'rappelsSms', sims: tel.sims, simNoms: tel.sims > 1 ? 'Opérateur A, Opérateur B' : 'Opérateur A', cartes: [{ p: 1, nom: 'Opérateur A', ok: true }, { p: 2, nom: 'Opérateur B', ok: tel.sims > 1 }] });
   if (r.test) { tel.tests++; await appel({ action: 'rappelsTest', id: r.test }); }
   if (r.nettoyage && r.nettoyage.id !== tel.nettoyage) { tel.nettoyage = r.nettoyage.id; await appel({ action: 'rappelNettoyage', id: r.nettoyage.id, etat: 'fait', n: 7 }); }
-  for (const x of r.liste || []) if (x.libere && !x.fait && (await appel({ action: 'rappelSmsFait', id: x.id, ref: 'r' + x.id })).n) { tel.partis.push({ id: x.id, le: Date.now() }); await appel({ action: 'rappelSmsStatut', id: x.id, statut: 'envoye' }); }
+  for (const x of r.liste || []) if (x.libere && !x.fait && (await appel({ action: 'rappelSmsFait', id: x.id, ref: 'r' + x.id, sim: x.sim })).n) { tel.parSim[x.sim] = (tel.parSim[x.sim] || 0) + 1; tel.partis.push({ id: x.id, le: Date.now() }); await appel({ action: 'rappelSmsStatut', id: x.id, statut: 'envoye', sim: x.sim }); }
 };
 await tournee();
 const boucle = (async () => { let n = 0; while (tel.marche) { try { const r = await post('/api/attendre', { n, s: 20 }); if (r.n !== n) { n = r.n; await tournee(); } } catch { await sleep(500); } } })();
@@ -65,13 +65,13 @@ v(tel.partis.length === 2 && tel.partis[1].id === r2.id, 'la demande repart d’
 
 // ---------- 60 SMS d'un coup, demandés sur le second PC ----------
 await eb(`(async()=>{const now=agNow();for(let i=0;i<60;i++){const p=agPatient(${JSON.stringify(pats)}[i%${pats.length}]);AG.envois.push({id:'lot'+i,type:'sms',patientId:p.id,patientNom:'Lot',tel:rpMobile(p),texte:'Lot '+i,par:'Test',le:now,maj:now})}await agEnregistrer()})()`);
-const t1 = Date.now(); for (let i = 0; i < 1000 && tel.partis.length < 50; i++) await sleep(100);
-console.log('48 SMS en', Date.now() - t1, 'ms');
+const t1 = Date.now(); for (let i = 0; i < 1000 && tel.partis.length < 60; i++) await sleep(100);
+console.log('58 SMS en', Date.now() - t1, 'ms');
 await sleep(3000);
-v(tel.partis.length === 50 || tel.partis.length, '50 SMS partis en tout, les suivants attendent');
+v(tel.partis.length === 60 && tel.parSim[1] === 30 && tel.parSim[2] === 30 || JSON.stringify([tel.partis.length, tel.parSim]), '60 SMS partis sans attendre, 30 par SIM ; les suivants attendent');
 v(new Set(tel.partis.map((x) => x.id)).size === tel.partis.length, 'aucun doublon');
-await ok('rpCompteur() === 50 && rpRetenus().length === 12', 'premier PC : 12 SMS retenus');
-v(await attendre(eb, 'rpCompteur() === 50 && rpRetenus().length === 12', 15) >= 0, 'second PC : même compte');
+await ok('rpCompteur() === 60 && rpRetenus().length === 2', 'premier PC : 2 SMS retenus');
+v(await attendre(eb, 'rpCompteur() === 60 && rpRetenus().length === 2', 15) >= 0, 'second PC : même compte');
 
 // ---------- Tester et nettoyer depuis le second PC ----------
 await eb("void ouvrirRappels('reglages')"); await sleep(700);

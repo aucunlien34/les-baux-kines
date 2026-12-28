@@ -283,7 +283,7 @@ function ouvrirMessage(p, o = {}) {
     m.close();
     if (o.apres) o.apres();
     rpCompteurs(); fenVerifier();
-    if (sms.length && rpDepasse(sms)) await rpLimite(); else toast(capitaliser(fait.join(', ')) + '.', 'ok');
+    if (sms.length && rpDepasse(sms)) rpLimite(sms); else toast(capitaliser(fait.join(', ')) + '.', 'ok');
   };
 }
 
