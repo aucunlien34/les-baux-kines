@@ -98,6 +98,93 @@ final class Envoi {
         }).start();
     }
 
+    // ---------- Mémoire des SMS partis : jamais deux fois le même, même si le PC est tombé en panne avant de le noter ----------
+    /** « id|tour|date heure » → instant du départ, 8 jours. */
+    private static synchronized JSONObject lireJson(Context c, String cle) {
+        try { return new JSONObject(Config.prefs(c).getString(cle, "{}")); } catch (Exception e) { return new JSONObject(); }
+    }
+    /** Écrit tout de suite (commit) : l'appli peut être arrêtée juste après. */
+    private static void ecrireJson(Context c, String cle, JSONObject o) { Config.prefs(c).edit().putString(cle, o.toString()).commit(); }
+    static synchronized long partiLe(Context c, String cle) { return lireJson(c, "partis").optLong(cle, 0); }
+    static synchronized void noterParti(Context c, String cle) {
+        JSONObject o = lireJson(c, "partis"), n = new JSONObject();
+        long t = System.currentTimeMillis();
+        try {
+            for (java.util.Iterator<String> i = o.keys(); i.hasNext(); ) { String k = i.next(); if (t - o.optLong(k) < 8 * 86400000L) n.put(k, o.optLong(k)); }
+            n.put(cle, t);
+        } catch (Exception ignore) { }
+        ecrireJson(c, "partis", n);
+    }
+    /** Échec d'envoi : ce SMS a le droit de repartir. */
+    static synchronized void oublierParti(Context c, String cle) {
+        if (cle == null) return;
+        JSONObject o = lireJson(c, "partis");
+        if (o.remove(cle) != null) ecrireJson(c, "partis", o);
+    }
+
+    // ---------- Réservation en cours : si la réponse du PC se perd, elle est redemandée avec la même référence ----------
+    private static void garderReserve(Context c, JSONObject x) { Config.prefs(c).edit().putString("reserve", x == null ? "" : x.toString()).commit(); }
+
+    /** Réserve sur le PC puis envoie. Rend vrai si le SMS est parti. */
+    private static boolean envoyer(Context c, JSONObject x) throws Exception {
+        String id = x.getString("id"), tel = x.getString("tel"), texte = x.getString("texte"), patient = x.optString("patient"), cle = x.optString("cle", "");
+        long deja = cle.isEmpty() ? 0 : partiLe(c, cle);
+        if (deja > 0) {
+            // Parti par un PC tombé en panne avant d'avoir prévenu les autres : on le dit à celui-ci, sans renvoyer
+            Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id).put("deja", deja));
+            Config.journal(c, "= déjà envoyé : " + patient);
+            garderReserve(c, null);
+            return false;
+        }
+        // 1. Réservation sur le PC : si quelqu'un l'a déjà envoyé (appli web), on passe
+        if (!cle.isEmpty()) { if (x.optString("ref").isEmpty()) x.put("ref", java.util.UUID.randomUUID().toString()).put("refLe", System.currentTimeMillis()); garderReserve(c, x); }
+        JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id).put("ref", x.optString("ref")));
+        if (m.optInt("n", 0) == 0) { garderReserve(c, null); return false; }
+        // 2. Envoi (découpé si le texte dépasse un SMS)
+        SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
+        try {
+            ArrayList<String> parts = sm.divideMessage(texte);
+            ArrayList<PendingIntent> envois = new ArrayList<>(), accuses = new ArrayList<>();
+            int nb = parts.size();
+            for (int p = 0; p < nb; p++) {
+                Intent it = new Intent(c, SentReceiver.class).setAction("fr.lesbauxkines.sms.ENVOYE." + id + "." + p)
+                        .putExtra("id", id).putExtra("cle", cle).putExtra("patient", patient).putExtra("tel", tel).putExtra("part", p).putExtra("nb", nb);
+                envois.add(PendingIntent.getBroadcast(c, ("e" + id + p).hashCode(), it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
+                // Accusé de réception demandé sur la dernière partie seulement
+                if (p == nb - 1) {
+                    Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + id)
+                            .putExtra("id", id).putExtra("patient", patient);
+                    accuses.add(PendingIntent.getBroadcast(c, ("r" + id).hashCode(), ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
+                } else accuses.add(null);
+            }
+            // Au-delà de la limite d'Android : un message à la fois, le suivant part après la réponse
+            Alerte.noter(c, id, Compteur.pris(c) + nb > Compteur.LIMITE);
+            if (!cle.isEmpty()) noterParti(c, cle);
+            sm.sendMultipartTextMessage(tel, null, parts, envois, accuses);
+            garderReserve(c, null);
+            Compteur.ajouter(c, nb);
+            Config.journal(c, "→ " + patient + " (" + x.optString("jour") + " " + x.optString("heure") + ") " + tel);
+            return true;
+        } catch (Exception e) {
+            Alerte.oublier(id);
+            oublierParti(c, cle);
+            garderReserve(c, null);
+            Config.journal(c, "ÉCHEC " + patient + " : " + e.getMessage());
+            JSONObject ko = new JSONObject().put("action", "rappelSmsEchec").put("id", id).put("erreur", String.valueOf(e.getMessage()));
+            try { Api.agenda(c, ko); } catch (Api.Refus r) { /* rendez-vous supprimé */ } catch (Exception r) { Rapport.garder(c, ko); }
+            return false;
+        }
+    }
+
+    /** Réservation restée sans réponse (PC arrêté à cet instant) : reprise avant tout le reste, pendant 30 minutes. */
+    private static void reprendre(Context c) throws Exception {
+        String s = Config.prefs(c).getString("reserve", "");
+        if (s.isEmpty()) return;
+        JSONObject x = new JSONObject(s);
+        if (System.currentTimeMillis() - x.optLong("refLe") > 30 * 60000L) { garderReserve(c, null); return; }
+        try { envoyer(c, x); } catch (Api.Refus r) { garderReserve(c, null); }
+    }
+
     static synchronized String tourner(Context c, boolean manuel) {
         reste = false;
         if (!Config.pret(c)) return "Pas encore connecté au PC.";
@@ -110,7 +197,9 @@ final class Envoi {
         if (Alerte.confirmationAttendue()) { reste = true; return "Un SMS attend votre confirmation sur ce téléphone."; }
         try {
             Rapport.rattraper(c);
+            reprendre(c);
             JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)));
+            Api.apprendre(c, r.optString("adresses"));
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");
             essai(c, r.optString("test"));
@@ -118,7 +207,6 @@ final class Envoi {
             if (!r.optBoolean("actif")) { Config.setEtat(c, "resume", "Rappels SMS désactivés sur le PC."); Maj.verifier(c, true); return "Rappels SMS désactivés sur le PC."; }
             JSONArray l = r.optJSONArray("liste");
             if (l == null) l = new JSONArray();
-            SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
             int envoyes = 0, prets = 0;
             HashSet<String> partis = new HashSet<>();
             for (int i = 0; i < l.length(); i++) {
@@ -126,38 +214,9 @@ final class Envoi {
                 if (!x.optBoolean("libere") || !x.optString("fait").isEmpty()) continue;
                 prets++;
                 if (envoyes >= MAX_PAR_TOURNEE || Alerte.confirmationAttendue()) { reste = true; continue; }
-                String id = x.getString("id"), tel = x.getString("tel"), texte = x.getString("texte"), patient = x.optString("patient");
-                // 1. Réservation sur le PC : si quelqu'un l'a déjà envoyé (appli web), on passe
-                JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id));
-                if (m.optInt("n", 0) == 0) continue;
-                // 2. Envoi (découpé si le texte dépasse un SMS)
-                try {
-                    ArrayList<String> parts = sm.divideMessage(texte);
-                    ArrayList<PendingIntent> envois = new ArrayList<>(), accuses = new ArrayList<>();
-                    int nb = parts.size();
-                    for (int p = 0; p < nb; p++) {
-                        Intent it = new Intent(c, SentReceiver.class).setAction("fr.lesbauxkines.sms.ENVOYE." + id + "." + p)
-                                .putExtra("id", id).putExtra("patient", patient).putExtra("tel", tel).putExtra("part", p).putExtra("nb", nb);
-                        envois.add(PendingIntent.getBroadcast(c, ("e" + id + p).hashCode(), it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
-                        // Accusé de réception demandé sur la dernière partie seulement
-                        if (p == nb - 1) {
-                            Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + id)
-                                    .putExtra("id", id).putExtra("patient", patient);
-                            accuses.add(PendingIntent.getBroadcast(c, ("r" + id).hashCode(), ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
-                        } else accuses.add(null);
-                    }
-                    // Au-delà de la limite d'Android : un message à la fois, le suivant part après la réponse
-                    Alerte.noter(c, id, Compteur.pris(c) + nb > Compteur.LIMITE);
-                    sm.sendMultipartTextMessage(tel, null, parts, envois, accuses);
-                    Compteur.ajouter(c, nb);
-                    partis.add(id);
-                    Config.journal(c, "→ " + patient + " (" + x.optString("jour") + " " + x.optString("heure") + ") " + tel);
-                    envoyes++;
-                } catch (Exception e) {
-                    Alerte.oublier(id);
-                    Config.journal(c, "ÉCHEC " + patient + " : " + e.getMessage());
-                    try { Api.agenda(c, new JSONObject().put("action", "rappelSmsEchec").put("id", id).put("erreur", String.valueOf(e.getMessage()))); } catch (Exception ignore) { }
-                }
+                if (!envoyer(c, x)) continue;
+                partis.add(x.getString("id"));
+                envoyes++;
                 try { Thread.sleep(700); } catch (InterruptedException ignore) { }
             }
             enregistrerFile(c, l, partis);

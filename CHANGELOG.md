@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.23.0
+
+**Deux PC : si l’un tombe en panne, l’autre prend le relais** (PC associés dans Paramètres › Synchronisation)
+- **Téléphone des SMS** (appli SMS 1.9) : il connaît tous les PC du cabinet et bascule seul, en moins d’une minute même après une coupure de courant.
+- **Jamais deux fois le même SMS** : le téléphone retient ce qui est parti, même si le PC est tombé avant de le noter. Un SMS dont la réservation est restée sans réponse n’est plus perdu.
+- **Appli mobile Android** : passe seule sur l’autre PC, aussi par Tailscale. iPhone : boutons vers l’autre PC si le premier ne répond plus.
+- **PC manquant** : signalé en haut de l’écran (« ne répond pas » ou « fermé », avec l’heure), et par une notification s’il disparaît sans avoir été fermé. Rien ne s’affiche quand tout fonctionne : l’indicateur de synchronisation a disparu.
+- Le téléphone des SMS n’est plus dit « non relié » quand il est relié à l’autre PC.
+
 ## 2.22.1
 
 - **Réglages › Matériel** : les créneaux de chaque matériel sont repliés, avec leur nombre. Un clic les déplie.

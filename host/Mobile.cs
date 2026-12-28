@@ -61,6 +61,7 @@ namespace LesBauxKines
         public Action<string, object> Emit = delegate { };
         public string NomErreur;
         public string NomReseau;                           // « baux-kines.local » (Mdns.cs), adresse fixe pour le téléphone
+        public Func<bool> PcAbsent;                        // un PC associé manque : ce PC peut ne pas connaître un téléphone tout juste associé
         public Func<string, string, Task<string>> OnApi;   // (route, données JSON) → réponse JSON préparée par l'interface
 
         public MobileServer(string dataDir, string webDir, int port)
@@ -78,8 +79,11 @@ namespace LesBauxKines
         }
 
         // ---------------- Côté PC (Paramètres) ----------------
-        public static List<string> Adresses()
+        // virtuelles : false pour les adresses données aux autres PC (cartes VMware, Hyper-V… inutiles à un téléphone)
+        public static List<string> Adresses(bool virtuelles = true)
         {
+            string forcees = Environment.GetEnvironmentVariable("LBK_ADRESSES"); // tests
+            if (!string.IsNullOrEmpty(forcees)) return forcees.Split(',').ToList();
             var res = new List<KeyValuePair<string, bool>>(); // adresse, carte virtuelle
             try
             {
@@ -99,7 +103,7 @@ namespace LesBauxKines
             }
             catch { }
             // Cartes réelles d'abord, puis réseaux privés habituels (box, Wi-Fi du cabinet)
-            return res.OrderBy(x => x.Value ? 1 : 0)
+            return res.Where(x => virtuelles || !x.Value).OrderBy(x => x.Value ? 1 : 0)
                 .ThenBy(x => x.Key.StartsWith("192.168.") ? 0 : x.Key.StartsWith("10.") ? 1 : x.Key.StartsWith("172.") ? 2 : 3)
                 .Select(x => x.Key).Distinct().ToList();
         }
@@ -239,7 +243,12 @@ namespace LesBauxKines
                 hdr.TryGetValue("X-LBK-Token", out tok);
                 MobilePhone tel;
                 lock (gate) tel = string.IsNullOrEmpty(tok) ? null : phones.FirstOrDefault(p => p.TokenHash == Hash(tok));
-                if (tel == null) { await Repondre(s, 401, "application/json", Err("Ce téléphone n'est pas (ou plus) associé à ce PC : refaites l'association depuis les Paramètres du PC.")); return; }
+                if (tel == null)
+                {
+                    await Repondre(s, 401, "application/json", Json(new Dictionary<string, object> {
+                        { "err", "Ce téléphone n'est pas (ou plus) associé à ce PC : refaites l'association depuis les Paramètres du PC." }, { "pcAbsent", PcAbsent != null && PcAbsent() } }));
+                    return;
+                }
                 tel.LastSeen = DateTime.Now.ToString("s");
                 if (OnApi == null) { await Repondre(s, 503, "application/json", Err("Application PC pas encore prête.")); return; }
 

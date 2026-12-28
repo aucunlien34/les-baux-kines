@@ -65,7 +65,7 @@ namespace LesBauxKines
         LanConfig cfg;
         TcpListener tcp;
         UdpClient udp;
-        Timer announceTimer;
+        Timer announceTimer, presenceTimer;
         string pin;
         DateTime pinUntil;
         int pinFails;
@@ -166,6 +166,8 @@ namespace LesBauxKines
             }
             catch (Exception ex) { if (ListenError == null) ListenError = "Découverte réseau impossible : " + ex.Message; }
             announceTimer = new Timer(_ => Announce(false), null, 500, 60000);
+            presenceDepuis = presenceTic = DateTime.UtcNow;
+            presenceTimer = new Timer(_ => { var x = Presence(); }, null, 2000, PresencePas);
             menageTimer = new Timer(_ => Menage(), null, 60000, 6 * 3600000);
         }
 
@@ -220,10 +222,92 @@ namespace LesBauxKines
             }
         }
 
+        // ---------------- Présence des PC associés ----------------
+        // Chaque PC associé est interrogé toutes les 15 s (/api/bonjour, connu de toutes les versions). Sans nouvelle depuis 45 s :
+        // « absent ». L'interface n'affiche rien tant que tous répondent.
+        const int PresencePas = 15000, PresenceMax = 45;
+        DateTime presenceDepuis, presenceTic;
+        int presenceEnCours;
+        string absentsVus = "";
+        readonly HashSet<string> absents = new HashSet<string>();
+        readonly Dictionary<string, DateTime> fermes = new Dictionary<string, DateTime>(); // fermés normalement (« BYE »)
+        // Dès 20 s de silence : un téléphone peut basculer avant que l'absence soit affichée
+        public bool UnAbsent { get { lock (gate) return cfg.Peers.Any(p => { LanSeen s; return fermes.ContainsKey(p.Id) || !seen.TryGetValue(p.Id, out s) || (DateTime.UtcNow - s.At).TotalSeconds > 20; }); } }
+
+        static async Task<bool> Bonjour(string addr, int port)
+        {
+            using (var c = new TcpClient())
+            {
+                try
+                {
+                    var conn = c.ConnectAsync(addr, port);
+                    if (await Task.WhenAny(conn, Task.Delay(4000)) != conn) { var _ = conn.ContinueWith(x => { var e = x.Exception; }); return false; }
+                    await conn;
+                    var s = c.GetStream();
+                    var q = Encoding.ASCII.GetBytes("GET /api/bonjour HTTP/1.1\r\nHost: " + addr + "\r\nConnection: close\r\n\r\n");
+                    await s.WriteAsync(q, 0, q.Length);
+                    var lecture = Task.Run(async () =>
+                    {
+                        var b = new byte[2048]; int n = 0, r;
+                        while (n < b.Length && (r = await s.ReadAsync(b, n, b.Length - n)) > 0) n += r;
+                        return Encoding.ASCII.GetString(b, 0, n);
+                    });
+                    if (await Task.WhenAny(lecture, Task.Delay(4000)) != lecture) { var _ = lecture.ContinueWith(x => { var e = x.Exception; }); return false; }
+                    return (await lecture).Contains("\"lbk\"");
+                }
+                catch { return false; }
+            }
+        }
+
+        async Task Presence()
+        {
+            if (stopped || Interlocked.Exchange(ref presenceEnCours, 1) == 1) return;
+            try
+            {
+                List<LanPeer> l;
+                lock (gate)
+                {
+                    // Sortie de veille : le silence vient de ce PC, on repart de zéro
+                    if ((DateTime.UtcNow - presenceTic).TotalSeconds > 60) presenceDepuis = DateTime.UtcNow;
+                    presenceTic = DateTime.UtcNow;
+                    l = cfg.Peers.ToList();
+                }
+                await Task.WhenAll(l.Select(async p =>
+                {
+                    string addr = p.Addr; int port = p.Port;
+                    lock (gate) { LanSeen s; if (seen.TryGetValue(p.Id, out s)) { addr = s.Addr; port = s.Port; } }
+                    if (string.IsNullOrEmpty(addr)) return;
+                    if (await Bonjour(addr, port == 0 ? 47812 : port)) lock (gate) { Vu(p, addr, port); fermes.Remove(p.Id); }
+                }));
+                var retours = new List<LanPeer>();
+                bool change;
+                lock (gate)
+                {
+                    foreach (var p in cfg.Peers)
+                    {
+                        LanSeen s;
+                        DateTime vu = seen.TryGetValue(p.Id, out s) && s.At > presenceDepuis ? s.At : presenceDepuis;
+                        bool absent = (DateTime.UtcNow - vu).TotalSeconds > PresenceMax;
+                        if (absent) absents.Add(p.Id); else if (absents.Remove(p.Id)) retours.Add(p);
+                    }
+                    absents.RemoveWhere(id => !cfg.Peers.Any(p => p.Id == id));
+                    string k = string.Join(",", absents.OrderBy(x => x));
+                    change = k != absentsVus;
+                    absentsVus = k;
+                }
+                if (change) Emit("lan:presence", new Dictionary<string, object> { { "absents", absentsVus } });
+                foreach (var p in retours) Emit("lan:hello", new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name } });
+            }
+            catch { }
+            finally { Interlocked.Exchange(ref presenceEnCours, 0); }
+        }
+
         // Fermeture de l'appli : libère les ports avant une éventuelle relance
         public void Stop()
         {
+            if (!stopped) Dire("BYE");
             stopped = true;
+            try { if (presenceTimer != null) presenceTimer.Dispose(); } catch { }
             try { if (retryTimer != null) retryTimer.Dispose(); } catch { }
             try { if (announceTimer != null) announceTimer.Dispose(); } catch { }
             try { if (menageTimer != null) menageTimer.Dispose(); } catch { }
@@ -231,11 +315,12 @@ namespace LesBauxKines
             try { if (udp != null) udp.Close(); } catch { }
         }
 
-        // Annonce : « LBK1|HELLO|id|nom|portTCP » ; « QUERY » demande aux autres de s'annoncer
-        public void Announce(bool query)
+        // Annonce : « LBK1|HELLO|id|nom|portTCP » ; « QUERY » demande aux autres de s'annoncer ; « BYE » : fermeture normale
+        public void Announce(bool query) { Dire(query ? "QUERY" : "HELLO"); }
+        void Dire(string quoi)
         {
             if (udp == null) return;
-            byte[] msg = Encoding.UTF8.GetBytes(Proto + "|" + (query ? "QUERY" : "HELLO") + "|" + cfg.Id + "|" + Name.Replace("|", " ") + "|" + tcpPort);
+            byte[] msg = Encoding.UTF8.GetBytes(Proto + "|" + quoi + "|" + cfg.Id + "|" + Name.Replace("|", " ") + "|" + tcpPort);
             foreach (var ep in Targets())
             {
                 try { udp.Send(msg, msg.Length, ep); } catch { }
@@ -295,10 +380,18 @@ namespace LesBauxKines
                     if (p.Length < 5 || p[0] != Proto || p[2] == cfg.Id) continue;
                     string addr = r.RemoteEndPoint.Address.ToString();
                     int port = int.Parse(p[4]);
+                    if (p[1] == "BYE")
+                    {
+                        // Affiché seulement s'il ne revient pas (une mise à jour ferme et rouvre l'appli)
+                        bool associe;
+                        lock (gate) { associe = cfg.Peers.Any(x => x.Id == p[2]); LanSeen v; if (associe && seen.TryGetValue(p[2], out v)) fermes[p[2]] = DateTime.UtcNow; }
+                        continue;
+                    }
                     bool nouveau;
                     lock (gate)
                     {
                         LanSeen s;
+                        fermes.Remove(p[2]);
                         nouveau = !seen.TryGetValue(p[2], out s) || (DateTime.UtcNow - s.At).TotalSeconds > 150 || s.Addr != addr;
                         seen[p[2]] = new LanSeen { Id = p[2], Name = p[3], Addr = addr, Port = port, At = DateTime.UtcNow };
                     }
@@ -324,8 +417,10 @@ namespace LesBauxKines
                 foreach (var p in cfg.Peers)
                 {
                     LanSeen s;
-                    bool online = seen.TryGetValue(p.Id, out s) && (DateTime.UtcNow - s.At).TotalSeconds < 150;
-                    peers.Add(new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "addr", p.Addr ?? "" }, { "online", online }, { "pairedAt", p.PairedAt ?? "" }, { "seenAt", s != null ? s.At.ToLocalTime().ToString("s") : "" } });
+                    bool online = seen.TryGetValue(p.Id, out s) && (DateTime.UtcNow - s.At).TotalSeconds < 150 && !absents.Contains(p.Id);
+                    DateTime parti;
+                    bool ferme = fermes.TryGetValue(p.Id, out parti);
+                    peers.Add(new Dictionary<string, object> { { "id", p.Id }, { "name", p.Name }, { "addr", p.Addr ?? "" }, { "online", online }, { "pairedAt", p.PairedAt ?? "" }, { "seenAt", s != null ? s.At.ToLocalTime().ToString("s") : "" }, { "absent", absents.Contains(p.Id) }, { "fermeA", ferme ? parti.ToLocalTime().ToString("s") : "" } });
                 }
                 foreach (var s in seen.Values)
                 {
@@ -335,7 +430,7 @@ namespace LesBauxKines
             }
             bool pairing = pin != null && DateTime.UtcNow < pinUntil;
             return new Dictionary<string, object> {
-                { "id", cfg.Id }, { "name", Name }, { "port", tcpPort }, { "addresses", LocalAddresses() },
+                { "id", cfg.Id }, { "name", Name }, { "port", tcpPort }, { "addresses", LocalAddresses() }, { "hotes", MobileServer.Adresses(false).Select(a => a + ":" + tcpPort).ToArray() },
                 { "listenError", ListenError ?? "" }, { "listenBusy", ListenBusy }, { "tcpPort", tcpPort }, { "udpPort", udpPort }, { "peers", peers }, { "others", others },
                 { "pin", pairing ? pin : "" },
             };
@@ -373,7 +468,7 @@ namespace LesBauxKines
 
         public void Unpair(string id)
         {
-            lock (gate) cfg.Peers.RemoveAll(p => p.Id == id);
+            lock (gate) { cfg.Peers.RemoveAll(p => p.Id == id); absents.Remove(id); fermes.Remove(id); absentsVus = string.Join(",", absents.OrderBy(x => x)); }
             Save();
         }
 

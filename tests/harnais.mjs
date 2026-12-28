@@ -22,8 +22,11 @@ process.chdir(BASE);
 // Ports de la suite précédente : libérés un instant après sa fin
 const occupes = () => execSync('netstat -ano -p TCP').toString().split('\n').filter((x) => /LISTENING/i.test(x) && [PORT, PORT_PC, PORT_TEL].some((n) => new RegExp(':' + n + '\\s').test(x)));
 for (let i = 0; occupes().length; i++) { if (i > 40) { console.log('ÉCHEC port occupé : ' + occupes().join(' ').trim()); process.exit(1); } await sleep(500); }
-const p = spawn(EXE, [], { env: { ...process.env, LBK_DATA_DIR: OUT, LBK_DESKTOP_DIR: path.join(OUT, 'Bureau'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT_PC}`, LBK_LAN_TCP: String(PORT), LBK_LAN_UDP: String(PORT - 1), LBK_LAN_ANNOUNCE: '127.0.0.1:48999' } });
-const tuer = (pid) => { try { execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore' }); } catch { /* déjà fermé */ } };
+// Un PC de test ; une suite peut en lancer un second (deux-pc) avec d'autres valeurs
+export const lancerPc = (plus = {}) => spawn(EXE, [], { env: { ...process.env, LBK_DATA_DIR: OUT, LBK_DESKTOP_DIR: path.join(OUT, 'Bureau'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT_PC}`, LBK_LAN_TCP: String(PORT), LBK_LAN_UDP: String(PORT - 1), LBK_LAN_ANNOUNCE: '127.0.0.1:48999', ...JSON.parse(process.env.LBK_PC || '{}'), ...plus } });
+const p = lancerPc();
+export const premier = p, aFermer = []; // autres programmes à fermer à la fin
+export const tuer = (pid) => { try { execSync(`taskkill /F /T /PID ${pid}`, { stdio: 'ignore' }); } catch { /* déjà fermé */ } };
 // Edge se relance lui-même : le téléphone simulé est retrouvé par son port, ou par son dossier s'il n'a pas fini de démarrer
 const fermerEdge = () => {
   const q = (execSync('netstat -ano -p TCP').toString().match(new RegExp('127\\.0\\.0\\.1:' + PORT_TEL + '\\s+\\S+\\s+LISTENING\\s+(\\d+)', 'i')) || [])[1];
@@ -31,7 +34,7 @@ const fermerEdge = () => {
   if (!fs.existsSync(path.join(OUT, 'edge'))) return;
   try { for (const x of execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${path.join(OUT, 'edge')}*' } | ForEach-Object { $_.ProcessId }`]).toString().split(/\s+/).filter(Boolean)) tuer(x); } catch { /* rien à fermer */ }
 };
-export const fin = (c) => { tuer(p.pid); fermerEdge(); process.exit(c); };
+export const fin = (c) => { for (const x of [p, ...aFermer]) if (x.exitCode === null) tuer(x.pid); fermerEdge(); process.exit(c); };
 setTimeout(() => { console.log('ÉCHEC délai dépassé'); fin(1); }, Number(process.env.DELAI) || 290000);
 process.on('uncaughtException', (e) => { console.log('ÉCHEC plantage de la suite : ' + e.message + ' ' + (String(e.stack).match(/suites[^)\n]*/) || [''])[0]); fin(1); });
 

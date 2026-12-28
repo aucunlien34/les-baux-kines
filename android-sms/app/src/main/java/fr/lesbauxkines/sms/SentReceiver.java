@@ -44,6 +44,7 @@ public class SentReceiver extends BroadcastReceiver {
                     case SmsManager.RESULT_ERROR_LIMIT_EXCEEDED: erreur = "trop de SMS d'un coup (limite d'Android)"; break;
                     default: erreur = "échec d'envoi (code " + code + ")";
                 }
+                Envoi.oublierParti(c, i.getStringExtra("cle"));
                 corps.put("action", "rappelSmsEchec").put("id", id).put("erreur", erreur);
                 Config.journal(c, "✗ ÉCHEC " + i.getStringExtra("patient") + " : " + erreur);
             }

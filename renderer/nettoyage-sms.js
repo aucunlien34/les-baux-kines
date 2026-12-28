@@ -29,7 +29,7 @@ function nsEtat() {
   if (d.etat === 'refus') return `<span class="rp-h-et efface">Refusé sur le téléphone, le ${esc(quand(d.fini))}</span>`;
   if (d.etat === 'echec') return '<span class="rp-h-et echec">Le téléphone n’a pas pu effacer</span>';
   if (!nsPourAppli()) return '';
-  return `<span class="rp-h-et cours">${d.etat === 'attente' ? 'À confirmer sur le téléphone : touchez la notification' : RPX.reliee ? 'Demande envoyée au téléphone' : 'Le téléphone recevra la demande à son retour'}</span> <button type="button" class="link-btn small" data-nsx>Annuler</button>`;
+  return `<span class="rp-h-et cours">${d.etat === 'attente' ? 'À confirmer sur le téléphone : touchez la notification' : rpReliee() ? 'Demande envoyée au téléphone' : 'Le téléphone recevra la demande à son retour'}</span> <button type="button" class="link-btn small" data-nsx>Annuler</button>`;
 }
 function nsMonter(box) {
   box.innerHTML = `<div class="ns-bloc" data-auto><b>${ico('corbeille', 17)} Nettoyer les SMS du téléphone</b>
@@ -49,6 +49,8 @@ function nsMonter(box) {
   c.onchange = () => { $('[data-nsdb]', box).hidden = c.value !== 'date'; };
   $('[data-nsok]', box).onclick = async () => {
     if (c.value === 'date' && !d.value) return toast('Choisissez la date.', 'err');
+    const la = rpAilleurs();
+    if (la) return toast(`Le téléphone des SMS est relié à ${la.nom} : nettoyez depuis ce PC.`, 'err');
     const v = RPX.smsApp && (RPX.smsApp.version || '1.2');
     if (v && versionAvant(v, NS_VERSION)) return toast(`L’appli SMS du téléphone doit d’abord être mise à jour (version ${v} installée, ${NS_VERSION} nécessaire).`, 'err');
     const lib = c.value === 'tous' ? 'Tous les SMS envoyés par l’appli' : `Les SMS envoyés par l’appli avant le <b>${esc(D.fr(c.value === 'date' ? d.value : D.addDays(D.today(), -Number(c.value))))}</b>`;

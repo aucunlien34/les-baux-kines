@@ -71,8 +71,8 @@ const aiNbSms = (t) => (t.length <= 160 ? 1 : Math.ceil(t.length / 153));
 
 function aiAvertissements(o, groupes) {
   const l = [], c = rpCompte(), nSms = groupes.filter((g) => g.canal === 'sms').length;
-  const vu = RPX.reliee || (RPX.smsApp && Date.now() - Date.parse(RPX.smsApp.vu) < 20 * 60000);
-  if (nSms && !vu) l.push('Le téléphone SMS du cabinet n’est pas relié à ce PC : les SMS partiront dès son retour.');
+  const vu = rpReliee() || (RPX.smsApp && Date.now() - Date.parse(RPX.smsApp.vu) < 20 * 60000);
+  if (nSms && !vu) l.push('Le téléphone SMS du cabinet n’est pas relié : les SMS partiront dès son retour.');
   if (nSms > 30) l.push(`${nSms} SMS à envoyer : ils partent par groupes de 15, et Android peut demander une confirmation sur le téléphone du cabinet.`);
   if (groupes.some((g) => g.p && !rpMobile(g.p) && rpMailOk(g.p.email)) && !(c.host && c.from)) l.push('L’envoi d’e-mails n’est pas réglé sur ce PC (Rappels › Réglages) : les patients sans portable sont à appeler.');
   const jour = [...new Set(groupes.flatMap((g) => g.rdvs.map((r) => r.date)))].sort().find((d) => (agAbsence(o.prat, d) || {}).remplace);

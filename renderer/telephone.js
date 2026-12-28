@@ -112,7 +112,7 @@ async function etatMobile(d = {}) {
   const agenda = AG ? { aujourdhui: jmNb(''), parKine: Object.fromEntries(agPraticiens().map((t) => [t.id, jmNb(t.id)])), ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length } : {}) } : null;
   const tel = telFiche(d.telephoneId);
   // Toutes les adresses où joindre un PC du cabinet (l'appli hébergée essaie chacune)
-  const hotes = [...new Set([...(d.hotes || []), ...pairs.map((p) => p.addr && (/:\d+$/.test(p.addr) ? p.addr : p.addr + ':' + ((S.lan && S.lan.port) || 47812)))].filter(Boolean))];
+  const hotes = [...new Set([...(d.hotes || []), ...pcHotes()])];
   return { hotes, tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
 }
 

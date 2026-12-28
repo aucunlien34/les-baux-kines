@@ -22,7 +22,8 @@ import org.json.JSONObject;
  */
 public class Liaison extends Service {
     static final String CANAL = "liaison";
-    static final int NOTIF = 4202, ATTENTE_S = 240;
+    // Plusieurs PC : attentes courtes, pour s'apercevoir en moins d'une minute qu'un PC s'est arrêté net (il ne prévient pas)
+    static final int NOTIF = 4202, ATTENTE_S = 240, ATTENTE_RELAIS_S = 30;
     static volatile boolean connecte = false;
     private final Object pause = new Object();
     private volatile boolean fin = false;
@@ -66,7 +67,7 @@ public class Liaison extends Service {
         long vu = 0, attente = 5000;
         while (!fin) {
             try {
-                JSONObject r = Api.attendre(app, vu, ATTENTE_S);
+                JSONObject r = Api.attendre(app, vu, Config.adresses(app).contains(",") ? ATTENTE_RELAIS_S : ATTENTE_S);
                 attente = 5000;
                 changer(true);
                 long n = r.optLong("n", vu);

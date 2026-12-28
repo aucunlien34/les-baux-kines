@@ -183,6 +183,41 @@ async function fusionner(remote) {
 const lanPeers = () => (S.lan && S.lan.peers) || [];
 const syncActive = () => !!(S.data && (S.data.settings.syncDir || lanPeers().length));
 
+// ---------------- Reprise d'un PC par l'autre ----------------
+// Joint à chaque synchronisation : adresses de ce PC (données aux téléphones, qui basculent seuls) et état du téléphone des SMS ici.
+// Gardé sur ce PC : les adresses de l'autre servent encore quand il est en panne.
+const PC_CLE = 'lbk-pcs';
+const pcConnus = () => { try { return JSON.parse(localStorage.getItem(PC_CLE) || '{}'); } catch { return {}; } };
+const pcMoi = () => ({ id: (S.lan && S.lan.id) || '', hotes: (S.lan && S.lan.hotes) || [], sms: typeof rpEtatPartage === 'function' ? rpEtatPartage() : null });
+function pcNoter(x) {
+  if (!x || !x.id) return;
+  const t = pcConnus();
+  t[x.id] = { hotes: (Array.isArray(x.hotes) ? x.hotes : []).map(String).slice(0, 6), sms: x.sms || null, le: Date.now() };
+  localStorage.setItem(PC_CLE, JSON.stringify(t));
+}
+// Adresses des PC associés, sans celles de ce PC
+function pcHotes() {
+  const t = pcConnus(), port = (S.lan && S.lan.port) || 47812, l = [];
+  for (const p of lanPeers()) { if (t[p.id]) l.push(...t[p.id].hotes); if (p.addr && !(t[p.id] && t[p.id].hotes.length)) l.push(/:\d+$/.test(p.addr) ? p.addr : p.addr + ':' + port); }
+  return [...new Set(l)].filter((h) => !((S.lan && S.lan.hotes) || []).includes(h));
+}
+// Rien à l'écran tant que tous les PC répondent. Une notification si l'un disparaît sans avoir été fermé.
+const PC_DITS = new Set();
+const pcAbsents = () => lanPeers().filter((p) => p.absent);
+async function pcPresence() {
+  await majLanStatus();
+  const l = pcAbsents();
+  for (const id of [...PC_DITS]) if (!l.some((p) => p.id === id)) PC_DITS.delete(id);
+  for (const p of l) {
+    if (PC_DITS.has(p.id)) continue;
+    PC_DITS.add(p.id);
+    if (!p.fermeA && p.seenAt) api.notifier(pcSeul() ? 'Ce PC n’est plus sur le réseau' : `${p.name} ne répond plus`, `Dernier contact à ${heure(new Date(p.seenAt))}.${pcSeul() ? ' Vérifiez le câble ou le Wi-Fi.' : ' Ce PC prend le relais.'}`, true).catch(() => {});
+  }
+  renderSyncBadge();
+  if (S.view === 'parametres') renderSyncSection();
+}
+const pcSeul = () => !!(S.lan && S.lan.hotes && !S.lan.hotes.length);
+
 // Avertissement quand ce PC ne peut pas recevoir (téléphones, appli SMS, autres PC). '' si tout va bien.
 function avertEcouteHTML(st) {
   if (!st || !st.listenError) return '';
@@ -217,7 +252,9 @@ async function syncPC(peer) {
   const part = syncPart(S.data);
   const pq = agendaPaquet(peer.id);
   if (pq) part.agenda = pq;
+  part.pc = pcMoi();
   const rep = JSON.parse(await api.lanSync(peer.id, JSON.stringify(part)));
+  pcNoter(rep.pc);
   const agRecu = rep.agenda ? agendaRecevoir(peer.id, rep.agenda) : false;
   return (await fusionner(rep)) || agRecu;
 }
@@ -248,7 +285,8 @@ async function synchroniser({ manuel = false } = {}) {
       S.syncPeers[peer.id] = { ok: true, at: new Date() };
     } catch (e) {
       S.syncPeers[peer.id] = { ok: false, at: new Date(), error: e.message };
-      if (!peer.online) horsLigne.push(peer.name); else erreurs.push(`${peer.name} : ${e.message}`);
+      // PC qui vient de s'arrêter : la surveillance (pcPresence) le dira s'il ne revient pas
+      if (!peer.online || (/injoignable/.test(e.message) && !/délai dépassé|associé|prête|à temps/.test(e.message))) horsLigne.push(peer.name); else erreurs.push(`${peer.name} : ${e.message}`);
     }
   }
   S.sync = { ok: reussis > 0 && !erreurs.length, at: new Date(), error: erreurs.join(' ; '), recu, horsLigne, reussis };
@@ -285,12 +323,14 @@ function syncStatusHTML() {
 function renderSyncBadge() {
   const b = $('#syncBadge');
   if (!b) return;
-  b.hidden = !syncActive();
+  const s = S.sync || {}, abs = pcAbsents(), quand = (p) => { const t = p.fermeA || p.seenAt; return t ? `${p.fermeA ? 'Fermé' : 'Dernier contact'} ${t.slice(0, 10) === D.today() ? '' : 'le ' + D.fr(t.slice(0, 10)).slice(0, 5) + ' '}à ${heure(new Date(t))}` : 'Pas vu depuis l’ouverture de ce PC'; };
+  // Un essai en cours garde l'alerte précédente affichée
+  if (s.busy && !abs.length) return;
+  b.hidden = !syncActive() || (!abs.length && s.ok !== false);
   if (b.hidden) return;
-  const s = S.sync || {};
-  b.className = 'sync-badge' + (s.busy ? ' busy' : s.ok === false ? ' ko' : '');
-  b.textContent = s.busy ? '⟳ Synchro…' : s.ok === false ? '⚠ Synchro impossible' : s.ok === null ? '⟳ Autre PC hors ligne' : s.at ? `⟳ Synchro ${heure(s.at)}` : '⟳ Synchro';
-  b.title = s.ok === false ? `${s.error}\nCliquez pour réessayer.` : 'Cliquez pour synchroniser maintenant.';
+  b.className = 'sync-badge ko';
+  b.textContent = pcSeul() && abs.length ? '⚠ Ce PC n’est plus sur le réseau' : abs.length ? `⚠ ${abs.map((p) => p.name).join(', ')} ${abs.length > 1 ? 'absents' : abs[0].fermeA ? 'fermé' : 'ne répond pas'}` : '⚠ Synchro impossible';
+  b.title = (abs.length ? abs.map((p) => `${p.name} : ${quand(p).toLowerCase()}`).join('\n') : s.error) + '\nCliquez pour réessayer.';
 }
 
 // --------------------------------------------------------------------
@@ -474,11 +514,13 @@ function demarrerSync() {
     try {
       syncStamp();
       const msg = JSON.parse(payload);
+      pcNoter(msg.pc);
       const de = msg.agenda && msg.agenda.de;
       const agRecu = de ? agendaRecevoir(de, msg.agenda) : false;
       const recu = (await fusionner(msg)) || agRecu;
       const rep = syncPart(S.data);
       if (de) { const pq = agendaPaquet(de); if (pq) rep.agenda = pq; }
+      rep.pc = pcMoi();
       await api.lanReply(req, JSON.stringify(rep));
       S.sync = { ok: true, at: new Date(), error: '', recu, horsLigne: [], reussis: 1 };
       renderSyncBadge();
@@ -487,6 +529,7 @@ function demarrerSync() {
   });
   // Un PC associé vient d'apparaître sur le réseau
   window.addEventListener('lbk:lan:hello', () => synchroniser());
+  window.addEventListener('lbk:lan:presence', () => pcPresence().catch(() => {}));
   window.addEventListener('lbk:lan:pairfail', (e) => toast('Association annulée : ' + e.detail.reason, 'err'));
   majLanStatus().then(() => { renderSyncBadge(); synchroniser(); });
   setInterval(() => synchroniser(), 120000);

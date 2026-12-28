@@ -49,9 +49,9 @@ async function accesLocal() {
   return 'inconnu';
 }
 const parQuoi = () => (!HEB || !S.base ? '' : /^http:\/\/100\./.test(S.base) ? ' · Tailscale' : ' · Wi-Fi du cabinet');
-// Première adresse du PC qui répond (revérifiée après 15 s, ou quand le réseau change)
+// Première adresse d'un PC du cabinet qui répond (revérifiée après 3 s : si un PC tombe en panne, l'autre prend le relais)
 function trouverPc() {
-  if (S.base && Date.now() - S.baseLe < 15000) return Promise.resolve(S.base);
+  if (S.base && Date.now() - S.baseLe < 3000) return Promise.resolve(S.base);
   if (!S.recherche) S.recherche = chercherPc().finally(() => { S.recherche = null; });
   return S.recherche;
 }
@@ -97,17 +97,21 @@ function oublierJeton() {
 async function api(chemin, opts = {}) {
   let r;
   const base = HEB ? await trouverPc() : '';
+  // PC qui s'éteint pendant la demande : sans limite, le navigateur attendrait plusieurs minutes (le PC répond toujours en moins de 45 s)
+  const stop = new AbortController(), fin = chemin === '/api/scan' ? 0 : setTimeout(() => stop.abort(), opts.method ? 50000 : 25000);
   try {
-    r = await fetch(base + chemin, { ...opts, ...(HEB ? { targetAddressSpace: 'local', cache: 'no-store' } : {}), headers: { 'Content-Type': 'application/json', 'X-LBK-Token': jeton(), ...(opts.headers || {}) } });
+    r = await fetch(base + chemin, { signal: stop.signal, ...opts, ...(HEB ? { targetAddressSpace: 'local', cache: 'no-store' } : {}), headers: { 'Content-Type': 'application/json', 'X-LBK-Token': jeton(), ...(opts.headers || {}) } });
     if (HEB) S.baseLe = Date.now();
   } catch {
     S.base = '';
     // Lecture seule : nouvel essai par une autre adresse. Un enregistrement n'est jamais renvoyé tout seul (il a pu arriver).
-    if (HEB && !opts.method && !opts.essai) return api(chemin, { ...opts, essai: 1 });
+    if (HEB && (!opts.method || opts.lecture) && !opts.essai) return api(chemin, { ...opts, essai: 1 });
     throw Object.assign(new Error('PC injoignable'), { reseau: true });
-  }
+  } finally { clearTimeout(fin); }
   let d = {};
   try { d = await r.json(); } catch {}
+  // Associé à un PC absent, pas encore connu de celui-ci : l'association est gardée
+  if (r.status === 401 && d.pcAbsent) throw new Error('Ce PC ne connaît pas encore ce téléphone. Rallumez l’autre PC du cabinet.');
   if (r.status === 401) throw Object.assign(new Error(d.err || 'Téléphone non associé'), { nonAssocie: true });
   if (HEB && /inconnue\.$/.test(d.err || '')) throw new Error('Mettez à jour Les Baux Kinés sur le PC.');
   if (!r.ok || d.err) throw new Error(d.err || 'Erreur ' + r.status);
@@ -442,6 +446,7 @@ function ecranInjoignable(e) {
       <li>Au cabinet : le téléphone doit être connecté au <b>Wi-Fi du cabinet</b>.</li>
       <li>Ailleurs (4G/5G, domicile) : l’appli <b>Tailscale</b> doit être activée sur le téléphone.</li>
       <li><b>Les Baux Kinés</b> doit être ouvert sur un des PC du cabinet.</li></ul></div>` : ''}
+    ${e.reseau && !HEB ? lireHotes().filter((h) => h !== location.host && !/^100\./.test(h)).slice(0, 3).map((h) => `<a class="btn large" data-autre href="http://${esc(h)}/?k=${encodeURIComponent(jeton())}">Essayer ${esc(h.replace(/:\d+$/, ''))}</a>`).join('') : ''}
     ${e.reseau && lienTailscale() ? `<a class="btn primary large" id="viaTs" href="${esc(lienTailscale())}">Se connecter par Tailscale</a>` : ''}
     ${e.reseau && e.acces !== 'denied' && aTailscale() ? boutonTailscale() : ''}
     <button class="btn large" id="reessayer">Réessayer maintenant</button>`;
@@ -1187,8 +1192,10 @@ const heureMnt = () => { const d = new Date(); return String(d.getHours()).padSt
 const A_ = { date: null, prat: '', jour: null, rev: '' };
 const AG_PRAT = 'lbk-ag-prat', AG_MOI = 'lbk-moi';
 try { A_.prat = localStorage.getItem(AG_PRAT) || ''; } catch {}
+// Demandes sans effet sur les données : refaites sur l'autre PC si celui-ci vient de tomber
+const LECTURES = new Set(['jour', 'patients', 'patient', 'rdv', 'creneaux', 'creneauxInit', 'msgListe', 'msgConv', 'msgParticipants', 'rappelsSms', 'rappelsHistorique', 'listeTexte', 'absListe', 'absSuivi', 'absPrevoir']);
 async function agApi(corps) {
-  const r = await api('/api/agenda', { method: 'POST', body: JSON.stringify(corps) });
+  const r = await api('/api/agenda', { lecture: LECTURES.has(corps.action), method: 'POST', body: JSON.stringify(corps) });
   // PC mis à jour pendant que l'appli était ouverte : rechargée dès qu'aucune saisie n'est en cours
   const haut = S.pile.length ? S.pile[S.pile.length - 1][0] : null;
   if (r && r.versionPc && S.version && r.versionPc !== S.version && !S.pages.length && [accueil, ecranAgenda, ecranMessagerie, ecranRappelsSms].includes(haut)) location.reload();

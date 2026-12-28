@@ -672,7 +672,8 @@ function agSeancesDecoupees(prat, date) {
 function agRappelAZero(r, avant) {
   if (avant === r.date + r.heure) return;
   hiGarderRappels(r, avant);
-  for (const k of ['rappelMail', 'rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais']) delete r[k];
+  if (r.rappelSms) r.rappelTour = (Number(r.rappelTour) || 0) + 1; // l'appli SMS n'envoie jamais deux fois le même tour
+  for (const k of ['rappelMail', 'rappelSms', 'rappelSmsRef', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais']) delete r[k];
 }
 // Tous les problèmes d'un rendez-vous (pour les séries et les reports) : [] si aucun
 function agProblemes(x) {

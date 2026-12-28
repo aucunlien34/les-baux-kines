@@ -10,6 +10,8 @@ node tests/lancer.mjs complete                                  # toutes les sui
 node tests/lancer.mjs prise-rdv dispos                          # au choix
 ```
 
+`node tests/stress.mjs [pannes] [sms]` : deux PC, pannes nettes à répétition pendant l'envoi de SMS (environ 8 minutes, à lancer seul).
+
 Dossier de travail : `LBK_TESTS` (par défaut `%TEMP%\lbk-tests`). Résultats dans `resultats\`, copies d'écran dans un dossier par suite.
 
 ## Protocole
@@ -30,7 +32,7 @@ Dossier de travail : `LBK_TESTS` (par défaut `%TEMP%\lbk-tests`). Résultats da
    Dans une suite : `PORT` (appli) et `PORT_TEL` (téléphone simulé) de `harnais.mjs`, jamais de numéro en dur.
 6. La nuit (18 h à 8 h), l'application testée croit qu'il est 10 h 30. `LBK_HEURE=reelle` garde l'heure de l'ordinateur.
 
-Dernière campagne complète : 2.16.0, le 27/12/2026 (mode d’emploi non refait).
+Dernière campagne complète : 2.23.0, le 28/12/2026 (avec stress test et mode d’emploi refait).
 
 Limite connue : la base fictive va du 23/11/2026 au 13/02/2027 et des suites citent ces dates. À décaler avant fin janvier 2027.
 

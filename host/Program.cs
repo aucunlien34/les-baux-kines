@@ -347,6 +347,7 @@ namespace LesBauxKines
             mobile.Emit = PostEvent;
             mobile.OnApi = (route, data) => AttendreInterface("mobile:request", new Dictionary<string, object> { { "route", route }, { "data", data } }, "Le PC n'a pas répondu à temps.");
             lan.Mobile = mobile;
+            mobile.PcAbsent = () => lan.UnAbsent;
             lan.Start();
             // Nom fixe « baux-kines.local » (en test : seulement si LBK_MDNS_NAME est indiqué)
             string nomMdns = Environment.GetEnvironmentVariable("LBK_MDNS_NAME") ?? (Environment.GetEnvironmentVariable("LBK_DATA_DIR") == null ? "baux-kines" : null);
