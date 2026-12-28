@@ -188,12 +188,13 @@ const syncActive = () => !!(S.data && (S.data.settings.syncDir || lanPeers().len
 // Gardé sur ce PC : les adresses de l'autre servent encore quand il est en panne.
 const PC_CLE = 'lbk-pcs';
 const pcConnus = () => { try { return JSON.parse(localStorage.getItem(PC_CLE) || '{}'); } catch { return {}; } };
-const pcMoi = () => ({ id: (S.lan && S.lan.id) || '', hotes: (S.lan && S.lan.hotes) || [], sms: typeof rpEtatPartage === 'function' ? rpEtatPartage() : null });
+const pcMoi = () => ({ id: (S.lan && S.lan.id) || '', hotes: (S.lan && S.lan.hotes) || [], sms: typeof rpEtatPartage === 'function' ? rpEtatPartage() : null, mail: mpcEtat() });
 function pcNoter(x) {
   if (!x || !x.id) return;
   const t = pcConnus();
   t[x.id] = { hotes: (Array.isArray(x.hotes) ? x.hotes : []).map(String).slice(0, 6), sms: x.sms || null, le: Date.now() };
   localStorage.setItem(PC_CLE, JSON.stringify(t));
+  mpcRecevoir(x.id, x.mail);
 }
 // Adresses des PC associés, sans celles de ce PC
 function pcHotes() {
@@ -211,7 +212,7 @@ async function pcPresence() {
   for (const p of l) {
     if (PC_DITS.has(p.id)) continue;
     PC_DITS.add(p.id);
-    if (!p.fermeA && p.seenAt) api.notifier(pcSeul() ? 'Ce PC n’est plus sur le réseau' : `${p.name} ne répond plus`, `Dernier contact à ${heure(new Date(p.seenAt))}.${pcSeul() ? ' Vérifiez le câble ou le Wi-Fi.' : ' Ce PC prend le relais.'}`, true).catch(() => {});
+    if (!p.fermeA && p.seenAt) api.notifier(pcSeul() ? 'Ce PC n’est plus sur le réseau' : `${p.name} ne répond plus`, `Dernier contact à ${heure(new Date(p.seenAt))}.${pcSeul() ? ' Vérifiez le câble ou le Wi-Fi.' : (mpcAutre() || {}).id === p.id ? ' Ce PC prend le relais, sauf pour les e-mails.' : ' Ce PC prend le relais.'}`, true).catch(() => {});
   }
   renderSyncBadge();
   if (S.view === 'parametres') renderSyncSection();
@@ -270,6 +271,7 @@ async function synchroniser({ manuel = false } = {}) {
   }
   if (SYNC.busy) { SYNC.again = true; return; }
   SYNC.busy = true;
+  await mpcPreparer().catch(() => {});
   S.sync = { ...(S.sync || {}), busy: true };
   S.syncPeers = S.syncPeers || {};
   renderSyncBadge();
@@ -305,8 +307,11 @@ async function synchroniser({ manuel = false } = {}) {
 // Après une modification : synchronisation quelques secondes plus tard (regroupe les saisies rapprochées)
 function planSync() {
   if (!syncActive()) return;
+  // Des changements sans pause (rappels envoyés à la suite) ne retardent pas la synchronisation de plus de 4 secondes
+  const t = Date.now();
+  if (!SYNC.depuis) SYNC.depuis = t;
   clearTimeout(SYNC.timer);
-  SYNC.timer = setTimeout(() => synchroniser(), 1500);
+  SYNC.timer = setTimeout(() => { SYNC.depuis = 0; synchroniser(); }, Math.min(1500, Math.max(0, SYNC.depuis + 4000 - t)));
 }
 
 const heure = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -512,6 +517,7 @@ function demarrerSync() {
   window.addEventListener('lbk:lan:incoming', async (e) => {
     const { req, payload } = e.detail;
     try {
+      await mpcPreparer().catch(() => {});
       syncStamp();
       const msg = JSON.parse(payload);
       pcNoter(msg.pc);

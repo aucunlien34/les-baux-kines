@@ -276,7 +276,7 @@ namespace LesBauxKines
             try
             {
                 // Fenêtre cachée dans la zone de notification : pas de ralentissement des minuteries de la page
-                var opts = new CoreWebView2EnvironmentOptions("--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
+                var opts = new CoreWebView2EnvironmentOptions("--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required");
                 var env = await CoreWebView2Environment.CreateAsync(null, udf, opts);
                 await web.EnsureCoreWebView2Async(env);
                 await pdfWeb.EnsureCoreWebView2Async(env);
@@ -342,6 +342,17 @@ namespace LesBauxKines
             lan.OnFichier = RecevoirFichier;
             lan.DossierReception = Bureau; // Passe-plat : fichiers reçus posés sur le Bureau
             lan.OnIncoming = (payload) => AttendreInterface("lan:incoming", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
+            // E-mails : envoyés par un seul PC du cabinet ; compte et mot de passe recopiés sur les PC associés
+            lan.OnMail = (payload) => json.Serialize(EnvoyerMail(json.Deserialize<Dictionary<string, object>>(payload)));
+            lan.OnCompte = async (payload) =>
+            {
+                var d = json.Deserialize<Dictionary<string, object>>(payload);
+                string mdp = Str(d, "mdp");
+                d.Remove("mdp");
+                string r = await AttendreInterface("lan:compte", new Dictionary<string, object> { { "payload", json.Serialize(d) } }, "L'autre PC n'a pas répondu à temps.");
+                if (r == "oui") EcrireSecret("smtp", mdp);
+                return r;
+            };
             // Appli mobile : servie sur le même port que la synchronisation
             mobile = new MobileServer(dataDir, Path.Combine(appDir, "mobile"), lan.TcpPort);
             mobile.Emit = PostEvent;
@@ -705,6 +716,14 @@ namespace LesBauxKines
                 }
                 case "lan:unpair": lan.Unpair(Str(args, "id")); return true;
                 case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));
+                case "lan:mail":
+                    return json.Deserialize<Dictionary<string, object>>(await lan.ConfierMail(Str(args, "id"), json.Serialize(((Dictionary<string, object>)args)["mail"])));
+                case "lan:compte":
+                {
+                    var dc = new Dictionary<string, object>((Dictionary<string, object>)((Dictionary<string, object>)args)["compte"]);
+                    dc["mdp"] = LireSecret("smtp") ?? "";
+                    return await lan.EnvoyerCompte(Str(args, "id"), json.Serialize(dc));
+                }
                 case "lan:reply":
                 {
                     int req = Convert.ToInt32(((Dictionary<string, object>)args)["req"]);
@@ -998,6 +1017,93 @@ namespace LesBauxKines
             catch { return null; }
         }
 
+        // Envoi par l'API d'un service : Brevo, Resend ou Mailjet (clé dans le secret « smtp » ; Mailjet : clé publique dans « user »)
+        Dictionary<string, object> EnvoyerMailApi(Dictionary<string, object> a)
+        {
+            string service = Str(a, "service"), from = Str(a, "from"), nom = Str(a, "fromNom") ?? "", to = Str(a, "to"), sujet = Str(a, "sujet") ?? "", texte = Str(a, "corps") ?? "", cle = LireSecret("smtp");
+            if (string.IsNullOrEmpty(cle)) throw new Exception("Clé API non enregistrée.");
+            string url; object corps;
+            if (service == "brevo")
+            {
+                url = "https://api.brevo.com/v3/smtp/email";
+                var de = new Dictionary<string, object> { { "email", from } };
+                if (nom != "") de["name"] = nom.Length > 70 ? nom.Substring(0, 70) : nom;
+                corps = new Dictionary<string, object> { { "sender", de }, { "to", new[] { new Dictionary<string, object> { { "email", to } } } }, { "subject", sujet }, { "textContent", texte } };
+            }
+            else if (service == "resend")
+            {
+                url = "https://api.resend.com/emails";
+                string n = nom.Replace("\"", "").Replace("<", "").Replace(">", "");
+                corps = new Dictionary<string, object> { { "from", n == "" ? from : "\"" + n + "\" <" + from + ">" }, { "to", new[] { to } }, { "subject", sujet }, { "text", texte } };
+            }
+            else if (service == "mailjet")
+            {
+                url = "https://api.mailjet.com/v3.1/send";
+                var de = new Dictionary<string, object> { { "Email", from } };
+                if (nom != "") de["Name"] = nom;
+                corps = new Dictionary<string, object> { { "Messages", new[] { new Dictionary<string, object> { { "From", de }, { "To", new[] { new Dictionary<string, object> { { "Email", to } } } }, { "Subject", sujet }, { "TextPart", texte } } } } };
+            }
+            else throw new Exception("Service d'envoi inconnu : " + service);
+            string essai = Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null ? Environment.GetEnvironmentVariable("LBK_MAIL_API") : null; // tests
+            if (!string.IsNullOrEmpty(essai)) url = essai + new Uri(url).AbsolutePath;
+            byte[] b = Encoding.UTF8.GetBytes(json.Serialize(corps));
+            string reference = Guid.NewGuid().ToString("N");
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+            for (int i = 0; ; i++)
+            {
+                int code = 0; string rep = "";
+                try
+                {
+                    var r = (HttpWebRequest)WebRequest.Create(url);
+                    r.Method = "POST"; r.Timeout = 30000; r.ReadWriteTimeout = 30000; r.AllowAutoRedirect = false; r.ServicePoint.Expect100Continue = false;
+                    r.ContentType = "application/json"; r.Accept = "application/json"; r.UserAgent = "LesBauxKines/" + AppVersion.Value;
+                    if (service == "brevo") r.Headers["api-key"] = cle;
+                    else if (service == "resend") { r.Headers["Authorization"] = "Bearer " + cle; r.Headers["Idempotency-Key"] = reference; }
+                    else r.Headers["Authorization"] = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes((Str(a, "user") ?? "") + ":" + cle));
+                    r.ContentLength = b.Length;
+                    using (var s = r.GetRequestStream()) s.Write(b, 0, b.Length);
+                    using (var x = (HttpWebResponse)r.GetResponse()) { code = (int)x.StatusCode; rep = LireReponse(x); }
+                }
+                catch (WebException e)
+                {
+                    var x = e.Response as HttpWebResponse;
+                    if (x == null) throw;
+                    using (x) { code = (int)x.StatusCode; rep = LireReponse(x); }
+                }
+                // Trop de demandes à la fois : rien n'est parti, nouvel essai un peu plus tard
+                if (code == 429 && i < 3) { Thread.Sleep(1200 * (i + 1)); continue; }
+                string err = ErreurMailApi(rep);
+                if (code >= 200 && code < 300 && err == "") return new Dictionary<string, object> { { "ok", true } };
+                string quoi = code == 401 ? "clé API refusée" : code == 402 ? "crédit épuisé" : code == 429 ? "limite d'envoi atteinte" : code >= 200 && code < 300 ? "envoi refusé" : "erreur " + code;
+                return new Dictionary<string, object> { { "ok", false }, { "error", char.ToUpper(service[0]) + service.Substring(1) + " : " + quoi + (err == "" ? "" : " (" + err + ")") } };
+            }
+        }
+        static string LireReponse(HttpWebResponse x)
+        {
+            using (var s = x.GetResponseStream())
+            using (var l = new StreamReader(s, Encoding.UTF8)) return l.ReadToEnd();
+        }
+        // Message d'erreur des trois services ; "" si la réponse n'en contient pas
+        string ErreurMailApi(string rep)
+        {
+            try
+            {
+                var d = json.DeserializeObject(rep) as Dictionary<string, object>;
+                if (d == null) return "";
+                object o;
+                if (d.TryGetValue("Messages", out o) && o is object[])
+                    foreach (var m in ((object[])o).OfType<Dictionary<string, object>>())
+                    {
+                        object l;
+                        if (m.TryGetValue("Errors", out l) && l is object[])
+                            foreach (var e in ((object[])l).OfType<Dictionary<string, object>>()) return Str(e, "ErrorMessage") ?? "erreur";
+                        if (Str(m, "Status") == "error") return "erreur";
+                    }
+                return Str(d, "ErrorMessage") ?? Str(d, "message") ?? "";
+            }
+            catch { return ""; }
+        }
+
         // Envoi d'un e-mail (rappels de rendez-vous) par le serveur SMTP du cabinet
         Dictionary<string, object> EnvoyerMail(Dictionary<string, object> a)
         {
@@ -1006,6 +1112,7 @@ namespace LesBauxKines
                 if (a == null) throw new Exception("Paramètres manquants.");
                 string host = Str(a, "host"), from = Str(a, "from"), to = Str(a, "to");
                 if (string.IsNullOrEmpty(host) || string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to)) throw new Exception("Serveur, expéditeur ou destinataire manquant.");
+                if (!string.IsNullOrEmpty(Str(a, "service"))) return EnvoyerMailApi(a);
                 int port = 587; object pv; if (a.TryGetValue("port", out pv) && pv != null) port = Convert.ToInt32(pv);
                 bool ssl = true; object sv; if (a.TryGetValue("ssl", out sv) && sv is bool) ssl = (bool)sv;
                 try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }

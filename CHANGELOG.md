@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.24.0
+
+**E-mails : un seul ordinateur envoie, l’autre peut reprendre** (PC associés)
+- Option **« Envoyer les e-mails depuis cet ordinateur »** (Rappels › Compte e-mail). Cochée sur un PC, elle se décoche sur l’autre, qui lui confie ses e-mails.
+- **Ordinateur en panne ou fermé** : « L’ordinateur … ne répond pas. Les e-mails ne seront pas envoyés. Reprendre l’envoi depuis cet ordinateur ? », avec un son. La question est posée à l’heure des rappels et lors d’un envoi manuel. Rien ne part sans réponse.
+- **Brevo, Resend et Mailjet** : à choisir comme hébergeur dans le compte e-mail, avec leur clé API.
+- **Compte e-mail** : réglé une fois, il est recopié sur les PC associés avec son mot de passe, par leur liaison chiffrée.
+- Au retour de l’ordinateur absent, l’envoi reste sur celui qui a repris.
+
 ## 2.23.0
 
 **Deux PC : si l’un tombe en panne, l’autre prend le relais** (PC associés dans Paramètres › Synchronisation)

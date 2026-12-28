@@ -1,5 +1,5 @@
 // Les Baux Kinés — rappels de rendez-vous
-// • E-mails : envoyés par le PC lui-même (serveur SMTP de la messagerie du cabinet), automatiquement chaque jour.
+// • E-mails : envoyés par le PC (serveur SMTP de la messagerie du cabinet, ou API de Brevo, Resend, Mailjet), automatiquement chaque jour.
 // • SMS : envoyés par le téléphone du cabinet, depuis l'appli mobile (écran « Rappels SMS »).
 // Réglages communs : settings.rappels (partagés entre les PC) ; compte d'envoi : settings.rappelsMail (propre au PC,
 // le mot de passe est chiffré par Windows côté hôte et ne repasse jamais par l'interface).
@@ -21,7 +21,7 @@ function rpReglages() {
 }
 function rpCompte() {
   const c = S.data.settings.rappelsMail && typeof S.data.settings.rappelsMail === 'object' ? S.data.settings.rappelsMail : {};
-  return { actif: false, host: '', port: 587, ssl: true, user: '', from: '', fromNom: '', noreply: true, ...c };
+  return { actif: false, service: '', host: '', port: 587, ssl: true, user: '', from: '', fromNom: '', noreply: true, ...c };
 }
 
 // Téléphone portable du patient (06, 07 ou +33 6/7) : le seul qui reçoit les SMS
@@ -209,14 +209,23 @@ async function rpMarquer(ids, canal, compte = true, { ref = '', le = '' } = {}) 
   return n;
 }
 
-async function rpEnvoyerMail(to, sujet, corps) {
+// ici : par ce PC, même si un autre est chargé des e-mails (essai du compte)
+async function rpEnvoyerMail(to, sujet, corps, { ici = false, telephone = false } = {}) {
   const c = rpCompte();
   if (!c.host || !c.from) return { ok: false, error: 'Compte d’envoi non réglé (serveur et adresse d’expédition).' };
-  return api.mailSend({ host: c.host, port: Number(c.port) || 587, ssl: !!c.ssl, user: c.user, from: c.from, fromNom: c.fromNom || rpReglages().cabinet, to, sujet, corps: c.noreply ? corps.trimEnd() + '\n\n' + rpNoReply() : corps });
+  const o = { service: c.service, host: c.host, port: Number(c.port) || 587, ssl: !!c.ssl, user: c.user, from: c.from, fromNom: c.fromNom || rpReglages().cabinet, to, sujet, corps: c.noreply ? corps.trimEnd() + '\n\n' + rpNoReply() : corps };
+  return ici ? api.mailSend(o) : mpcEnvoyer(o, { telephone });
 }
 // Adresse d'envoi jamais relevée : le patient doit savoir où répondre
 const rpNoReply = () => { const t = rpReglages().tel; return `Message automatique : merci de ne pas répondre à cet e-mail, il ne sera pas lu.${t ? ` Pour nous joindre : ${t}.` : ''}`; };
 const RP_GMAIL = 'smtp.gmail.com';
+// Services par API ; host : dit seulement que le compte est réglé. etapes : adresse d'expédition, puis clé
+const RP_SERVICES = {
+  brevo: { nom: 'Brevo', host: 'api.brevo.com', etapes: [['Valider l’adresse', 'https://app.brevo.com/senders/list'], ['Créer la clé API', 'https://app.brevo.com/settings/keys/api']], aide: 'Brevo : l’adresse d’expédition doit d’abord être validée dans Brevo.' },
+  resend: { nom: 'Resend', host: 'api.resend.com', etapes: [['Valider le domaine', 'https://resend.com/domains'], ['Créer la clé API', 'https://resend.com/api-keys']], aide: 'Resend : l’adresse d’expédition doit appartenir à un nom de domaine du cabinet, validé dans Resend (pas une adresse Gmail).' },
+  mailjet: { nom: 'Mailjet', host: 'api.mailjet.com', etapes: [['Valider l’adresse', 'https://app.mailjet.com/account/sender'], ['Créer les clés', 'https://app.mailjet.com/account/apikeys']], aide: 'Mailjet : l’adresse d’expédition doit d’abord être validée dans Mailjet. Il faut la clé API et la clé secrète.' },
+};
+const RP_GMAIL_ETAPES = [['Créer l’adresse', 'https://accounts.google.com/signup'], ['Créer le mot de passe d’application', 'https://myaccount.google.com/apppasswords']];
 
 // Envoi automatique des e-mails (seulement sur le PC choisi pour l'envoi)
 const RPX = { enCours: false, derniereErreur: '', dernierEnvoi: '', smsApp: null, reliee: false, reveilles: new Set(), notifs: [], limiteVue: new Set(), alerte: 0, suivre: new Set() };
@@ -228,14 +237,18 @@ function rpCompteurs() {
 }
 async function rpTournee({ force = false } = {}) {
   const rg = rpReglages(), c = rpCompte();
-  if (RPX.enCours || !rg.mail || !c.actif) return { envoyes: 0, erreurs: 0 };
+  if (!c.actif) { mpcCampagne().catch(() => {}); return { envoyes: 0, erreurs: 0 }; }
+  if (RPX.enCours || !rg.mail) return { envoyes: 0, erreurs: 0 };
   const n = new Date(), hm = `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`;
   if (!force && hm < (rg.heure || '10:00')) return { envoyes: 0, erreurs: 0 };
   RPX.enCours = true;
   let envoyes = 0, erreurs = 0;
   try {
+    // Dernières nouvelles des autres PC d'abord : ce qu'ils ont envoyé, ou l'envoi repris par l'un d'eux
+    if (rpAEnvoyer('mail').some((x) => !x.fait && x.contact) && lanPeers().some((p) => !p.absent)) await synchroniser().catch(() => {});
     for (const x of rpAEnvoyer('mail')) {
-      if (x.fait || !x.contact) continue;
+      if (!rpCompte().actif) break;
+      if (x.fait || !x.contact || x.r.rappelMail) continue;
       const res = await rpEnvoyerMail(x.contact, rpTexte(rg.sujet, x.r), rpTexte(rg.modeleMail, x.r)).catch((e) => ({ ok: false, error: e.message }));
       if (res && res.ok) { await rpMarquer([x.r.id], 'mail'); envoyes++; }
       else { erreurs++; RPX.derniereErreur = (res && res.error) || 'erreur inconnue'; if (erreurs >= 3) break; }
@@ -248,6 +261,8 @@ async function rpTournee({ force = false } = {}) {
 function rpDemarrer() {
   setTimeout(() => rpTournee().catch(() => {}), 20000);
   setInterval(() => rpTournee().catch(() => {}), 5 * 60000);
+  setInterval(() => aiEnvoyerMails({ auto: true }).catch(() => {}), 60000);
+  window.addEventListener('lbk:lan:presence', () => setTimeout(() => { if (!rpCompte().actif) mpcCampagne().catch(() => {}); }, 1000));
   setInterval(() => rpSurveiller().catch(() => {}), 15000);
   setInterval(() => { for (const f of [...RPX.suivre]) f(); }, 3000);
 }
@@ -357,7 +372,7 @@ async function ouvrirRappels(ongletInitial) {
   if (fenReprendre('rappels', ongletInitial)) return;
   const rg = rpReglages(), c = rpCompte();
   RPX.reliee = await api.mobileReliee().catch(() => false);
-  const aMdp = await api.secretHas('smtp').catch(() => false);
+  let aMdp = await api.secretHas('smtp').catch(() => false);
   Object.assign(RPT, { cat: '', raison: '' }); RPT.coches.clear(); RPT.plis.clear(); RPH.plis.clear();
   const cats = [['liste', 'À prévenir', 'sms', rpAPrevenir()], ['historique', 'Archive rappels', 'history'], ['reglages', 'Envoi', 'gear'], ['messages', 'Messages', 'crayon'], ['compte', 'Compte e-mail', 'mail']];
   const m = modal({
@@ -383,27 +398,27 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
         <table class="list rp-codes"><thead><tr><th>Mot clé</th><th></th><th>Valeur</th><th>Exemple</th></tr></thead><tbody>${RP_CODES.map(([k, l, champ]) => `<tr><td>${rpCode(k)}</td><td>${esc(l)}</td><td>${champ ? `<input type="${k === 'tel' ? 'tel' : 'text'}" id="${champ}" value="${esc(rg[k])}" aria-label="${esc(l)}">` : RP_FORMATS[k] ? `<select data-fmt="${k}" aria-label="${esc(l)}">${RP_FORMATS[k].map(([v, t]) => `<option value="${v}" ${(rg.formats || {})[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>` : '<span class="muted">fiche du patient</span>'}</td><td class="muted" data-ex="${k}"></td></tr>`).join('')}</tbody></table>
         </div>
         <div id="rpMsgs"></div>
-      </section><section data-rg-cat="compte"><h4 class="ag-rg-t">Compte d’envoi des e-mails <span class="muted small">(propre à ce PC)</span></h4>
-        <label class="check"><input type="checkbox" id="rpActif" ${c.actif ? 'checked' : ''}> <span>Ce PC envoie les rappels par e-mail <span class="muted small">(un seul PC du cabinet : celui qui reste allumé)</span></span></label>
+      </section><section data-rg-cat="compte"><h4 class="ag-rg-t">Compte d’envoi des e-mails </h4>
+        <label class="check"><input type="checkbox" id="rpActif" ${c.actif ? 'checked' : ''}> <span>Envoyer les e-mails depuis cet ordinateur${mpcAutre() ? ` <span class="muted small">(actuellement : ${esc(mpcAutre().name)})</span>` : ''}</span></label>
         <div class="grid3" style="margin-top:8px">
-          <label class="field"><span>Hébergeur</span><select id="rpFourn"><option value="gmail" ${!c.host || c.host === RP_GMAIL ? 'selected' : ''}>Gmail</option><option value="" ${c.host && c.host !== RP_GMAIL ? 'selected' : ''}>Autre</option></select></label>
-          <div class="field" data-gmail><span>&nbsp;</span><button class="btn sm" type="button" data-lien="https://accounts.google.com/signup">1. Créer l’adresse</button></div>
-          <div class="field" data-gmail><span>&nbsp;</span><button class="btn sm" type="button" data-lien="https://myaccount.google.com/apppasswords">2. Créer le mot de passe d’application</button></div>
+          <label class="field"><span>Hébergeur</span><select id="rpFourn"><option value="gmail">Gmail</option>${Object.entries(RP_SERVICES).map(([k, s]) => `<option value="${k}" ${c.service === k ? 'selected' : ''}>${s.nom}</option>`).join('')}<option value="" ${!c.service && c.host && c.host !== RP_GMAIL ? 'selected' : ''}>Autre</option></select></label>
+          <div class="field" data-etape><span>&nbsp;</span><button class="btn sm" type="button" data-lien></button></div>
+          <div class="field" data-etape><span>&nbsp;</span><button class="btn sm" type="button" data-lien></button></div>
           <label class="field" data-autre><span>Serveur SMTP</span><input type="text" id="rpHost" value="${esc(c.host)}" placeholder="ssl0.ovh.net…"></label>
           <label class="field" data-autre><span>Port</span><input type="number" id="rpPort" value="${esc(String(c.port))}"></label>
           <label class="check" style="align-self:end" data-autre><input type="checkbox" id="rpSsl" ${c.ssl ? 'checked' : ''}> <span>Connexion chiffrée (STARTTLS)</span></label>
-          <label class="field" data-autre><span>Identifiant</span><input type="text" id="rpUser" value="${esc(c.user)}" autocomplete="off"></label>
           <label class="field"><span>Adresse d’expédition</span><input type="email" id="rpFrom" value="${esc(c.from)}" placeholder="…@gmail.com"></label>
+          <label class="field" data-util><span>Identifiant</span><input type="text" id="rpUser" value="${esc(c.user)}" autocomplete="off"></label>
           <label class="field"><span id="rpPassT">Mot de passe</span><input type="password" id="rpPass" placeholder="${aMdp ? '•••••• (enregistré)' : ''}" autocomplete="new-password"></label>
           <label class="field"><span>Nom affiché</span><input type="text" id="rpFromNom" value="${esc(c.fromNom)}" placeholder="${esc(rg.cabinet)}"></label>
           <div class="field"><span>&nbsp;</span><button class="btn sm" data-test type="button">Envoyer un e-mail de test…</button></div>
         </div>
         <label class="check" style="margin-top:10px"><input type="checkbox" id="rpNoReply" ${c.noreply ? 'checked' : ''}> <span>Adresse non lue : ajouter « merci de ne pas répondre » <span class="muted small">(avec le téléphone du cabinet)</span></span></label>
-        <p class="hint">Gmail : le mot de passe d’application (16 lettres) demande d’activer d’abord la validation en deux étapes. Autre : port 587 avec STARTTLS. Le mot de passe est chiffré par Windows sur ce PC.</p>
+        <p class="hint"><span id="rpAideCompte"></span> <span id="rpAideMdp"></span></p>
       </section>`, 'Rappels')}`,
     footer: '<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok hidden>Enregistrer</button>',
   });
-  m.el.addEventListener('click', (e) => { if (e.target.closest('[data-qrsms]')) rpQrAppliSms(); if (e.target.closest('[data-testappli]')) rpTestAppli(e.target.closest('[data-testappli]')); if (e.target.closest('[data-testsms]')) rpTestSms(); });
+  m.el.addEventListener('click', (e) => { if (e.target.closest('[data-mailici]')) mpcPrendre().then((ok) => { if (ok && el.isConnected) { $('#rpActif', el).checked = actif0 = true; renderListe(); } }); if (e.target.closest('[data-qrsms]')) rpQrAppliSms(); if (e.target.closest('[data-testappli]')) rpTestAppli(e.target.closest('[data-testappli]')); if (e.target.closest('[data-testsms]')) rpTestSms(); });
   const el = m.el;
   // Réglages touchés : fermer sans enregistrer le signale
   for (const t of ['input', 'change']) el.addEventListener(t, (e) => { if (e.isTrusted && e.target.closest('[data-rg-cat="reglages"], [data-rg-cat="messages"], [data-rg-cat="compte"]')) m.fen.saisie = true; });
@@ -442,32 +457,54 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
   };
   RPX.suivre.add(suivre);
   const lireCompte = () => {
-    const gmail = $('#rpFourn', el).value === 'gmail', from = $('#rpFrom', el).value.trim(), fixe = { actif: $('#rpActif', el).checked, from, fromNom: $('#rpFromNom', el).value.trim(), noreply: $('#rpNoReply', el).checked };
+    const fourn = $('#rpFourn', el).value, gmail = fourn === 'gmail', sv = RP_SERVICES[fourn], from = $('#rpFrom', el).value.trim(), fixe = { actif: $('#rpActif', el).checked, from, fromNom: $('#rpFromNom', el).value.trim(), noreply: $('#rpNoReply', el).checked, service: sv ? fourn : '' };
+    if (sv) return { ...fixe, host: from ? sv.host : '', port: 443, ssl: true, user: fourn === 'mailjet' ? $('#rpUser', el).value.trim() : '' };
     return gmail ? { ...fixe, host: from ? RP_GMAIL : '', port: 587, ssl: true, user: from } : { ...fixe, host: $('#rpHost', el).value.trim(), port: Number($('#rpPort', el).value) || 587, ssl: $('#rpSsl', el).checked, user: $('#rpUser', el).value.trim() };
   };
-  const majFourn = () => { const g = $('#rpFourn', el).value === 'gmail'; $$('[data-gmail]', el).forEach((x) => { x.hidden = !g; }); $$('[data-autre]', el).forEach((x) => { x.hidden = g; }); $('#rpPassT', el).textContent = g ? 'Mot de passe d’application' : 'Mot de passe'; if (!g && $('#rpHost', el).value === RP_GMAIL) $('#rpHost', el).value = ''; };
-  $('#rpFourn', el).onchange = majFourn; majFourn();
+  const fournDe = (x) => x.service || (!x.host || x.host === RP_GMAIL ? 'gmail' : '');
+  let fournEnr = fournDe(c);
+  const majFourn = () => {
+    const k = $('#rpFourn', el).value, g = k === 'gmail', sv = RP_SERVICES[k], etapes = g ? RP_GMAIL_ETAPES : sv ? sv.etapes : [];
+    $$('[data-autre]', el).forEach((x) => { x.hidden = !!(g || sv); });
+    $$('[data-etape]', el).forEach((x, i) => { x.hidden = !etapes.length; const b = $('button', x), [t, lien] = etapes[i] || ['', '']; b.textContent = t ? `${i + 1}. ${t}` : ''; b.dataset.lien = lien; });
+    const u = $('[data-util]', el); u.hidden = g || (!!sv && k !== 'mailjet'); $('span', u).textContent = sv ? 'Clé API' : 'Identifiant';
+    $('#rpPassT', el).textContent = g ? 'Mot de passe d’application' : k === 'mailjet' ? 'Clé secrète' : sv ? 'Clé API' : 'Mot de passe';
+    $('#rpPass', el).placeholder = aMdp && k === fournEnr ? '•••••• (enregistré)' : '';
+    $('#rpAideCompte', el).textContent = g ? 'Gmail : le mot de passe d’application (16 lettres) demande d’activer d’abord la validation en deux étapes.' : sv ? sv.aide : 'Port 587 avec STARTTLS.';
+    $('#rpAideMdp', el).textContent = `${sv ? 'La clé est chiffrée' : 'Le mot de passe est chiffré'} par Windows, et recopié${sv ? 'e' : ''} sur les PC associés.`;
+    if (!g && !sv && [RP_GMAIL, ...Object.values(RP_SERVICES).map((x) => x.host)].includes($('#rpHost', el).value)) { $('#rpHost', el).value = ''; $('#rpPort', el).value = 587; }
+  };
+  $('#rpFourn', el).onchange = () => { $('#rpUser', el).value = $('#rpFourn', el).value === fournEnr ? rpCompte().user : ''; $('#rpPass', el).value = ''; majFourn(); }; majFourn();
   $$('[data-lien]', el).forEach((b) => b.onclick = () => api.openUrl(b.dataset.lien));
+  let actif0 = c.actif;
+  // false : clé ou mot de passe manquant. Celui d'un autre hébergeur n'est jamais envoyé au nouveau
   const enregistrer = async () => {
+    { const n = lireCompte(), k = $('#rpFourn', el).value; if (n.host && k !== fournEnr && (n.service || n.user) && !$('#rpPass', el).value.trim()) { montrer('compte'); $('#rpPass', el).focus(); toast(`${$('#rpPassT', el).textContent} à saisir.`, 'err'); return false; } }
     S.data.settings.rappels = { ...rpReglages(), mail: $('#rpMail', el).checked, sms: $('#rpSms', el).checked, delai: Number($('#rpDelai', el).value), heure: $('#rpHeure', el).value || '10:00',
       smsHeure: $('#rpSmsHeure', el).value || '10:00', smsSoir: $('#rpSmsSoir', el).value, smsLimite: Math.min(RP_LIMITE, Math.max(1, Math.round(Number($('#rpSmsLimite', el).value)) || 25)),
       cabinet: $('#rpCab', el).value.trim(), tel: $('#rpTel', el).value.trim(), adresse: $('#rpAdr', el).value.trim(), formats: enCours().formats, ...msgs.lire() };
-    S.data.settings.rappelsMail = lireCompte();
-    const mdp0 = $('#rpPass', el).value, mdp = $('#rpFourn', el).value === 'gmail' ? mdp0.replace(/\s/g, '') : mdp0; // Google l'affiche en 4 groupes
-    if (mdp) await api.secretSet('smtp', mdp);
+    const c0 = rpCompte(), n = lireCompte();
+    const mdp0 = $('#rpPass', el).value, mdp = $('#rpFourn', el).value ? mdp0.replace(/\s/g, '') : mdp0; // Google l'affiche en 4 groupes
+    if (mdp) { await api.secretSet('smtp', mdp); aMdp = true; $('#rpPass', el).value = ''; }
+    fournEnr = n.host ? fournDe(n) : fournEnr;
+    majFourn();
+    // Compte modifié : le plus récent est recopié sur les autres PC. Case touchée : elle se décoche ailleurs
+    const change = mdp || ['service', 'host', 'port', 'ssl', 'user', 'from', 'fromNom', 'noreply'].some((k) => String(n[k]) !== String(c0[k]));
+    S.data.settings.rappelsMail = { ...n, actif: c0.actif, ...(change ? { maj: agNow() } : c0.maj ? { maj: c0.maj } : {}) };
+    if (n.actif !== actif0) { if (mpcMoi()) mpcPoser(mpcIci(n.actif)); else S.data.settings.rappelsMail.actif = n.actif; actif0 = n.actif; }
     await persist();
   };
   $('[data-test]', el).onclick = async () => {
     const to = await rpDemander('E-mail de test', 'Envoyer un rappel d’exemple à', lireCompte().from);
     if (!to) return;
-    await enregistrer();
+    if (await enregistrer() === false) return;
     const exemple = { date: D.addDays(D.today(), 1), heure: '10:30', praticienId: (agPraticiens()[0] || {}).id || '', patientId: '' };
     const rg1 = rpReglages();
-    const res = await rpEnvoyerMail(to, '[Test] ' + rpTexte(rg1.sujet, exemple), rpTexte(rg1.modeleMail, exemple)).catch((e) => ({ ok: false, error: e.message }));
+    const res = await rpEnvoyerMail(to, '[Test] ' + rpTexte(rg1.sujet, exemple), rpTexte(rg1.modeleMail, exemple), { ici: true }).catch((e) => ({ ok: false, error: e.message }));
     if (res && res.ok) toast('E-mail de test envoyé.', 'ok'); else toast('Échec : ' + ((res && res.error) || 'erreur inconnue'), 'err');
   };
   $('[data-c]', el).onclick = () => m.close();
-  $('[data-ok]', el).onclick = async () => { await enregistrer(); m.fen.sale = m.fen.saisie = false; toast('Réglages des rappels enregistrés.', 'ok'); onglet('liste'); };
+  $('[data-ok]', el).onclick = async () => { if (await enregistrer() === false) return; m.fen.sale = m.fen.saisie = false; toast('Réglages des rappels enregistrés.', 'ok'); onglet('liste'); };
   onglet(cats.some((x) => x[0] === ongletInitial) ? ongletInitial : 'liste');
 }
 
@@ -542,7 +579,7 @@ function rappelsMobile(d) {
   if (d.action === 'listeEnvoyer') {
     const p = agPatient(d.patientId);
     if (!p) throw new Error('Patient introuvable.');
-    return rpEnvoyerListe(p, d.canal, String(d.texte || ''), d.telephone ? 'Téléphone ' + d.telephone : 'Téléphone', d.tel).then((r) => rpReponse(r, r.id ? [r.id] : []));
+    return rpEnvoyerListe(p, d.canal, String(d.texte || ''), d.telephone ? 'Téléphone ' + d.telephone : 'Téléphone', d.tel, null, null, { telephone: true }).then((r) => rpReponse(r, r.id ? [r.id] : []));
   }
   if (d.action === 'rappelSmsEchec') {
     // L'appli Android n'a pas pu envoyer : le rendez-vous repasse « à envoyer » (3 essais au plus)
@@ -781,7 +818,7 @@ function rpEnvoisSms() {
 // rdv : le message rappelle ce rendez-vous précis (sinon : liste des prochains, ou message libre)
 // liste : rendez-vous cochés, contenus dans le message
 // plus : { sujet, genre, pourRdv, annulation… } gardés avec l'envoi (historique du rendez-vous)
-async function rpEnvoyerListe(p, canal, texte, par, telChoisi, rdv, liste, { sujet = '', ...plus } = {}) {
+async function rpEnvoyerListe(p, canal, texte, par, telChoisi, rdv, liste, { sujet = '', telephone = false, ...plus } = {}) {
   const now = agNow(), lien = { ...plus, ...(rdv ? { rdvId: rdv.id, rdvQuand: rdv.date + rdv.heure } : liste ? { nbRdv: liste.length, rdvs: liste.filter((r) => rpQueProchains([r])).map((r) => r.id + '|' + r.date + r.heure) } : {}) };
   if (!texte.trim()) throw new Error('Aucun rendez-vous à venir pour ce patient.');
   if (canal === 'cabinetSms') {
@@ -795,7 +832,8 @@ async function rpEnvoyerListe(p, canal, texte, par, telChoisi, rdv, liste, { suj
   }
   if (canal === 'cabinetMail') {
     if (!rpMailOk(p.email)) throw new Error('Pas d’adresse e-mail pour ce patient.');
-    const res = await rpEnvoyerMail(p.email.trim(), sujet || (rdv ? rpTexte(rpReglages().sujet, rdv) : rpSujetListe(liste)), texte.trim()).catch((e) => ({ ok: false, error: e.message }));
+    const res = await rpEnvoyerMail(p.email.trim(), sujet || (rdv ? rpTexte(rpReglages().sujet, rdv) : rpSujetListe(liste)), texte.trim(), { telephone }).catch((e) => ({ ok: false, error: e.message }));
+    if (res && res.absent) throw new Error('E-mail non envoyé : ' + res.error + '.'); // rien n'est parti : pas d'échec à noter
     AG.envois.push({ id: 'en' + uid(), type: 'mail', patientId: p.id, patientNom: agNomPatient(p), email: p.email.trim(), texte: texte.trim(), par, le: now, maj: now, ...lien, ...(res && res.ok ? { rappelMail: now } : { erreur: (res && res.error) || 'échec' }) });
     await agEnregistrer();
     if (!res || !res.ok) throw new Error('E-mail non envoyé : ' + ((res && res.error) || 'erreur inconnue'));
@@ -816,7 +854,7 @@ function ouvrirEnvoiRdv(p, opts = {}) {
   const tel = rpMobileNum(opts.tel) || rpMobile(p), mail = rpMailOk(p.email) ? p.email.trim() : '', compte = rpCompte();
   const canaux = [
     ['cabinetSms', 'SMS par le téléphone du cabinet', tel ? tel : 'pas de portable', !!tel],
-    ['cabinetMail', 'E-mail envoyé par ce PC', mail ? (compte.host && compte.from ? mail : 'compte d’envoi non réglé sur ce PC (Rappels → Réglages)') : 'pas d’e-mail', !!(mail && compte.host && compte.from)],
+    ['cabinetMail', mpcAutre() ? 'E-mail envoyé par ' + mpcAutre().name : 'E-mail envoyé par ce PC', mail ? (compte.host && compte.from ? mail : 'compte d’envoi non réglé sur ce PC (Rappels → Réglages)') : 'pas d’e-mail', !!(mail && compte.host && compte.from)],
     ['mailto', 'E-mail avec ma messagerie', mail || 'pas d’e-mail', !!mail],
   ];
   const premier = ((opts.canal && canaux.find((c) => (c[0] === opts.canal || (opts.canal === 'mail' && c[0] !== 'cabinetSms')) && c[3])) || canaux.find((c) => c[3]) || [''])[0];

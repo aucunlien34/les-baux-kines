@@ -107,6 +107,7 @@ const rpPl = (n, mot) => `${n} ${mot}${n > 1 && mot !== 'SMS' ? 's' : ''}`;
 async function rpEnvoyerTaches(l0, canal) {
   const l = l0.filter((x) => rpPeut(x, canal)), refus = l0.filter((x) => !l.includes(x)), noms = (y) => esc([...new Set(y.map((x) => x.nom))].join(', '));
   if (!l.length) { toast(rpPourquoiPas(l0[0], canal) + '.', 'err'); return false; }
+  if (canal === 'mail' && !await mpcPret()) return false;
   const sms = canal === 'sms' ? l : [], mails = canal === 'mail' ? l : [];
   if (l0.length > 1 && !await ask({ title: 'Envoyer maintenant ?', message: `<b>${rpPl(l.length, canal === 'sms' ? 'SMS' : 'e-mail')}</b>.${refus.length ? `<br><b>Envoi impossible, ou déjà fait :</b> ${noms(refus)}` : ''}`, ok: 'Envoyer' })) return false;
   // SMS déjà dans la file : passés devant ; au-delà de la limite sur 30 minutes, la question est posée
@@ -189,7 +190,7 @@ function rpBoutons(cat, x) {
     + td('sans', ico('corbeille', 22), x ? rpNon(cat) : rpNon(cat) + ' (sans coche : toute la liste)', false, 'as-x');
 }
 function rpRenderPrevenir(box, apres) {
-  const rg = rpReglages(), c0 = rpCompte(), tout = rpTaches(), cat = RPT.cat, deCat = rpLignes(cat, tout), raisons = [...new Set(deCat.map((x) => x.raison))].sort((x, y) => x.localeCompare(y));
+  const rg = rpReglages(), tout = rpTaches(), cat = RPT.cat, deCat = rpLignes(cat, tout), raisons = [...new Set(deCat.map((x) => x.raison))].sort((x, y) => x.localeCompare(y));
   const nb = (k) => (k ? tout.filter((x) => x.cat === k).length : rpLignes('', tout).length);
   RPT.signe = rpSigne();
   if (RPT.raison && !raisons.includes(RPT.raison)) RPT.raison = '';
@@ -203,7 +204,7 @@ function rpRenderPrevenir(box, apres) {
   const la = rpAilleurs();
   const appli = () => `<div class="notice info">${la ? `<b>Appli SMS du cabinet</b> : connectée à ${esc(la.nom)}.` : RPX.smsApp ? `<b>Appli SMS du cabinet</b>${RPX.smsApp.version ? ' (version ' + esc(RPX.smsApp.version) + ')' : ''} : ${rpAppliRepond() ? 'connectée' : 'ne répond pas'}, dernier contact à ${esc(agLocal(RPX.smsApp.vu).slice(11, 16))}.${smsAppliEnRetard(RPX.smsApp.version || '1.2') ? ` <b>Version ${esc(S.info.smsAppli)} à installer</b> : ${RPX.smsApp.version ? 'touchez la notification sur le téléphone' : 'une fois par le QR code, puis elle se mettra à jour seule'}.` : ''}` : 'Appli SMS du cabinet pas encore connectée à ce PC.'} ${rpBoutonsAppli(false)}</div>`;
   const erreur = RPX.derniereErreur ? `<b style="color:var(--danger)">Dernière erreur : ${esc(RPX.derniereErreur)}</b>` : '';
-  const infos = cat === 'mail' && rg.mail ? `<div class="notice ${c0.actif ? 'info' : 'warn'}">${c0.actif ? `Rappels envoyés par ce PC chaque jour à partir de ${esc(rg.heure)}.` : 'Les rappels par e-mail sont envoyés par un autre PC du cabinet.'}${erreur ? '<br>' + erreur : ''}</div>`
+  const infos = cat === 'mail' && rg.mail ? `<div class="notice ${mpcInfoHTML().classe}">${mpcInfoHTML().html}${erreur ? '<br>' + erreur : ''}</div>`
     : cat === 'sms' ? appli() + (rg.sms || nb('sms') ? rpFileHTML() : '')
     : !cat ? (nb('sms') && !rpAppliRepond() ? appli() : '') + (rg.mail && erreur ? `<div class="notice warn">${erreur}</div>` : '') : '';
   const etats = (x) => x.taches.map((t) => `<div class="small rp-et ${t.alerte ? 'rp-alerte' : 'muted'}">${cat ? '' : pvIcone(t.cat, '', 15)}<span>${esc(t.etat)}</span></div>`).join('');

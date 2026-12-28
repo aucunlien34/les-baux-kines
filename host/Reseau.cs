@@ -75,6 +75,9 @@ namespace LesBauxKines
         public bool ListenBusy;                                         // port déjà occupé (reste d'une ancienne instance)
         public Action<string, object> Emit = delegate { };              // évènement vers l'interface
         public Func<string, Task<string>> OnIncoming;                   // données reçues → données fusionnées
+        public Func<string, string> OnMail;                              // e-mail confié par un PC associé → résultat de l'envoi
+        public Func<string, Task<string>> OnCompte;                      // compte d'envoi des e-mails reçu d'un PC associé
+        readonly Queue<string> mailsVus = new Queue<string>();           // références déjà traitées : une demande répétée n'envoie rien
         public Func<string, string> OnFichier;                           // fichier reçu d'un PC associé → réponse
         public int TcpPort { get { return tcpPort; } }
         public MobileServer Mobile;                                     // appli mobile (requêtes HTTP sur le même port)
@@ -521,6 +524,10 @@ namespace LesBauxKines
         // Fichier (document scanné par le téléphone) déposé sur le Bureau d'un PC associé
         public Task<string> EnvoyerFichier(string peerId, string payload) { return EnvoyerChiffre(peerId, "fichier", payload); }
 
+        // E-mail à envoyer par ce PC associé, et compte d'envoi (avec son mot de passe) à recopier
+        public Task<string> ConfierMail(string peerId, string payload) { return EnvoyerChiffre(peerId, "mail", payload); }
+        public Task<string> EnvoyerCompte(string peerId, string payload) { return EnvoyerChiffre(peerId, "compte", payload); }
+
         async Task<string> EnvoyerChiffre(string peerId, string type, string payload)
         {
             var peer = Peer(peerId);
@@ -548,7 +555,12 @@ namespace LesBauxKines
                     Vu(peer, a.Item1, a.Item2);
                     return res;
                 }
-                catch (Exception ex) { last = ex; }
+                catch (Exception ex)
+                {
+                    last = ex;
+                    // E-mail : la demande a pu être reçue, pas de second essai par une autre adresse
+                    if (type == "mail" && !(ex is SocketException) && !ex.Message.StartsWith("pas de réponse")) throw new Exception(peer.Name + " n'a pas confirmé l'envoi (" + ex.Message + ")");
+                }
             }
             throw new Exception(peer.Name + " injoignable (" + (last != null ? last.Message : "") + ")");
         }
@@ -972,6 +984,25 @@ namespace LesBauxKines
                 string payload = Open(key, req);
                 if (OnFichier == null) throw new Exception("Application pas encore prête.");
                 return Seal(key, OnFichier(payload));
+            }
+            if (t == "mail" || t == "compte")
+            {
+                var peer = Peer(id);
+                if (peer == null) throw new Exception("Ce PC n'est plus associé : refaites l'association.");
+                byte[] key = Convert.FromBase64String(peer.Key);
+                string payload = Open(key, req);
+                if (OnMail == null || OnCompte == null) throw new Exception("Application pas encore prête.");
+                if (t == "compte") return Seal(key, await OnCompte(payload));
+                var d = json.Deserialize<Dictionary<string, object>>(payload);
+                string reference = d.ContainsKey("ref") ? d["ref"] as string : null;
+                if (string.IsNullOrEmpty(reference)) throw new Exception("Demande invalide.");
+                lock (mailsVus)
+                {
+                    if (mailsVus.Contains(reference)) throw new Exception("Demande déjà traitée.");
+                    mailsVus.Enqueue(reference);
+                    while (mailsVus.Count > 5000) mailsVus.Dequeue();
+                }
+                return Seal(key, OnMail(payload));
             }
             if (t == "sync")
             {

@@ -226,7 +226,7 @@ function aiBloquer(o, op, qui) {
   agIndex();
 }
 
-// E-mails : un par un, par ce PC
+// E-mails : un par un, par le PC chargé des envois (mail-pc.js)
 function aiFile(ajout) {
   let l = [];
   try { l = JSON.parse(localStorage.getItem(AI_FILE) || '[]'); } catch {}
@@ -234,14 +234,16 @@ function aiFile(ajout) {
   return l;
 }
 const AIX = { mails: false };
-async function aiEnvoyerMails() {
-  if (AIX.mails || !AG) return;
+// auto : reprise de ce qui attend, sans poser de question si le PC chargé des e-mails est absent
+async function aiEnvoyerMails({ auto = false } = {}) {
+  if (AIX.mails || !AG || !aiFile().length || (auto && (mpcAutre() || {}).absent)) return;
   AIX.mails = true;
   try {
     for (let id; (id = aiFile()[0]);) {
       const e = AG.envois.find((x) => x.id === id);
       if (e && !e.rappelMail && !e.erreur && !e.sans) {
         const res = await rpEnvoyerMail(e.email, e.sujet || AI_SUJET, e.texte).catch((x) => ({ ok: false, error: x.message }));
+        if (res && res.absent) { toast(`E-mails en attente : ${res.error}.`, 'alerte'); break; } // gardés, ils partiront à son retour ou à la reprise
         const f = AG.envois.find((x) => x.id === id); // la liste a pu être remplacée par une synchronisation
         if (f) { if (res && res.ok) f.rappelMail = agNow(); else f.erreur = (res && res.error) || 'échec'; f.maj = agNow(); await agEnregistrer(); }
       }
@@ -249,7 +251,7 @@ async function aiEnvoyerMails() {
     }
   } finally { AIX.mails = false; }
 }
-setTimeout(() => aiEnvoyerMails().catch(() => {}), 20000);
+setTimeout(() => aiEnvoyerMails({ auto: true }).catch(() => {}), 20000);
 
 // ---------------- Suivi : qui est prévenu, qui reste à appeler ----------------
 function aiEtat(op, pid, rdvs) {
