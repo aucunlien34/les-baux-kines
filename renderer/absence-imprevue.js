@@ -483,8 +483,8 @@ function aiSuivi(m, courante, change) {
   const parti = (g) => pvEnvois(g.rdvs[0]).some((e) => ['env', 'recu'].includes(pvEtatEnvoi(e)));
   const btn = (attr, dessin, titre, plus = '') => `<td class="as-b"><button type="button" class="pv-b ${plus}" ${attr} title="${esc(titre)}" aria-label="${esc(titre)}">${dessin}</button></td>`;
   const boutons = (k, g) => {
-    const l = g && g.p ? aiCanaux(g.p) : [], v = g && (g.rdvs.find((r) => r.absPrevenu) || {}), voix = aiVoix(v), a = (x) => `data-${k}="${x}${g ? '|' + esc(g.id) : ''}"`, on = (x, oui) => (g ? ` aria-pressed="${oui}"` : '');
-    return ['sms', 'mail'].map((c) => btn(a(c) + (g && !l.includes(c) ? ' disabled' : ''), pvIcone(c, '', 24), g && !l.includes(c) ? (c === 'sms' ? 'Pas de portable' : 'Pas d’e-mail, ou envoi non réglé') : g ? agContactTitre(g.p, c) : c === 'sms' ? (g ? 'Envoyer un SMS' : 'Envoyer un SMS aux patients cochés') : g ? 'Envoyer un e-mail' : 'Envoyer un e-mail aux patients cochés')).join('')
+    const l = g && g.p ? aiCanaux(g.p) : [], saisir = ctSaisissables(g && g.p), v = g && (g.rdvs.find((r) => r.absPrevenu) || {}), voix = aiVoix(v), a = (x) => `data-${k}="${x}${g ? '|' + esc(g.id) : ''}"`, on = (x, oui) => (g ? ` aria-pressed="${oui}"` : '');
+    return ['sms', 'mail'].map((c) => btn(a(c) + (g && !l.includes(c) && !saisir.includes(c) ? ' disabled' : ''), pvIcone(c, '', 24), g && !l.includes(c) ? (saisir.includes(c) ? (c === 'sms' ? 'Pas de portable : le saisir' : 'Pas d’e-mail : le saisir') : c === 'sms' ? 'Pas de portable' : 'Pas d’e-mail, ou envoi non réglé') : g ? agContactTitre(g.p, c) : c === 'sms' ? (g ? 'Envoyer un SMS' : 'Envoyer un SMS aux patients cochés') : g ? 'Envoyer un e-mail' : 'Envoyer un e-mail aux patients cochés')).join('')
       + ['pers', 'tel'].map((c) => btn(a(c) + on(c, voix.includes(c)), pvIcone(c, '', 24), `${g && c === 'tel' ? agContactTitre(g.p, 'tel') + ' · ' : ''}${g ? '' : 'Patients cochés : '}${g ? 'Prévenu' : 'prévenus'} ${c === 'pers' ? 'en personne' : 'par téléphone'}${voix.includes(c) ? ' (cliquer pour annuler)' : ''}`, voix.includes(c) ? 'on' : '')).join('')
       + btn(a('sans') + (g ? on('sans', !!g.etat.sans) + (parti(g) ? ' disabled' : '') : ''), ico('corbeille', 22), !g ? 'Ne pas prévenir les patients cochés' : parti(g) ? 'Message déjà parti' : g.etat.sans ? 'Ne pas prévenir (cliquer pour annuler)' : 'Ne pas prévenir', 'as-x' + (g && g.etat.sans ? ' on' : ''));
   };
@@ -540,6 +540,7 @@ function aiSuivi(m, courante, change) {
     const e = (pvMoyens(g.rdvs[0]).find((z) => z.canal === quoi) || {}).etat, mot = AI_CANAUX[quoi];
     if (e === 'att') return toast(`${mot} déjà en attente d’envoi.`, 'alerte');
     if ((e === 'env' || e === 'recu') && !await ask({ title: `Renvoyer ${quoi === 'sms' ? 'le SMS' : 'l’e-mail'} ?`, message: `${esc(agNomPatient(g.p))} : ${mot} déjà ${PV_ETATS[e]}.`, ok: 'Renvoyer' })) return;
+    if (!await ctSaisir(g.p, quoi)) return;
     envoye(await aiRelancer(op, [g.id], quoi, qui, true, true));
   };
   const agirCoches = async (quoi) => {

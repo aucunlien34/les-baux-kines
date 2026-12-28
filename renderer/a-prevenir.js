@@ -75,6 +75,9 @@ const rpMailPret = () => { const c = rpCompte(); return !!(c.host && c.from); };
 const rpPossible = (x, canal) => !!x.p && (canal === 'mail' ? rpMailOk(x.p.email) && rpMailPret() : !!rpMobile(x.p));
 // Peut-on écrire à ce patient par ce moyen ? Sinon, pourquoi
 const rpPeut = (x, canal) => ((x.type === 'envoi' && x.cat === canal) || rpPossible(x, canal)) && (x.cat === canal || x.cat === 'tel' || !x.p || !rpAutreFait(x, canal));
+// Le contact manque : il est demandé au clic, puis le message part
+const rpASaisir = (x, canal) => !!x.p && !rpPeut(x, canal) && ctSaisissables(x.p).includes(canal) && (x.cat === canal || x.cat === 'tel' || !rpAutreFait(x, canal));
+const rpMeme = (a, b) => a.type === b.type && (a.type === 'envoi' ? a.e.id === b.e.id : a.type === 'annul' ? a.op === b.op && (a.p || {}).id === (b.p || {}).id : a.type === 'maintien' ? a.m.id === b.m.id : a.r.id === b.r.id);
 function rpPourquoiPas(x, canal) {
   if (x.p && x.cat !== canal && x.cat !== 'tel' && rpPossible(x, canal)) return (canal === 'sms' ? 'SMS' : 'E-mail') + ' déjà envoyé ou en attente';
   return canal === 'sms' ? 'Pas de portable' : x.p && rpMailOk(x.p.email) ? 'Compte e-mail non réglé sur ce PC' : 'Pas d’e-mail';
@@ -185,7 +188,7 @@ const rpRdvDe = (x) => { const e = x.e || x.envoi; return x.r || (x.rdvs || x.an
 function rpBoutons(cat, x) {
   const attr = (k) => (x ? `data-rpa="${k}|${esc(x.cle)}"` : `data-rpg="${k}"`), qui = x ? '' : 'Patients cochés : ';
   const td = (k, dessin, titre, non = false, plus = '') => `<td class="as-b"><button type="button" class="pv-b ${plus}" ${attr(k)} ${non ? 'disabled' : ''} title="${esc(qui + titre)}" aria-label="${esc(qui + titre)}">${dessin}</button></td>`;
-  return ['sms', 'mail'].map((c) => { const y = x && rpPourCanal(x, c), non = !!x && !rpPeut(y, c); return td(c, pvIcone(c, '', 24), non ? rpContact(x, c) + rpPourquoiPas(y, c) : rpContact(x, c) + (c === 'sms' ? 'envoyer un SMS maintenant' : 'envoyer un e-mail maintenant'), non); }).join('')
+  return ['sms', 'mail'].map((c) => { const y = x && rpPourCanal(x, c), saisir = !!x && rpASaisir(y, c), non = !!x && !saisir && !rpPeut(y, c); return td(c, pvIcone(c, '', 24), saisir ? (c === 'sms' ? 'Pas de portable : le saisir' : 'Pas d’e-mail : le saisir') : non ? rpContact(x, c) + rpPourquoiPas(y, c) : rpContact(x, c) + (c === 'sms' ? 'envoyer un SMS maintenant' : 'envoyer un e-mail maintenant'), non); }).join('')
     + ['pers', 'tel'].map((c) => td(c, pvIcone(c, '', 24), (c === 'tel' ? rpContact(x, c) : '') + 'déjà prévenu ' + (c === 'pers' ? 'en personne' : 'par téléphone'))).join('')
     + td('sans', ico('corbeille', 22), x ? rpNon(cat) : rpNon(cat) + ' (sans coche : toute la liste)', false, 'as-x');
 }
@@ -229,9 +232,19 @@ function rpRenderPrevenir(box, apres) {
     refaire();
     toast(secr ? (n > 1 ? `${n} patients prévenus ${par}.` : `${liste[0].nom} : prévenu ${par}.`) : n > 1 ? (ecrit ? `${n} lignes ne partiront pas.` : `${n} patients ne seront pas prévenus.`) : `${liste[0].nom} : ${ecrit ? 'pas envoyé' : 'ne sera pas prévenu'}.`, 'ok', [['Annuler', async () => { await remettre(); refaire(); }]]);
   };
+  // Une seule ligne : contact manquant demandé d'abord. Une fois saisi, elle a pu passer de « Secrétariat » à « SMS » ou « E-mails »
+  const agirUn = async (quoi, x) => {
+    if (aiEcrit(quoi) && rpASaisir(rpPourCanal(x, quoi), quoi)) {
+      const p = await ctSaisir(x.p, quoi);
+      if (!p) return;
+      const y = rpLignes('').find((z) => z.taches.some((t) => x.taches.some((u) => rpMeme(t, u))));
+      x = y || { ...x, p, taches: x.taches.map((t) => ({ ...t, p })) };
+    }
+    return agir(quoi, [x]);
+  };
   const parti = () => { toast('Cette ligne vient d’être réglée.', 'alerte'); refaire(); };
   $$('[data-rpc]', box).forEach((b) => b.onclick = () => { RPT.cat = b.dataset.rpc; RPT.raison = ''; RPT.coches.clear(); rpRenderPrevenir(box, apres); });
-  $$('[data-rpa]', box).forEach((b) => b.onclick = async () => { const i = b.dataset.rpa.indexOf('|'), x = lignes().find((y) => y.cle === b.dataset.rpa.slice(i + 1)); if (!x) return parti(); b.disabled = true; await agir(b.dataset.rpa.slice(0, i), [x]); if (b.isConnected) b.disabled = false; });
+  $$('[data-rpa]', box).forEach((b) => b.onclick = async () => { const i = b.dataset.rpa.indexOf('|'), x = lignes().find((y) => y.cle === b.dataset.rpa.slice(i + 1)); if (!x) return parti(); b.disabled = true; await agirUn(b.dataset.rpa.slice(0, i), x); if (b.isConnected) b.disabled = false; });
   $$('[data-rpplier]', box).forEach((b) => b.onclick = () => { const k = b.dataset.rpplier, o = b.getAttribute('aria-expanded') !== 'true'; RPT.plis.set(k, o); b.setAttribute('aria-expanded', o); $$('.rp-l', box).forEach((t) => { if (t.dataset.gr === k) t.hidden = !o; }); });
   $$('[data-rpop]', box).forEach((b) => b.onclick = () => ouvrirSuiviAbsence(b.dataset.rpop));
   if ($('[data-rpraison]', box)) $('[data-rpraison]', box).onchange = (e) => { RPT.raison = e.target.value; rpRenderPrevenir(box, apres); };

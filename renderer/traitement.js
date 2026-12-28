@@ -44,7 +44,6 @@ function trBandeau(box, r) {
 function trSmsOrdo(r) {
   const p = agPatient(r.patientId);
   if (!p) return;
-  if (!rpMobile(p)) return toast(`${agNomPatient(p)} n’a pas de portable${p.tel ? ' : à appeler au ' + agTel(p.tel) : ''}.`, 'alerte');
   ouvrirSmsLibre(p, rpMobile(p), { titre: 'Renouvellement d’ordonnance · ' + agNomPatient(p), texte: rpTexte(rpReglages().modeleOrdo, r), envoye: () => trDemandee(p) });
 }
 // Renouvellement demandé au patient : noté dans son traitement

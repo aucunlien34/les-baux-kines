@@ -846,24 +846,26 @@ async function rpEnvoyerListe(p, canal, texte, par, telChoisi, rdv, liste, { suj
 // sinon : rendez-vous à cocher, par kiné, par matériel ou un par un ; opts.rdvs : ceux cochés dans la liste ;
 // opts.canal : 'sms' ou 'mail' (icônes des listes)
 function ouvrirEnvoiRdv(p, opts = {}) {
-  const tousRdv = opts.rdvs || rpListeRdv(p), choisis = new Set((opts.rdvs || tousRdv.filter(rpProche)).map((r) => r.id));
+  const tousRdv = opts.rdvs || rpListeRdv(p), choisis = new Set(opts.choisis || (opts.rdvs || tousRdv.filter(rpProche)).map((r) => r.id));
   const nb = tousRdv.length, rdv = opts.rdv || null, garde = () => tousRdv.filter((r) => choisis.has(r.id));
-  if (opts.canal === 'sms' && !rpMobile(p)) return toast('Pas de portable dans la fiche de ' + agNomPatient(p) + '.', 'err');
-  if (opts.canal === 'mail' && !rpMailOk(p.email)) return toast('Pas d’e-mail dans la fiche de ' + agNomPatient(p) + '.', 'err');
   if (!nb && !rdv) return toast('Aucun rendez-vous à venir pour ce patient.', 'err');
+  const manque = !rpMobileNum(opts.tel) && { sms: 'sms', cabinetSms: 'sms', mail: 'mail', cabinetMail: 'mail', mailto: 'mail' }[opts.canal] || '';
+  if (!rpMobileNum(opts.tel) && ctManque(p, manque)) return ctSaisir(p, manque).then((x) => { if (x) ouvrirEnvoiRdv(x, opts); });
   const tel = rpMobileNum(opts.tel) || rpMobile(p), mail = rpMailOk(p.email) ? p.email.trim() : '', compte = rpCompte();
   const canaux = [
     ['cabinetSms', 'SMS par le téléphone du cabinet', tel ? tel : 'pas de portable', !!tel],
     ['cabinetMail', mpcAutre() ? 'E-mail envoyé par ' + mpcAutre().name : 'E-mail envoyé par ce PC', mail ? (compte.host && compte.from ? mail : 'compte d’envoi non réglé sur ce PC (Rappels → Réglages)') : 'pas d’e-mail', !!(mail && compte.host && compte.from)],
     ['mailto', 'E-mail avec ma messagerie', mail || 'pas d’e-mail', !!mail],
   ];
+  // Contact manquant : choisi, il est demandé
+  const aSaisir = (v) => (v === 'cabinetSms' ? !tel : !mail && (v === 'mailto' || !!(compte.host && compte.from)));
   const premier = ((opts.canal && canaux.find((c) => (c[0] === opts.canal || (opts.canal === 'mail' && c[0] !== 'cabinetSms')) && c[3])) || canaux.find((c) => c[3]) || [''])[0];
   const pref = (() => { try { return JSON.parse(localStorage.getItem('lbk-impr-rdv') || '{}'); } catch { return {}; } })();
   const m = modal({
     title: rdv ? 'Rappel de rendez-vous à ' + agNomPatient(p) : opts.rdvs ? 'Envoyer ses rendez-vous à ' + agNomPatient(p) : 'Rappel de plusieurs rendez-vous à ' + agNomPatient(p),
     wide: true,
     body: `<p>${rdv ? `${esc(capitaliser(D.long(rdv.date)))} à ${esc(rdv.heure)}, avec ${esc(agNomPrat(rdv.praticienId))}.` : 'Cochez les rendez-vous à envoyer :'}</p>${rdv ? '' : rpChoixHTML(tousRdv)}
-      <label class="field"><span>Envoyer par</span><select id="evCanal">${canaux.map(([v, lib, info, ok]) => `<option value="${v}" ${v === premier ? 'selected' : ''} ${ok ? '' : 'disabled'}>${esc(lib)} — ${esc(info)}</option>`).join('')}</select></label>
+      <label class="field"><span>Envoyer par</span><select id="evCanal">${canaux.map(([v, lib, info, ok]) => `<option value="${v}" ${v === premier ? 'selected' : ''} ${ok || aSaisir(v) ? '' : 'disabled'}>${esc(lib)} — ${esc(info)}</option>`).join('')}</select></label>
       <div class="ag-jours" style="margin-top:8px" ${rdv ? 'hidden' : ''}><span>Indiquer dans le message :</span><label><input type="checkbox" id="evPrat" ${pref.prat !== false ? 'checked' : ''}> Praticien</label><label><input type="checkbox" id="evMat" ${pref.mat !== false ? 'checked' : ''}> Matériel</label></div>
       <label class="field" style="margin-top:8px"><span>Message <span class="muted small" id="evNb"></span></span><textarea id="evTxt" rows="9"></textarea></label>`,
     footer: (rdv ? '' : icoBtn('data-evimp', 'imprimer', 'Imprimer les rendez-vous cochés')) + '<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Envoyer</button>',
@@ -877,7 +879,15 @@ function ouvrirEnvoiRdv(p, opts = {}) {
     majNb();
   };
   const majNb = () => { $('#evNb', el).textContent = canal() === 'cabinetSms' ? `(${rpNbTxt($('#evTxt', el).value)} · compteur : ${rpCompteur()} / ${rpMax()} sur les 30 dernières min)` : ''; };
-  $$('#evCanal, #evPrat, #evMat', el).forEach((i) => i.onchange = maj);
+  $$('#evPrat, #evMat', el).forEach((i) => i.onchange = maj);
+  let vuCanal = $('#evCanal', el).value;
+  $('#evCanal', el).onchange = async (e) => {
+    const v = e.target.value;
+    if (!aSaisir(v)) { vuCanal = v; return maj(); }
+    e.target.value = vuCanal;
+    const x = await ctSaisir(p, v === 'cabinetSms' ? 'sms' : 'mail', 'Enregistrer');
+    if (x) { m.close(); ouvrirEnvoiRdv(x, { ...opts, canal: v, choisis: [...choisis] }); }
+  };
   $('#evTxt', el).oninput = majNb;
   // Cases : un rendez-vous, ou tous ceux d'un kiné / d'un matériel
   const membres = (g) => { const [k, id] = g.split('|'); return tousRdv.filter((r) => k === 'tous' || (k === 'prat' ? r.praticienId === id : id ? (r.materiels || []).includes(id) : !(r.materiels || []).length)); };
@@ -914,7 +924,7 @@ function rpChoixHTML(l) {
 // pret : { titre, texte, envoye() } → message proposé, à envoyer tel quel ou à modifier
 function ouvrirSmsLibre(p, tel0, pret = null) {
   const tel = rpMobileNum(tel0) || rpMobile(p);
-  if (!tel) return toast('Pas de numéro de portable pour ce patient.', 'err');
+  if (!tel) return ctSaisir(p, 'sms').then((x) => { if (x) ouvrirSmsLibre(x, '', pret); });
   const modele = pret ? pret.texte : rpTexteLibre(p);
   const m = modal({
     title: pret ? pret.titre : 'SMS à ' + agNomPatient(p),
@@ -953,14 +963,14 @@ async function rpAppeler(num) {
 function rpMenuTel(a) {
   const p = agPatient(a.dataset.telP);
   if (!p) return;
-  const num = a.dataset.tel, mob = rpMobileNum(num), nbRdv = rpListeRdv(p).length;
+  const num = a.dataset.tel, mob = rpMobileNum(num), nbRdv = rpListeRdv(p).length, peut = !!mob || ctManque(p, 'sms'); // fixe seul : le portable est demandé
   $$('.menu-tel').forEach((x) => x.remove());
   const menu = document.createElement('div');
   menu.className = 'menu-tel';
   menu.innerHTML = `<div class="menu-tel-tete">${esc(agNomPatient(p))} · ${esc(agTel(num))}</div>
     <button data-mt="appel">📞 Appeler</button>
-    <button data-mt="rappel" ${mob && nbRdv ? '' : 'disabled'}>💬 SMS : rappel des prochains rendez-vous<span>${!mob ? 'pas un portable' : nbRdv ? nbRdv + ' à venir' : 'aucun rendez-vous à venir'}</span></button>
-    <button data-mt="libre" ${mob ? '' : 'disabled'}>✏️ SMS à compléter<span>${mob ? 'bonjour + signature du cabinet' : 'pas un portable'}</span></button>
+    <button data-mt="rappel" ${peut && nbRdv ? '' : 'disabled'}>💬 SMS : rappel des prochains rendez-vous<span>${!mob ? 'pas un portable' : nbRdv ? nbRdv + ' à venir' : 'aucun rendez-vous à venir'}</span></button>
+    <button data-mt="libre" ${peut ? '' : 'disabled'}>✏️ SMS à compléter<span>${mob ? 'bonjour + signature du cabinet' : 'pas un portable'}</span></button>
     <button data-mt="copie">📋 Copier le numéro</button>`;
   document.body.appendChild(menu);
   const r = a.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;

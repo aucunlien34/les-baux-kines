@@ -51,9 +51,9 @@ function demanderAnnulation(l, suite = []) {
         <div class="field" style="margin-top:12px"><span>Annulé par</span><div class="seg" id="anPar"><button type="button" data-anp="patient" class="on">Le patient</button><button type="button" data-anp="cabinet">Le cabinet</button></div></div>
         <label class="field" id="anMotifBloc" style="margin-top:12px"><span>Motif <span class="muted small" id="anMotifAide">(facultatif)</span></span><input type="text" id="anMotif" list="anMotifs" maxlength="120" autocomplete="off"><datalist id="anMotifs"></datalist></label>
         <label class="check" id="anKineBloc" style="margin-top:12px" title="Message dans la messagerie, et notification sur son téléphone" hidden><input type="checkbox" id="anKine"> <span></span></label>
-        <div id="anMsg" hidden><div class="field" style="margin-top:12px"><span>Prévenir le patient</span><div class="an-moyens">${pvBoutons((k) => `data-anm="${k}"`, canaux)}<button type="button" class="pv-b as-x" data-anm="sans" aria-pressed="false" title="Ne pas prévenir" aria-label="Ne pas prévenir">${ico('corbeille', 22)}</button></div></div>
+        <div id="anMsg" hidden><div class="field" style="margin-top:12px"><span>Prévenir le patient</span><div class="an-moyens">${pvBoutons((k) => `data-anm="${k}"`, canaux, '', ctSaisissables(p))}<button type="button" class="pv-b as-x" data-anm="sans" aria-pressed="false" title="Ne pas prévenir" aria-label="Ne pas prévenir">${ico('corbeille', 22)}</button></div></div>
           <p class="small an-dit" id="anDit" aria-live="polite"></p>
-          ${['sms', 'mail'].map((k) => `<label class="field" id="anTxt-${k}-bloc" style="margin-top:12px" hidden><span>${k === 'sms' ? `SMS au ${esc(p ? agTel(rpMobile(p)) : '')}` : `E-mail à ${esc(p ? p.email : '')}`}</span><textarea id="anTxt-${k}" rows="${k === 'sms' ? 4 : 9}"></textarea></label>`).join('')}</div>`,
+          ${['sms', 'mail'].map((k) => `<label class="field" id="anTxt-${k}-bloc" style="margin-top:12px" hidden><span data-anvers="${k}">${k === 'sms' ? `SMS au ${esc(p ? agTel(rpMobile(p)) : '')}` : `E-mail à ${esc(p ? p.email : '')}`}</span><textarea id="anTxt-${k}" rows="${k === 'sms' ? 4 : 9}"></textarea></label>`).join('')}</div>`,
       footer: '<button type="button" class="btn" data-anmasquer aria-pressed="false" title="N’apparaît plus sur le planning, reste dans la fiche du patient">' + ico('masquer', 16) + '<span></span></button><span style="flex:1"></span><button class="btn" data-c>Ne pas annuler</button><button class="btn danger" data-ok data-entree><span></span></button>',
     });
     const el = m.el;
@@ -78,8 +78,15 @@ function demanderAnnulation(l, suite = []) {
       $('[data-ok] span', el).textContent = (x.length > 1 ? `Annuler ${x.length} rendez-vous` : 'Annuler le rendez-vous') + (cab && canaux.some((k) => moyens.has(k)) ? ' et prévenir' : '');
     };
     $$('[data-anp]', el).forEach((b) => b.onclick = () => { par = b.dataset.anp; $$('[data-anp]', el).forEach((x) => x.classList.toggle('on', x === b)); maj(); });
-    $$('[data-anm]', el).forEach((b) => b.onclick = () => {
+    $$('[data-anm]', el).forEach((b) => b.onclick = async () => {
       const k = b.dataset.anm;
+      if (aiEcrit(k) && !canaux.includes(k)) {
+        const x = await ctSaisir(p, k, 'Enregistrer');
+        if (!x || !el.isConnected) return;
+        Object.assign(p, { tel: x.tel, tel2: x.tel2, email: x.email });
+        canaux.push(k);
+        $(`[data-anvers="${k}"]`, el).textContent = k === 'sms' ? 'SMS au ' + agTel(rpMobile(p)) : 'E-mail à ' + p.email;
+      }
       if (k === 'sans') { sans = !sans; moyens.clear(); } else { sans = false; if (!moyens.delete(k)) moyens.add(k); }
       maj();
     });

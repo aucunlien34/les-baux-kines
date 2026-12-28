@@ -16,7 +16,7 @@ await ev(`(()=>{for(const i of [0,1,3]){const s=$('[data-aic="'+ZP[i].id+'"]');s
 await clic(haut('footer [data-ok]')); await sleep(300); await clic(haut('footer [data-ok]')); await sleep(900); await shot('01-suivi');
 await ok("FEN.length===1&&$('#aiForm').hidden&&!$('#asCorps').hidden&&$$('[data-lp]').length===4&&aiAAppeler()===4", 'suivi dans la même fenêtre, 4 patients à prévenir'); await sansDebord('suivi : rien ne dépasse');
 await ok("['sms','mail','pers','tel','sans'].every(k=>new Set([$('[data-asenv=\"'+k+'\"]'),...$$('[data-asc^=\"'+k+'|\"]')].map(b=>{const r=b.getBoundingClientRect();return Math.round(r.x+r.width/2)})).size===1)", 'boutons alignés en colonnes, ceux du haut compris');
-await ok(`${ligne(0, 'sms')}.disabled===false&&${ligne(1, 'mail')}.disabled&&${ligne(2, 'sms')}.disabled&&${ligne(3, 'sms')}.disabled`, 'moyens impossibles grisés');
+await ok(`${ligne(0, 'sms')}.disabled===false&&!${ligne(1, 'mail')}.disabled&&!${ligne(2, 'sms')}.disabled&&/saisir/.test(${ligne(3, 'sms')}.title)`, 'contact manquant : cliquable, à saisir');
 
 // 2. Une ligne : SMS, puis e-mail en plus, pastilles
 await clic(ligne(0, 'sms')); await sleep(400);
@@ -45,7 +45,7 @@ await ok("/Secrétariat/.test($('[data-rpc=\"tel\"]').textContent)&&!$('[data-rp
 await clic(`(document.querySelector('[data-rpa="pers|tel|${await ev(`${R('r2')}.annulationId`)}|'+ZP[2].id+'"]'))`); await sleep(500); await ok(`${R('r2')}.absMoyen==='pers'&&hiLignes(${R('r2')}).some(x=>x.titre==='Prévenu de l’annulation'&&x.detail==='en personne')`, 'prévenu en personne, noté dans les modifications'); await fermerTout();
 
 // 6. Bandeau du rendez-vous annulé : envoi au clic, sans fermer la fiche
-await ev(`ouvrirRdv(${R('r1')})`); await sleep(500); await ok("/Patient pas prévenu/.test($('#rdvAnnulDit').textContent)&&$$('[data-pva]').length===4&&$('[data-pva=\"mail\"]').disabled", 'bandeau : pas prévenu, icônes'); await shot('04-bandeau');
+await ev(`ouvrirRdv(${R('r1')})`); await sleep(500); await ok("/Patient pas prévenu/.test($('#rdvAnnulDit').textContent)&&$$('[data-pva]').length===4&&!$('[data-pva=\"mail\"]').disabled", 'bandeau : pas prévenu, icônes'); await shot('04-bandeau');
 const n0 = await ev('AG.envois.length'); await clic('[data-pva="sms"]'); await sleep(600);
 await ok(`AG.envois.length===${n0}+1&&FEN.length>=1&&!$('[data-pva]')&&/SMS en attente/.test($('#rdvAnnulDit').textContent)`, 'SMS parti au clic, bandeau à jour'); await fermerTout();
 await ev(`ouvrirRdv(${R('r3')})`); await sleep(500); await clic('[data-pva="pers"]'); await sleep(500); await ok(`${R('r3')}.absMoyen==='pers'&&/en personne/.test($('#rdvAnnulDit').textContent)`, 'bandeau : prévenu en personne'); await fermerTout();

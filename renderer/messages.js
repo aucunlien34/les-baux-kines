@@ -175,24 +175,64 @@ function msMonter(box, reglages = rpReglages) {
   return { lire, apercus: tout };
 }
 
+// ---------------- Contact manquant : saisi au moment d'écrire ----------------
+// canal : 'sms', 'mail', 'deux' (les deux), '' (l'un ou l'autre)
+const ctManque = (p, canal) => { const tel = !rpMobile(p), mail = !rpMailOk(p && p.email); return canal === 'sms' ? tel : canal === 'mail' ? mail : canal === 'deux' ? tel || mail : tel && mail; };
+// Moyens à proposer malgré tout : le contact manque, il peut être saisi (e-mail envoyé par l'appli : compte réglé)
+const ctSaisissables = (p, compte = true) => (p ? [...(ctManque(p, 'sms') ? ['sms'] : []), ...(ctManque(p, 'mail') && (!compte || rpMailPret()) ? ['mail'] : [])] : []);
+// Demande le numéro ou l'e-mail, l'enregistre dans la fiche ; rend le patient à jour (tout de suite si rien ne manque), ou null
+function ctSaisir(p, canal, bouton = 'Enregistrer et envoyer') {
+  if (!ctManque(p, canal)) return Promise.resolve(p);
+  const tel = canal !== 'mail' && !rpMobile(p), mail = canal !== 'sms' && !rpMailOk(p.email), autres = [...new Set([p.tel, p.tel2].filter(Boolean).map(agTel))];
+  return new Promise((ok) => {
+    let rendu = null;
+    const m = modal({
+      title: agNomPatient(p), saisie: true, onClose: () => ok(rendu),
+      body: `${tel ? `<label class="field"><span>${autres.length ? 'Aucun portable enregistré' : 'Aucun numéro enregistré'}, saisir le numéro</span><input type="tel" id="ctTel" autocomplete="off" placeholder="06 12 34 56 78"></label>${autres.length ? `<p class="muted small">Déjà dans sa fiche : ${esc(autres.join(' · '))}</p>` : ''}` : ''}
+        ${mail ? `<label class="field" ${tel ? 'style="margin-top:12px"' : ''}><span>Aucun e-mail enregistré, saisir l’e-mail</span><input type="email" id="ctMail" autocomplete="off" placeholder="nom@exemple.fr" value="${esc(p.email || '')}"></label>` : ''}`,
+      footer: `<span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>${esc(bouton)}</button>`,
+    });
+    const el = m.el, iTel = $('#ctTel', el), iMail = $('#ctMail', el);
+    setTimeout(() => (iTel || iMail).focus(), 30);
+    $('[data-c]', el).onclick = () => m.close();
+    $('[data-ok]', el).onclick = async () => {
+      const t = iTel ? iTel.value.trim() : '', e = iMail ? iMail.value.trim() : '', non = (i, texte) => { i.focus(); toast(texte, 'err'); };
+      if (iTel && (t || canal) && !rpMobileNum(t)) return non(iTel, t ? 'Un SMS demande un numéro de portable (06 ou 07).' : 'Saisissez le numéro.');
+      if (iMail && (e || canal) && !rpMailOk(e)) return non(iMail, e ? 'Cette adresse e-mail n’est pas complète.' : 'Saisissez l’e-mail.');
+      if (!t && !e) return non(iTel || iMail, 'Saisissez le numéro ou l’e-mail.');
+      const x = agPatient(p.id);
+      if (!x) { toast('Cette fiche patient n’existe plus.', 'err'); return m.close(); }
+      $('[data-ok]', el).disabled = true;
+      if (t) {
+        // Les numéros déjà notés sont gardés ; les deux cases prises : le second passe dans la note
+        const num = agTel(rpMobileNum(t));
+        if (!x.tel) x.tel = num; else { if (x.tel2) x.note = [x.note, 'Autre téléphone : ' + agTel(x.tel2)].filter(Boolean).join('\n'); x.tel2 = num; }
+      }
+      if (e) x.email = e;
+      x.maj = agNow();
+      await agEnregistrer();
+      rendu = x;
+      m.close();
+    };
+  });
+}
+
 // ---------------- Envoyer un message à un patient ----------------
 const msCanaux = (p) => [...(rpMobile(p) ? ['sms'] : []), ...(p && rpMailOk(p.email) ? ['mail'] : [])];
 // o : { canal: 'sms' | 'mail' | 'deux', genre, rdv, ancien, rdvs (déplacés ensemble, genre 'deplaces'), apres }
 function ouvrirMessage(p, o = {}) {
   const poss = msCanaux(p), rdv = o.rdv || null, mnt = aiMaintenant(), futur = !!rdv && agActif(rdv) && rdv.date + rdv.heure >= mnt, ancien = o.ancien || (rdv ? hiAncien(rdv) : null), prochains = rpListeRdv(p).filter(rpProche);
   const depl = (o.rdvs || []).filter((r) => agActif(r) && r.date + r.heure >= mnt);
-  if (!poss.length) return toast(`Ni portable ni e-mail dans la fiche de ${agNomPatient(p)}.`, 'err');
-  if (o.canal === 'sms' && !poss.includes('sms')) return toast(`Pas de portable dans la fiche de ${agNomPatient(p)}.`, 'err');
-  if (o.canal === 'mail' && !poss.includes('mail')) return toast(`Pas d’e-mail dans la fiche de ${agNomPatient(p)}.`, 'err');
+  if (ctManque(p, o.canal || '')) return ctSaisir(p, o.canal || '').then((x) => { if (x) ouvrirMessage(x, o); });
   const genres = [['libre', 'Message libre'], ...(depl.length ? [['deplaces', `Rendez-vous déplacés (${depl.length})`]] : []), ...(futur ? [['rappel', 'Rappel de ce rendez-vous'], ['ce', 'Ce rendez-vous']] : []), ...(futur && ancien ? [['deplacement', 'Rendez-vous déplacé']] : []), ...(rdv && !agActif(rdv) ? [['annulation', 'Rendez-vous annulé']] : []),
     ...(prochains.length ? [['liste', `Ses prochains rendez-vous (${prochains.length})`]] : []), ['ordo', 'Renouvellement d’ordonnance']];
-  let canal = o.canal === 'deux' && poss.length < 2 ? poss[0] : o.canal || poss[0], genre = genres.some((g) => g[0] === o.genre) ? o.genre : 'libre';
-  const tels = [...new Set([p.tel, p.tel2].map(rpMobileNum).filter(Boolean))], compte = rpCompte(), parPc = !!(compte.host && compte.from), brouillons = {}, ctx = () => ({ r: rdv || prochains[0], ancien, rdvs: genre === 'liste' ? prochains : genre === 'annulation' ? [rdv] : null });
+  let canal = o.canal || poss[0], genre = genres.some((g) => g[0] === o.genre) ? o.genre : 'libre';
+  const tels = [...new Set([p.tel, p.tel2].map(rpMobileNum).filter(Boolean))], compte = rpCompte(), parPc = !!(compte.host && compte.from), brouillons = o.brouillons || {}, ctx = () => ({ r: rdv || prochains[0], ancien, rdvs: genre === 'liste' ? prochains : genre === 'annulation' ? [rdv] : null });
   const texte = (g, c) => (brouillons[g + c] !== undefined ? brouillons[g + c] : (brouillons[g + c] = MS_LISTES[g] ? msTexteListe(g, c, p, g === 'ce' ? [rdv] : depl) : msTexte(g, c, p, ctx())));
   const m = modal({
     title: 'Message à ' + agNomPatient(p), wide: true,
     body: `${rdv ? `<p class="ms-rdv">${esc(capitaliser(D.long(rdv.date)))} à ${esc(rdv.heure)}, ${esc(agNomPrat(rdv.praticienId))}${agActif(rdv) ? '' : ' <span class="lr-ann">annulé</span>'}</p>` : ''}
-      <div class="ms-tete"><div class="seg" id="msCanal">${[['sms', 'SMS'], ['mail', 'E-mail'], ['deux', 'SMS et e-mail']].map(([c, t]) => `<button type="button" data-mc="${c}" ${(c === 'deux' ? poss.length === 2 : poss.includes(c)) ? '' : `disabled title="${c === 'deux' ? 'Il faut un portable et un e-mail' : c === 'sms' ? 'Pas de portable' : 'Pas d’e-mail'}"`}>${t}</button>`).join('')}</div>
+      <div class="ms-tete"><div class="seg" id="msCanal">${[['sms', 'SMS'], ['mail', 'E-mail'], ['deux', 'SMS et e-mail']].map(([c, t]) => `<button type="button" data-mc="${c}" ${ctManque(p, c) ? `title="${c === 'deux' ? 'Portable et e-mail : à compléter' : c === 'sms' ? 'Pas de portable : le saisir' : 'Pas d’e-mail : le saisir'}"` : ''}>${t}</button>`).join('')}</div>
         <label class="field"><span>Message</span><select id="msGenre">${genres.map(([k, t]) => `<option value="${k}" ${k === genre ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label></div>
       <div id="msSms"><div class="field"><span>SMS au ${tels.length > 1 ? `<select id="msTel">${tels.map((t) => `<option value="${t}">${esc(agTel(t))}</option>`).join('')}</select>` : `<b>${esc(agTel(tels[0] || ''))}</b>`} <span class="muted small" id="msNb"></span></span><textarea id="msTxtSms" rows="7" aria-label="SMS"></textarea></div></div>
       <div id="msMail"><label class="field"><span>Objet</span><input type="text" id="msSujet"></label><label class="field"><span>E-mail à <b>${esc(p.email || '')}</b> <span class="muted small">${parPc ? '' : 'avec ma messagerie : compte d’envoi non réglé sur ce PC'}</span></span><textarea id="msTxtMail" rows="10"></textarea></label></div>`,
@@ -208,7 +248,13 @@ function ouvrirMessage(p, o = {}) {
     const t = canal === 'mail' ? tMail : tSms, i = genre === 'libre' ? t.value.indexOf('\n\n\n') : -1;
     setTimeout(() => { if (!el.isConnected) return; t.focus(); const x = i < 0 ? t.value.length : i + 2; t.setSelectionRange(x, x); }, 30);
   };
-  $$('[data-mc]', el).forEach((b) => b.onclick = () => { canal = b.dataset.mc; dessiner(); });
+  $$('[data-mc]', el).forEach((b) => b.onclick = async () => {
+    const c = b.dataset.mc;
+    if (!ctManque(p, c)) { canal = c; return dessiner(); }
+    // Contact ajouté : la fenêtre est rouverte avec lui, le texte déjà écrit est gardé
+    const x = await ctSaisir(p, c, 'Enregistrer');
+    if (x) { m.close(); ouvrirMessage(x, { ...o, canal: c, genre, brouillons }); }
+  });
   $('#msGenre', el).onchange = (e) => { genre = e.target.value; dessiner(); };
   for (const [t, c] of [[tSms, 'sms'], [tMail, 'mail'], [suj, 'sujet']]) t.addEventListener('input', () => { brouillons[genre + c] = t.value; majNb(); });
   $('[data-copie]', el).onclick = async () => { try { await api.copyText(canal === 'mail' ? tMail.value : tSms.value); toast('Message copié.', 'ok'); } catch { /* presse-papiers occupé */ } };
@@ -244,10 +290,11 @@ function ouvrirMessage(p, o = {}) {
 // ---------------- Rendez-vous déplacé : prévenir le patient ----------------
 const depMode = () => rpReglages().depPrevenir || 'propose';
 // Rendez-vous de patient, à venir, dont l'horaire ou le kiné a changé ; de : [date, heure, kiné]
-function depAnnoncer(r, de) {
+// sans : même sans portable ni e-mail (ils seront demandés)
+function depAnnoncer(r, de, sans = false) {
   if (r.type === 'perso' || r.statut || r.date + r.heure < aiMaintenant() || (de[0] === r.date && de[1] === r.heure && de[2] === r.praticienId)) return false;
   const p = agPatient(r.patientId);
-  return !!p && !p.sansRappel && msCanaux(p).length > 0;
+  return !!p && !p.sansRappel && (sans || msCanaux(p).length > 0);
 }
 // Message de déplacement ; un précédent pas encore parti est remplacé (le patient ne connaît que l'horaire d'avant)
 async function depEnvoyer(r, de, canal, qui) {
@@ -281,7 +328,7 @@ async function depRetirerListe(id, enregistrer = true) {
 }
 // Après un déplacement enregistré : { texte, boutons, envoi (message unique, si plusieurs) } pour la notification. l : [[rendez-vous, ancien horaire]], même patient
 async function depSuite(l, qui = agMoiNom()) {
-  const rien = { texte: '', boutons: [], auto: false }, bons = l.filter(([r, de]) => depAnnoncer(r, de)), mode = depMode();
+  const rien = { texte: '', boutons: [], auto: false }, mode = depMode(), bons = l.filter(([r, de]) => depAnnoncer(r, de, mode === 'propose'));
   if (!bons.length || mode === 'non') return rien;
   const [r, de] = bons[0], p = agPatient(r.patientId), un = bons.length === 1;
   const relu = (y) => AG.rdv.find((x) => x.id === y.id);

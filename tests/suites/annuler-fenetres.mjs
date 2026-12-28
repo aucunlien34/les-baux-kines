@@ -42,7 +42,7 @@ await ok(`(()=>{const l=hiLignes(${R('a2')}).map(x=>x.titre+' '+x.detail).join('
 await ok(`pvMoyens(${R('a2')}).map(x=>x.canal).join()==='sms,mail,pers,tel'`, 'quatre icônes'); await shot('06-planning');
 await ev(`void ouvrirRdv(${R('a2')},{onglet:'histo'})`); await sleep(500); await shot('07-historique'); await fermerTout(); await sansToast();
 await ouvrir('x1'); await clic('[data-anp="cabinet"]'); await clic(haut('[data-ok]')); await sleep(600); await ok(`aiEtatRdv(${R('x1')}).appel===true&&!${R('x1')}.absPrevenu`, 'aucun moyen : reste à prévenir'); await sansToast();
-await ouvrir('b0'); await clic('[data-anp="cabinet"]'); await ok("$('[data-anm=\"sms\"]').disabled&&!$('[data-anm=\"mail\"]').disabled", 'sans portable : SMS grisé'); await clic('[data-anm="pers"]'); await clic(haut('[data-ok]')); await sleep(600);
+await ouvrir('b0'); await clic('[data-anp="cabinet"]'); await ok("!$('[data-anm=\"sms\"]').disabled&&!$('[data-anm=\"mail\"]').disabled", 'sans portable : SMS cliquable'); await clic('[data-anm="pers"]'); await clic(haut('[data-ok]')); await sleep(600);
 await ok(`${R('b0')}.absMoyen==='pers'&&!${R('b0')}.absMoyen2&&!AG.envois.some(e=>e.patientId===ZP[3].id)`, 'en personne seulement : aucun message'); await toast('/patient prévenu/'); await sansToast();
 
 // 3. Patient chronique : le report s'arrête avec le créneau

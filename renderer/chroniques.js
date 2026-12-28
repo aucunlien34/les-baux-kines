@@ -635,7 +635,7 @@ function chMenu(e, c) {
     ${b('ajouter', 'calplus', 'Autre rendez-vous chaque semaine…')}
     ${b('voir', 'calplus', 'Voir dans l’agenda', pro ? 'prochain : ' + D.dayShort(pro.date) : 'aucun à venir', !pro)}
     ${b('fiche', 'patient', 'Fiche du patient', '', !p)}
-    ${b('liste', 'sms', 'Envoyer ses prochains rendez-vous…', contact ? '' : 'ni portable ni e-mail', !contact || !pro)}
+    ${b('liste', 'sms', 'Envoyer ses prochains rendez-vous…', contact ? '' : 'ni portable ni e-mail', !p || !pro)}
     ${b('appel', 'appel', 'Appeler', tel ? agTel(tel) : 'pas de téléphone', !tel)}<hr>
     ${b('arret', 'calx', 'Arrêter le report…', '', false, 'danger')}`, (k) => {
     if (k === 'modifier') return ouvrirChronique(c);

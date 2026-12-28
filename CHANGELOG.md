@@ -1,5 +1,15 @@
 # Nouveautés
 
+## 2.25.0
+
+**Clic droit sur un rendez-vous**
+- **« Imprimer… »** est maintenant dans le menu principal, et plus dans « Envoyer un message… ».
+
+**Numéro ou e-mail manquant : à saisir au moment d’écrire**
+- Les boutons SMS et e-mail restent cliquables. Une fenêtre demande le numéro ou l’e-mail, **« Enregistrer et envoyer »** le note dans la fiche du patient, puis l’envoi s’ouvre normalement.
+- Valable partout où l’on écrit à un patient : clic droit, fiche du rendez-vous, fiche du patient, annulations, « À prévenir », chroniques, renouvellement d’ordonnance.
+- Un numéro fixe déjà noté est gardé : le portable s’ajoute à côté.
+
 ## 2.24.0
 
 **E-mails : un seul ordinateur envoie, l’autre peut reprendre** (PC associés)

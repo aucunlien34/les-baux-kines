@@ -32,7 +32,7 @@ await ok("!$('.ag-autre')&&!!$('.ag-th-pris')", 'aucun fantôme, avertissement g
 // 6. À prévenir
 await ev("ouvrirRappels()"); await sleep(900); await shot('07-prevenir');
 await ok("(()=>{const n=k=>rpTaches().filter(x=>x.cat===k).length;return [n('sms'),n('mail'),n('tel')].join()==='3,0,3'||[n('sms'),n('mail'),n('tel')].join()})()", '3 SMS, 3 à appeler');
-await ok("$$('[data-rpc]').map(b=>b.querySelector('.rp-nb').textContent).join()==='6,3,0,3'&&$('[data-rpc].on').dataset.rpc===''", 'pastilles : tous, puis les trois moyens'); await clic('[data-rpc="tel"]'); await sleep(300); await ok("$$('.rp-prev tbody tr.rp-l').map(t=>['sms','mail'].map(k=>t.querySelector('[data-rpa^=\"'+k+'|\"]').disabled?0:1).join('')).join()==='00,01,00'", 'SMS et e-mail grisés si impossibles');
+await ok("$$('[data-rpc]').map(b=>b.querySelector('.rp-nb').textContent).join()==='6,3,0,3'&&$('[data-rpc].on').dataset.rpc===''", 'pastilles : tous, puis les trois moyens'); await clic('[data-rpc="tel"]'); await sleep(300); await ok("$$('.rp-prev tbody tr.rp-l').map(t=>['sms','mail'].map(k=>t.querySelector('[data-rpa^=\"'+k+'|\"]').disabled?0:1).join('')).join()==='11,11,11'", 'contact manquant : SMS et e-mail cliquables, à saisir');
 await ok("(()=>{const b=document.querySelector('.modal .body');return b.scrollWidth<=b.clientWidth})()", 'pas de débordement');
 const tel = (h, q) => `[data-rpa="${q}|tel|${h}"]`;
 await clic(tel('r2', 'tel')); await sleep(400); await clic(tel('r4', 'sans')); await sleep(400); await ok("$$('.rp-prev tbody tr.rp-l').length===1&&rpAPrevenir()===1", 'déjà prévenu et ne pas prévenir : lignes parties');

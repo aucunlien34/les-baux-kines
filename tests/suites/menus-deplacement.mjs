@@ -17,18 +17,18 @@ JM.delai=300;agIndex();await persist();await agEnregistrer();AGV.date=LU;AGV.vue
 // 1. Menu d'un rendez-vous
 await menu('a0'); await shot('01-menu');
 await ok("(()=>{const n=$('.menu-tel').firstElementChild;return n.className==='menu-tel-num'&&n.querySelectorAll('b').length===2&&parseFloat(getComputedStyle(n.querySelector('b')).fontSize)>=20})()", 'les deux numéros tout en haut, en grand');
-await ok(`(()=>{const t=${entrees};return /Fiche du patient,Liste des rdv,Envoyer un message…/.test(t)&&/Déplacer…/.test(t)&&!/Appeler|Copier|Rappel|planning/.test(t)||t})()`, 'entrées : fiche, liste, message, déplacer ; ni « Appeler » ni « Copier »');
+await ok(`(()=>{const t=${entrees};return /Fiche du patient,Liste des rdv,Envoyer un message…,Imprimer…/.test(t)&&/Déplacer…/.test(t)&&!/Appeler|Copier|Rappel|planning/.test(t)||t})()`, 'entrées : fiche, liste, message, déplacer ; ni « Appeler » ni « Copier »');
 await ok("$$('.menu-tel .mr-sous').length===2", 'deux entrées marquées comme sous-menus');
 await clic('.menu-rdv [data-mr="rappel"]'); await sleep(200); await shot('02-message');
-await ok(`${entrees}==='Imprimer…,SMS,E-mail,SMS et e-mail,SMS à compléter…,Envoyer ses prochains rendez-vous…'||${entrees}`, 'sous-menu « Envoyer un message »');
+await ok(`${entrees}==='SMS,E-mail,SMS et e-mail,SMS à compléter…,Envoyer ses prochains rendez-vous…'||${entrees}`, 'sous-menu « Envoyer un message »');
 await clic('.menu-rappel [data-mr="libre"]'); await sleep(400); await ok("$('#msGenre').value==='libre'&&$('#msMail').hidden", 'SMS à compléter'); await fermerTout();
 await menu('a0'); await clic('.menu-rdv [data-mr="depl"]'); await sleep(200); await shot('03-deplacer'); await ok(`${entrees}==='Choisir sur le planning,Trouver un créneau'||${entrees}`, 'sous-menu « Déplacer »');
 await clic('.menu-deplacer [data-mr="planning"]'); await sleep(400); await ok("AGX.deplacer&&AGX.deplacer.id==='a0'", 'choisir sur le planning'); await ev('agDeplacerFin()');
 await menu('a0'); await clic('.menu-rdv [data-mr="fiche"]'); await sleep(500); await shot('04-fiche'); await ok("$('#ptTel').offsetParent!==null", 'fiche du patient : ouverte sur ses coordonnées'); await fermerTout();
 await menu('a0'); await clic('.menu-rdv [data-mr="rdvs"]'); await sleep(500); await shot('05-liste'); await ok("(()=>{const e=$('#ptTel');return(!e||e.offsetParent===null)&&!!fenHaut()})()", 'liste des rdv : autre onglet'); await fermerTout();
-await menu('v1'); await clic('.menu-rdv [data-mr="rappel"]'); await sleep(200); await ok("$$('.menu-rappel [data-mr]').map(b=>b.disabled).join()==='true,true,true,true,false,false'", 'rendez-vous passé : rappels grisés, le reste possible');
+await menu('v1'); await clic('.menu-rdv [data-mr="rappel"]'); await sleep(200); await ok("$$('.menu-rappel [data-mr]').map(b=>b.disabled).join()==='true,true,true,false,false'", 'rendez-vous passé : rappels grisés, le reste possible');
 await menu('n1'); await shot('06-annule'); await ok(`(()=>{const t=${entrees};return $$('.menu-tel-num b').length===1&&/Fiche du patient,Liste des rdv/.test(t)&&!/Appeler/.test(t)||t})()`, 'rendez-vous annulé : numéro, fiche, liste'); await ev("$$('.menu-tel').forEach(x=>x.remove())");
-await ev(`menuAvenir({clientX:500,clientY:120,preventDefault(){}},${R('a0')},()=>{})`); await sleep(200); await shot('07-avenir'); await ok(`${entrees}==='Ouvrir,Fiche du patient,Liste des rdv,Envoyer un message…,Déplacer…,Modifications du rdv,Annuler le rendez-vous…'&&$$('.menu-tel-num b').length===2||${entrees}`, 'menu des listes'); await ev("$$('.menu-tel').forEach(x=>x.remove())");
+await ev(`menuAvenir({clientX:500,clientY:120,preventDefault(){}},${R('a0')},()=>{})`); await sleep(200); await shot('07-avenir'); await ok(`${entrees}==='Ouvrir,Fiche du patient,Liste des rdv,Envoyer un message…,Imprimer…,Déplacer…,Modifications du rdv,Annuler le rendez-vous…'&&$$('.menu-tel-num b').length===2||${entrees}`, 'menu des listes'); await ev("$$('.menu-tel').forEach(x=>x.remove())");
 
 // 2. Rendez-vous répété : la fenêtre
 const ME = "{date:D.addDays(LU,9),heure:'15:00',praticienId:K[0]}", QUATRE = '1 09:00,1 09:00,1 09:00,1 09:00';

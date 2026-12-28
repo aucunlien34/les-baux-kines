@@ -1346,12 +1346,13 @@ function menuAvenir(e, r, ouvrir) {
   const b = menuEntree, actif = agActif(r), p = agPatient(r.patientId);
   ouvrirMenuAgenda(e, 'menu-rdv', `${menuNumeros(p)}<div class="menu-tel-tete">${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)} · ${esc(agNomPrat(r.praticienId))}</div>
     ${b('ouvrir', 'calendar', 'Ouvrir')}${p ? b('fiche', 'patient', 'Fiche du patient') + b('rdvs', 'calendar', 'Liste des rdv') : ''}
-    ${actif ? (p ? b('rappel', 'sms', 'Envoyer un message…', { sous: true }) : '') + b('depl', 'calplus', 'Déplacer…', { sous: true }) + b('histo', 'history', 'Modifications du rdv') + '<hr>' + b('annuler', 'calx', 'Annuler le rendez-vous…', { cl: 'danger' }) : b('retablir', 'refresh', 'Rétablir le rendez-vous') + b('histo', 'history', 'Modifications du rdv')}`, async (k) => {
+    ${actif ? (p ? b('rappel', 'sms', 'Envoyer un message…', { sous: true }) + menuImprimer(r) : '') + b('depl', 'calplus', 'Déplacer…', { sous: true }) + b('histo', 'history', 'Modifications du rdv') + '<hr>' + b('annuler', 'calx', 'Annuler le rendez-vous…', { cl: 'danger' }) : b('retablir', 'refresh', 'Rétablir le rendez-vous') + b('histo', 'history', 'Modifications du rdv')}`, async (k) => {
     const x = AG.rdv.find((y) => y.id === r.id);
     if (!x) return toast('Ce rendez-vous n’existe plus.', 'err');
     if (k === 'fiche') return ouvrirPatient(p, { onglet: 'fiche' });
     if (k === 'rdvs') return ouvrirPatient(p, { onglet: 'liste' });
     if (k === 'rappel') return menuRappel(e, x);
+    if (k === 'imprimer') return imprimerRdvChoix(p, [x], true);
     if (k === 'depl') return menuDeplacer(e, x);
     if (k === 'histo') return ouvrirRdv(x, { onglet: 'histo' });
     if (k === 'ouvrir') return ouvrir();
@@ -1359,16 +1360,15 @@ function menuAvenir(e, r, ouvrir) {
     if (await annulerRdv(x)) { chRendre(); fenVerifier(); }
   });
 }
-// « Envoyer un message… ▸ » : rappel de ce rendez-vous (imprimé, SMS, e-mail, ou les deux), SMS à compléter, liste
+// « Envoyer un message… ▸ » : rappel de ce rendez-vous (SMS, e-mail, ou les deux), SMS à compléter, liste. Contact manquant : demandé au clic
 function menuRappel(e, r) {
   const p = agPatient(r.patientId);
   if (!p) return;
-  const poss = msCanaux(p), nb = rpListeRdv(p).length, passe = r.date + r.heure < aiMaintenant() ? 'rendez-vous passé' : '', b = (k, ic, t, info = '') => menuEntree(k, ic, t, { info, off: !!info });
+  const poss = msCanaux(p), nb = rpListeRdv(p).length, passe = r.date + r.heure < aiMaintenant() ? 'rendez-vous passé' : '', b = (k, ic, t, non = '', info = '') => menuEntree(k, ic, t, { info: non || info, off: !!non });
   const sms = poss.includes('sms') ? '' : 'pas de portable', mail = poss.includes('mail') ? '' : 'pas d’e-mail';
   ouvrirMenuAgenda(e, 'menu-rdv menu-rappel', `<div class="menu-tel-tete">Rappel · ${esc(agNomPatient(p))}, ${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)}</div>
-    ${b('imprimer', 'imprimer', 'Imprimer…', passe)}${b('sms', 'sms', 'SMS', passe || sms)}${b('mail', 'mail', 'E-mail', passe || mail)}${b('deux', 'envoi', 'SMS et e-mail', passe || sms || mail)}<hr>
-    ${b('libre', 'crayon', 'SMS à compléter…', sms)}${b('liste', 'sms', 'Envoyer ses prochains rendez-vous…', !poss.length ? 'ni portable ni e-mail' : nb ? '' : 'aucun à venir')}`, (k) => {
-    if (k === 'imprimer') return imprimerRdvChoix(p, [r], true);
+    ${b('sms', 'sms', 'SMS', passe, sms)}${b('mail', 'mail', 'E-mail', passe, mail)}${b('deux', 'envoi', 'SMS et e-mail', passe, !poss.length ? 'ni portable ni e-mail' : sms || mail)}<hr>
+    ${b('libre', 'crayon', 'SMS à compléter…', '', sms)}${b('liste', 'sms', 'Envoyer ses prochains rendez-vous…', nb ? '' : 'aucun à venir', poss.length ? '' : 'ni portable ni e-mail')}`, (k) => {
     if (k === 'liste') return ouvrirEnvoiRdv(p);
     ouvrirMessage(p, { canal: k === 'libre' ? 'sms' : k, genre: k === 'libre' ? 'libre' : 'rappel', rdv: r });
   });
@@ -1378,6 +1378,8 @@ function menuDeplacer(e, r) {
   ouvrirMenuAgenda(e, 'menu-rdv menu-deplacer', `<div class="menu-tel-tete">Déplacer · ${esc(agLibelleRdv(r))}, ${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)}</div>
     ${menuEntree('planning', 'calplus', 'Choisir sur le planning')}${menuEntree('deplacer', 'loupe', 'Trouver un créneau')}`, (k) => (k === 'planning' ? agDeplacerSurPlanning(r) : ouvrirCreneauLibre({ deplacer: r })));
 }
+// « Imprimer… », dans le menu du rendez-vous
+const menuImprimer = (r) => { const passe = r.date + r.heure < aiMaintenant(); return menuEntree('imprimer', 'imprimer', 'Imprimer…', { info: passe ? 'rendez-vous passé' : '', off: passe }); };
 const prendreRdvPatient = (r, grp) => ouvrirRdv(grp ? { ...r, heure: agHm(grp.a) } : r); // matériel : affecté d'après le créneau
 
 // ---------------- Clic droit sur un rendez-vous ----------------
@@ -1405,7 +1407,8 @@ function menuRdv(e, r) {
     ${p ? `<div class="mr-statuts" role="group" aria-label="Présence">${[['venu', 'Venu'], ['absent', 'Absent'], ['excuse', 'Excusé']].map(([s, l]) => `<button type="button" role="menuitemcheckbox" aria-checked="${r.statut === s}" class="${r.statut === s ? 'on' : ''} s-${s}" data-mr="st-${s}">${l}</button>`).join('')}</div>
     ${b('fiche', 'patient', 'Fiche du patient')}
     ${b('rdvs', 'calendar', 'Liste des rdv')}
-    ${b('rappel', 'sms', 'Envoyer un message…', '', '', true)}<hr>` : ''}
+    ${b('rappel', 'sms', 'Envoyer un message…', '', '', true)}
+    ${menuImprimer(r)}<hr>` : ''}
     ${creneau ? b('creneau', 'people', 'Modifier le créneau…', agNomCreneau(creneau).split(', ').slice(0, 2).join(', ')) : ''}
     ${b('depl', 'calplus', 'Déplacer…', '', '', true)}
     ${p ? (chro ? b('chmodif', 'repeter', 'Chronique / report auto…', chro.fin ? 'jusqu’au ' + D.fr(chro.fin) : '') + b('charret', 'repeter', 'Arrêter le report après celui-ci…') : b('chronique', 'repeter', 'Chronique / report auto…')) : ''}
@@ -1421,6 +1424,7 @@ function menuRdv(e, r) {
     if (k === 'fiche') return ouvrirPatient(p, { onglet: 'fiche' });
     if (k === 'rdvs') return ouvrirPatient(p, { onglet: 'liste' });
     if (k === 'rappel') return menuRappel(e, r);
+    if (k === 'imprimer') return imprimerRdvChoix(p, [r], true);
     if (k === 'creneau') return ouvrirAjoutCreneau({ praticienId: r.praticienId, date: r.date, heure: r.heure, duree: r.duree }, creneau || null);
     if (k === 'chmodif') return ouvrirChronique(chro, { debut: r.date });
     if (k === 'charret') return chOuvrirArret(chro, r);
@@ -1850,9 +1854,10 @@ ${agMenuHTML(cats, `
     const etat = l.length ? `<span class="rdv-pv-e">${pvIcones(l, 24)}${esc(pvDit(l))}</span>` : '', lui = !agActif(c) && agAnnulePar(c) === 'patient';
     const secretariat = async (moyen) => { const deja = voix.includes(moyen); await pvSecretariat(c, deja ? voix.find((x) => x !== moyen) || '' : moyen); dessinerHisto(); rpCompteurs(); if (!deja) toast(`Prévenu ${moyen === 'pers' ? 'en personne' : 'par téléphone'}.`, 'ok', [['Annuler', async () => { await pvSecretariat(c, voix[0] || ''); dessinerHisto(); rpCompteurs(); }]]); };
     // Annulé : le message part au clic. Annulé par le patient : il le sait déjà, rien n'est réclamé
-    poser(a, agActif(c) ? '' : prevenu ? etat : `${etat}${lui && !aVenir ? '' : `<span class="rdv-pv-e">${lui || etat ? '' : c.absSans ? 'Ne pas prévenir (choix du cabinet)' : '<b>Patient pas prévenu</b>'}${pvBoutons((k) => `data-pva="${k}"`, aiCanaux(p).filter(aiEcrit))}</span>`}`, (box) => $$('[data-pva]', box).forEach((b) => b.onclick = async () => {
+    poser(a, agActif(c) ? '' : prevenu ? etat : `${etat}${lui && !aVenir ? '' : `<span class="rdv-pv-e">${lui || etat ? '' : c.absSans ? 'Ne pas prévenir (choix du cabinet)' : '<b>Patient pas prévenu</b>'}${pvBoutons((k) => `data-pva="${k}"`, aiCanaux(p).filter(aiEcrit), '', ctSaisissables(p))}</span>`}`, (box) => $$('[data-pva]', box).forEach((b) => b.onclick = async () => {
       const k = b.dataset.pva;
       if (!aiEcrit(k)) return secretariat(k);
+      if (!await ctSaisir(p, k)) return;
       $$('[data-pva]', box).forEach((x) => { x.disabled = true; });
       const n = await aiAnnoncer(actuel(), k, agMoiNom());
       delete box.dataset.vu; dessinerHisto(); rpCompteurs();
@@ -1861,7 +1866,7 @@ ${agMenuHTML(cats, `
     }));
     const ch = pvChangement(c), der = (c.histo || []).filter((x) => ['dep', 'ann', 'ret'].includes(x.q)).pop(), genre = ch.quoi === 'annule' ? 'annulation' : ch.quoi === 'deplace' && hiAncien(c) ? 'deplacement' : 'ce';
     const quoi = ch.quoi === 'annule' ? 'annulé' : ch.quoi === 'deplace' ? (genre === 'ce' ? 'modifié' : 'déplacé') : der ? 'rétabli' : 'ajouté';
-    poser(d, `<div class="rdv-pv"><span>Dernier changement : <b>${quoi}</b>${ch.le ? ' le ' + esc(hiQuand(ch.le)) : ''}</span>${etat}${aVenir || genre === 'annulation' ? pvBoutons((k) => `data-pvd="${k}"`, msCanaux(p), voix) : ''}</div>`, (box) => $$('[data-pvd]', box).forEach((b) => b.onclick = () => { const k = b.dataset.pvd; return aiEcrit(k) ? ecrire({ canal: k, genre, apres: dessinerHisto }) : secretariat(k); }));
+    poser(d, `<div class="rdv-pv"><span>Dernier changement : <b>${quoi}</b>${ch.le ? ' le ' + esc(hiQuand(ch.le)) : ''}</span>${etat}${aVenir || genre === 'annulation' ? pvBoutons((k) => `data-pvd="${k}"`, msCanaux(p), voix, ctSaisissables(p, false)) : ''}</div>`, (box) => $$('[data-pvd]', box).forEach((b) => b.onclick = () => { const k = b.dataset.pvd; return aiEcrit(k) ? ecrire({ canal: k, genre, apres: dessinerHisto }) : secretariat(k); }));
   };
   const suivrePrevenu = () => { if (!el.isConnected) RPX.suivre.delete(suivrePrevenu); else if (existe) dessinerPrevenu(); }; // message parti ou reçu
   if (existe) RPX.suivre.add(suivrePrevenu);
@@ -1918,9 +1923,9 @@ ${agMenuHTML(cats, `
     if (!box) return;
     if (!patient || type === 'perso') { box.innerHTML = ''; $('#rdvEcrire', el).hidden = true; return; }
     const poss = msCanaux(patient);
-    $$('[data-ecrire]', el).forEach((b) => { const sms = b.dataset.ecrire === 'sms', ok = poss.includes(b.dataset.ecrire); b.disabled = !ok; $('[data-ecinfo]', b).textContent = ok ? (sms ? agTel(rpMobile(patient)) : patient.email) : sms ? 'pas de portable' : 'pas d’e-mail'; });
-    const joindre = rpMobile(patient) || rpMailOk(patient.email), nbAV = rpListeRdv(patient).length, fini = r.date < D.today() || !agActif(r);
-    box.innerHTML = `<div class="rdv-sms" id="rdvSms"><b>${ico('bell', 18)} Rappel de ce rendez-vous</b>${[['sms', 'SMS'], ['mail', 'E-mail'], ['deux', 'SMS et e-mail']].map(([c, t]) => `<button type="button" class="btn sm" data-sms="${c}" ${!fini && (c === 'deux' ? poss.length === 2 : poss.includes(c)) ? '' : 'disabled'}>${t}</button>`).join('')}<button type="button" class="btn sm" data-sms="imprimer" ${fini ? 'disabled' : ''}>Imprimer…</button><span class="rdv-sms-s"></span><button type="button" class="btn sm" data-sms="plus" ${joindre && nbAV ? '' : 'disabled'}>Plusieurs rendez-vous…</button><span class="muted small">${!joindre ? 'ni portable ni e-mail dans la fiche du patient' : fini ? 'rendez-vous passé ou annulé' : ''}</span></div>`;
+    $$('[data-ecrire]', el).forEach((b) => { const sms = b.dataset.ecrire === 'sms', ok = poss.includes(b.dataset.ecrire); $('[data-ecinfo]', b).textContent = ok ? (sms ? agTel(rpMobile(patient)) : patient.email) : sms ? 'pas de portable' : 'pas d’e-mail'; });
+    const nbAV = rpListeRdv(patient).length, fini = r.date < D.today() || !agActif(r);
+    box.innerHTML = `<div class="rdv-sms" id="rdvSms"><b>${ico('bell', 18)} Rappel de ce rendez-vous</b>${[['sms', 'SMS'], ['mail', 'E-mail'], ['deux', 'SMS et e-mail']].map(([c, t]) => `<button type="button" class="btn sm" data-sms="${c}" ${fini ? 'disabled' : ''}>${t}</button>`).join('')}<button type="button" class="btn sm" data-sms="imprimer" ${fini ? 'disabled' : ''}>Imprimer…</button><span class="rdv-sms-s"></span><button type="button" class="btn sm" data-sms="plus" ${nbAV ? '' : 'disabled'}>Plusieurs rendez-vous…</button><span class="muted small">${fini ? 'rendez-vous passé ou annulé' : poss.length ? '' : 'ni portable ni e-mail dans la fiche du patient'}</span></div>`;
     $$('[data-sms]', box).forEach((b) => b.onclick = async () => {
       const q = b.dataset.sms;
       if (q !== 'plus' && q !== 'imprimer') return ecrire({ canal: q, genre: 'rappel' });
@@ -2660,7 +2665,7 @@ ${agMenuHTML(cats, `
 
 // Rendez-vous pris : envoi de ses rendez-vous à venir proposé, jamais automatique
 const AG_DUREE_PRIS = 15000;
-const agProposerEnvoi = (p0) => { const p = p0 && agPatient(p0.id); return !p ? [] : [...(rpMobile(p) ? [['Envoyer par SMS', () => ouvrirEnvoiRdv(agPatient(p.id), { canal: 'sms' })]] : []), ...(rpMailOk(p.email) ? [['Envoyer par e-mail', () => ouvrirEnvoiRdv(agPatient(p.id), { canal: 'mail' })]] : [])]; };
+const agProposerEnvoi = (p0) => { const p = p0 && agPatient(p0.id); return !p ? [] : [['Envoyer par SMS', () => ouvrirEnvoiRdv(agPatient(p.id), { canal: 'sms' })], ['Envoyer par e-mail', () => ouvrirEnvoiRdv(agPatient(p.id), { canal: 'mail' })]]; };
 const RDV_SEM = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 20, 26, 30, 40, 52];
 // « dupont marie » → nom DUPONT, prénom Marie ; un numéro → téléphone
 function devinerNouveau(txt) {
