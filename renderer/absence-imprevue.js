@@ -73,7 +73,7 @@ function aiAvertissements(o, groupes) {
   const l = [], c = rpCompte(), nSms = groupes.filter((g) => g.canal === 'sms').length;
   const vu = rpReliee() || (RPX.smsApp && Date.now() - Date.parse(RPX.smsApp.vu) < 20 * 60000);
   if (nSms && !vu) l.push('Le téléphone SMS du cabinet n’est pas relié : les SMS partiront dès son retour.');
-  if (nSms > 30) l.push(`${nSms} SMS à envoyer : ils partent par groupes de 15, et Android peut demander une confirmation sur le téléphone du cabinet.`);
+  if (nSms > rpMax()) l.push(`${nSms} SMS à envoyer : ${rpMax()} par 30 minutes, les suivants partent d’eux-mêmes.`);
   if (groupes.some((g) => g.p && !rpMobile(g.p) && rpMailOk(g.p.email)) && !(c.host && c.from)) l.push('L’envoi d’e-mails n’est pas réglé sur ce PC (Rappels › Réglages) : les patients sans portable sont à appeler.');
   const jour = [...new Set(groupes.flatMap((g) => g.rdvs.map((r) => r.date)))].sort().find((d) => (agAbsence(o.prat, d) || {}).remplace);
   if (jour) l.push(`${agAbsence(o.prat, jour).texte} ${D.range(jour, jour)} : décochez les rendez-vous qui sont assurés.`);

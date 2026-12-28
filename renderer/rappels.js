@@ -112,7 +112,12 @@ function rpPrevus(t = Date.now()) {
 // limite, il affiche une confirmation par message, sans choix à retenir, et refuse s'il y en a plus de 5 en attente. Sa période est de
 // 1 ou 30 minutes selon la version et la marque : 30 SMS au plus sur 30 minutes conviennent partout.
 const RP_LIMITE = 30, RP_FENETRE = 30 * 60000;
-const rpMax = () => Math.min(RP_LIMITE, Math.max(1, Math.round(Number(rpReglages().smsLimite)) || 25));
+// Cette limite est comptée par SIM (AOSP : un SmsUsageMonitor par Phone). L'appli SMS se sert des SIM à tour de rôle et annonce combien fonctionnent.
+const RP_SIMS = 'lbk-sms-sims';
+const rpNoterSims = (n) => localStorage.setItem(RP_SIMS, String(Math.min(4, Math.max(1, Math.round(Number(n)) || 1))));
+const rpSims = () => Math.min(4, Math.max(1, Number(localStorage.getItem(RP_SIMS)) || 1));
+const rpMaxSim = () => Math.min(RP_LIMITE, Math.max(1, Math.round(Number(rpReglages().smsLimite)) || 25));
+const rpMax = () => rpMaxSim() * rpSims();
 const RP_GSM = /^[\n\r @£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-.\/0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[\]~|€]*$/;
 // Texte envoyé : apostrophes et tirets typographiques remplacés (sans perte), sinon le message double de taille
 const rpSmsPropre = (s) => String(s || '').replace(/[’‘]/g, '\'').replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/œ/g, 'oe').replace(/[\u00a0\u202f]/g, ' ').replace(/août/g, 'aout');
@@ -287,7 +292,9 @@ function rpReveil() {
     const t = Date.now(), l = [...rpPlanSms(t)].filter(([, h]) => h <= t).map(([id]) => id).map((id) => id + '|' + (Number((rpObjet(id) || {}).rappelSmsEssais) || 0));
     const neuf = l.some((k) => !RPX.reveilles.has(k));
     RPX.reveilles = new Set(l);
-    if (neuf) await api.mobileReveil().catch(() => {});
+    if (!neuf) return;
+    await api.mobileReveil().catch(() => {});
+    if (!RPX.reliee && rpAilleurs()) synchroniser().catch(() => {}); // téléphone relié à l'autre PC : il reçoit le SMS tout de suite
   }, 300);
 }
 
@@ -324,7 +331,9 @@ function rpVagues(maintenant = new Date()) {
 }
 async function rpSurveiller() {
   RPX.reliee = await api.mobileReliee().catch(() => false);
+  await spcActualiser();
   rpReveil();
+  spcRelancer();
   for (const n of rpVagues()) { RPX.notifs.push(n); await api.notifier(n.titre, n.texte, n.erreur).catch(() => {}); }
   if (S.view === 'agenda' && AG) { const b = $('[data-rappels]'), n = rpAPrevenir(); if (b && b.classList.contains('brille') !== n > 0 && !$('.overlay:not([hidden])') && !$('.menu-tel') && !AGV.selection) { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } }
 }
@@ -334,19 +343,24 @@ const rpDelaiSms = () => (rpReliee() ? 'il part tout de suite' : 'le téléphone
 const rpAppliRepond = () => rpAppliRepond0() || !!rpAilleurs();
 // Tester d'abord ; installer ou connecter seulement si l'appli ne répond pas (toujours possible, en discret, dans « Envoi »)
 const rpBoutonsAppli = (discret) => `<button type="button" class="btn sm primary" data-testappli>Tester l’appli</button>${discret ? '<button type="button" class="link-btn small" data-qrsms>Installer ou connecter l’appli SMS</button>' : `<button type="button" class="btn sm" data-qrsms ${rpAppliRepond() ? 'hidden' : ''}>Installer ou connecter l’appli SMS</button>`}`;
+async function rpTester() {
+  const id = uid(), debut = Date.now(), depart = new Date(debut).toISOString();
+  RPX.test = { id, le: debut, fait: 0 };
+  await api.mobileReveil().catch(() => {});
+  while (RPX.test.id === id && !RPX.test.fait && Date.now() - debut < 20000) await new Promise((r) => setTimeout(r, 250));
+  const ok = RPX.test.id === id && !!RPX.test.fait;
+  if (RPX.test.id === id) RPX.test.fini = true;
+  return { ok, vu: !!RPX.smsApp && RPX.smsApp.vu >= depart };
+}
 // Le PC frappe « toc toc », le téléphone répond par le même son ; une coche confirme
 async function rpTestAppli(b) {
   if (b.disabled) return;
-  const ici = await api.mobileReliee().catch(() => false), la = !ici && rpAilleurs();
-  if (la) return toast(`Le téléphone des SMS est relié à ${la.nom} : testez depuis ce PC.`, 'ok');
-  const id = uid(), debut = Date.now(), depart = new Date(debut).toISOString();
-  RPX.test = { id, le: debut, fait: 0 };
   agToc();
   b.disabled = true; b.textContent = 'Test en cours…';
-  await api.mobileReveil().catch(() => {});
-  while (!RPX.test.fait && Date.now() - debut < 20000 && RPX.test.id === id) await new Promise((r) => setTimeout(r, 250));
-  const ok = !!RPX.test.fait, vu = RPX.smsApp && RPX.smsApp.vu >= depart;
-  RPX.test.fini = true;
+  RPX.reliee = await api.mobileReliee().catch(() => false);
+  await spcActualiser();
+  // Téléphone relié à l'autre PC : c'est lui qui frappe
+  const la = !RPX.reliee && rpAilleurs(), { ok, vu } = (la && await spcDire(la.id, { op: 'test' })) || await rpTester();
   if (!ok && !vu) { const q = b.parentElement.querySelector('[data-qrsms]'); if (q) q.hidden = false; }
   if (ok) { b.classList.add('rp-test-ok'); b.textContent = '✓ L’appli répond'; }
   else if (vu) { b.textContent = 'L’appli répond, sans son'; toast('L’appli répond. Le son demande la version 1.6 de l’appli SMS.', 'alerte'); }
@@ -358,12 +372,13 @@ function rpAilleurs() {
   const t = pcConnus();
   for (const p of lanPeers()) {
     const x = !p.absent && t[p.id];
-    if (x && x.sms && x.sms.reliee && Date.now() - x.le < 5 * 60000 && !(RPX.smsApp && RPX.smsApp.vu > x.sms.vu)) return { ...x.sms, nom: p.name };
+    if (x && x.sms && x.sms.reliee && Date.now() - x.le < 5 * 60000 && !(RPX.smsApp && Date.parse(RPX.smsApp.vu) > (x.sms.age === undefined ? Date.parse(x.sms.vu) : x.le - x.sms.age))) return { ...x.sms, nom: p.name, id: p.id };
   }
   return null;
 }
 const rpReliee = () => RPX.reliee || !!rpAilleurs();
-const rpEtatPartage = () => (RPX.smsApp ? { reliee: rpAppliRepond0(), vu: RPX.smsApp.vu, version: RPX.smsApp.version } : null);
+// age : ancienneté du dernier contact, juste même si les horloges des deux PC diffèrent
+const rpEtatPartage = () => (RPX.smsApp ? { reliee: rpAppliRepond0(), vu: RPX.smsApp.vu, age: Date.now() - Date.parse(RPX.smsApp.vu), version: RPX.smsApp.version, sims: RPX.smsApp.sims } : null);
 const rpAppliRepond0 = () => !!RPX.smsApp && (RPX.reliee || Date.now() - Date.parse(RPX.smsApp.vu) < 6 * 60000);
 
 const rpTestDemande = () => (RPX.test && !RPX.test.fait && !RPX.test.fini && Date.now() - RPX.test.le < 30000 ? RPX.test.id : '');
@@ -387,7 +402,7 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
           <div class="row rp-canal-b">${rpBoutonsAppli(true)}<button type="button" class="btn sm" data-testsms>Envoyer un SMS de test…</button></div>
           <div class="grid2">
             <label class="field"><span>Début des envois</span><input type="time" id="rpSmsHeure" value="${esc(rg.smsHeure)}" step="900"></label>
-            <label class="field"><span>SMS par 30 minutes glissantes</span><input type="number" id="rpSmsLimite" min="1" max="${RP_LIMITE}" value="${rpMax()}" title="Un SMS part dès qu’une place se libère. Android bloque au-delà de ${RP_LIMITE}."></label>
+            <label class="field"><span>SMS par 30 minutes et par SIM</span><input type="number" id="rpSmsLimite" min="1" max="${RP_LIMITE}" value="${rpMaxSim()}" title="Un SMS part dès qu’une place se libère. Android bloque au-delà de ${RP_LIMITE} par SIM. Un téléphone à deux SIM en envoie deux fois plus : elles servent à tour de rôle."></label>
             <label class="field"><span>Non partis pour le lendemain : envoi à</span><input type="time" id="rpSmsSoir" value="${esc(rg.smsSoir)}" step="900"></label>
           </div></div>
         <div class="rp-canal" id="rpBlocMail"><div class="rp-canal-t">${ico('mail', 20)}<label class="check"><input type="checkbox" id="rpMail" ${rg.mail ? 'checked' : ''}> <b>E-mail</b></label><span class="muted small">par un PC du cabinet</span></div>
@@ -438,7 +453,7 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
   function dessinerCodes() {
     const x = exempleRdv() || { patientId: '', praticienId: (agPraticiens()[0] || {}).id || '', date: D.addDays(D.today(), 1), heure: '10:15' }, rg1 = enCours();
     $$('[data-ex]', el).forEach((td) => { td.textContent = rpTexte(`{${td.dataset.ex}}`, x, rg1) || '—'; });
-    $('#rpEtatAppli', el).innerHTML = RPX.smsApp ? `<span class="rp-h-et ${rpAppliRepond() ? 'envoye' : 'non'}">${rpAppliRepond() ? 'connectée' : 'ne répond pas'}</span>` : '';
+    $('#rpEtatAppli', el).innerHTML = RPX.smsApp || rpAilleurs() ? `<span class="rp-h-et ${rpAppliRepond() ? 'envoye' : 'non'}">${rpAppliRepond() ? 'connectée' + (rpSims() > 1 ? `, ${rpSims()} SIM` : '') : 'ne répond pas'}</span>` : '';
   }
   ['#rpCab', '#rpTel', '#rpAdr'].forEach((s) => $(s, el).addEventListener('input', () => { dessinerCodes(); msgs.apercus(); }));
   $$('[data-fmt]', el).forEach((s) => s.addEventListener('change', () => { dessinerCodes(); msgs.apercus(); }));
@@ -513,10 +528,10 @@ function rappelsMobile(d) {
   const rg = rpReglages();
   if (d.action === 'rappelsSms') {
     if (d.client === 'android') telNoterSms(d);
-    if (d.client === 'android') localStorage.setItem(RP_PC, String(Date.now()));
+    if (d.client === 'android') { localStorage.setItem(RP_PC, String(Date.now())); rpNoterSims(d.sims); }
     if (d.client === 'android' && (!RPX.smsApp || Date.now() - Date.parse(RPX.smsApp.vu) > 10 * 60000 || rpAilleurs())) setTimeout(planSync, 0); // l'autre PC sait que le téléphone est ici
     const pcAdresses = [...new Set([...String(d.pcAdresses || '').split(','), ...pcHotes()])].filter(Boolean).join(',');
-    if (d.client === 'android') RPX.smsApp = { vu: agNow(), telephone: d.telephone || '', version: String(d.version || '') };
+    if (d.client === 'android') RPX.smsApp = { vu: agNow(), telephone: d.telephone || '', version: String(d.version || ''), sims: rpSims() };
     const demandes = rpEnvoisSms();
     if (!rg.sms && !demandes.length) return { actif: false, liste: [], nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', adresses: pcAdresses };
     const pk = rg.sms ? rpPaquetsSms() : { items: [], aEnvoyer: [], prochain: '', nbPaquets: 0 };
@@ -1004,14 +1019,14 @@ function rpTestSms() {
   const etat = (id) => {
     const e = AG.envois.find((x) => x.id === id), box = $('#tsEtat', el);
     if (!e) return;
-    const s = Math.round((Date.now() - Date.parse(e.le)) / 1000), vu = RPX.smsApp && RPX.smsApp.vu;
+    const s = Math.round((Date.now() - Date.parse(e.le)) / 1000), vu = (rpAilleurs() || RPX.smsApp || {}).vu;
     const echec = e.rappelSmsEtat === 'nonrecu' || (!e.rappelSms && Number(e.rappelSmsEssais) >= 3);
     const [cl, txt] = echec ? ['alerte', '<b>Échec</b> : ' + esc(e.rappelSmsErreur || 'SMS non reçu')]
       : e.rappelSmsEtat === 'recu' ? ['ok-notice', '<b>✓ SMS reçu.</b> Le téléphone du cabinet fonctionne.']
       : e.rappelSmsEtat === 'envoye' ? ['ok-notice', '<b>✓ SMS envoyé.</b> Attente de l’accusé de réception…']
       : e.rappelSms ? ['info', 'Pris en charge par le téléphone, envoi en cours…']
       : s > 420 ? ['alerte', `<b>Le téléphone du cabinet ne répond pas.</b> ${vu ? 'Dernier contact : ' + esc(new Date(vu).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) + '.' : 'Aucun contact depuis l’ouverture du logiciel.'}`]
-      : ['info', `En attente du téléphone (${s} s).${rpReliee() ? '' : ' Il n’est pas relié à ce PC : ouvrez l’appli SMS.'}`];
+      : ['info', `En attente du téléphone (${s} s).${rpReliee() ? '' : ' Il n’est pas relié : ouvrez l’appli SMS.'}`];
     box.innerHTML = `<div class="notice ${cl}" style="margin-top:12px">${txt}</div>`;
     if (echec || e.rappelSmsEtat === 'recu') { clearInterval(suivi); ok.disabled = false; }
   };

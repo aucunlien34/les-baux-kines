@@ -34,7 +34,7 @@ v(connu === 200 || connu, 'téléphone associé sur un PC, accepté par l’autr
 const l0 = await appel(PA, { action: 'rappelsSms' });
 v([HA, HB].every((x) => l0.adresses.split(',').includes(x)) || l0.adresses, 'le téléphone reçoit les adresses des deux PC');
 await okb("!!rpAilleurs() && rpReliee()", 'le second PC sait que le téléphone est relié au premier');
-v((await eb('(async()=>{let t="";const f=toast;toast=(m)=>{t=m};await rpTestAppli(document.createElement("button"));toast=f;return t})()')).includes('testez depuis ce PC') || 'non', '« Tester l’appli » renvoie vers le bon PC');
+v(await eb('!!rpAilleurs().id') === true, 'second PC : il sait à quel PC demander le téléphone (détail : sms-relais)');
 
 // ---------- Réservations : réponse perdue, panne avant la synchro ----------
 const pats = JSON.parse(await ev("JSON.stringify(AG.patients.filter(p=>rpMobile(p)).slice(0,4).map(p=>p.id))"));

@@ -1,0 +1,99 @@
+// SMS demandés sur un PC alors que le téléphone est relié à l'autre ; téléphone à deux SIM : deux fois plus de SMS par demi-heure.
+// Le téléphone est simulé (mêmes requêtes que l'appli Android : attente ouverte, tournée, réservation, compte rendu).
+import fs from 'node:fs'; import path from 'node:path';
+const V = Number(process.env.LBK_VOIE) || 0, PA = 48750 + 10 * V, PB = PA + 3;
+process.env.LBK_HEURE = 'reelle';
+process.env.LBK_PC = JSON.stringify({ LBK_ADRESSES: '10.66.0.1', LBK_LAN_ANNOUNCE: '127.0.0.1:' + (PB + 1) });
+const h = await import('../harnais.mjs');
+const { OUT, PORT_PC, sleep, relier, v, ok, ev, shot, lancerPc, aFermer, bilan } = h;
+const D2 = path.join(OUT, 'pc-b'); fs.mkdirSync(D2);
+aFermer.push(lancerPc({ LBK_DATA_DIR: D2, LBK_DESKTOP_DIR: path.join(D2, 'Bureau'), LBK_LAN_TCP: String(PB), LBK_LAN_UDP: String(PB + 1), LBK_ADRESSES: '10.66.0.2', LBK_LAN_ANNOUNCE: '127.0.0.1:' + (PA - 1), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT_PC + 2}` }));
+const pret = async (x) => { for (let i = 0; i < 100; i++) { if (await x("typeof AG !== 'undefined' && !!AG && !!document.querySelector('#tuiles')") === true) return; await sleep(200); } };
+const B = await relier(PORT_PC + 2, (x) => x.url.includes('lesbauxkines')); await pret(B.evaluer);
+const eb = B.evaluer, okb = (e, x) => ok(e, x, eb);
+const attendre = async (qui, e, s) => { for (let i = 0; i < s * 5; i++) { if (await qui(e) === true) return i / 5; await sleep(200); } return -1; };
+
+// ---------- Association ; aucun rappel automatique, seulement des SMS demandés ----------
+const pin = await ev('api.lanStartPairing()');
+await eb(`api.lanPair('127.0.0.1', ${PA}, '${pin}').then(() => apresAssociation()).then(() => 1)`);
+await ev("(async()=>{S.data.settings.rappels={...rpReglages(),sms:false,smsLimite:25};AG.envois=[];await persist();await agEnregistrer();await synchroniser()})()");
+const nA = await ev('AG.patients.length');
+v(await attendre(eb, `AG.patients.length === ${nA}`, 30) >= 0, 'données recopiées sur le deuxième PC');
+await sleep(2500);
+
+// ---------- Téléphone à deux SIM, relié au premier PC ----------
+const code = await ev('api.mobileStartPairing().then(r=>r.code)');
+const jeton = (await (await fetch(`http://127.0.0.1:${PA}/api/pair`, { method: 'POST', body: JSON.stringify({ code, name: 'Téléphone SMS' }) })).json()).token;
+const post = async (chemin, corps) => (await fetch(`http://127.0.0.1:${PA}${chemin}`, { method: 'POST', headers: { 'X-LBK-Token': jeton }, body: JSON.stringify(corps) })).json();
+const tel = { sims: 2, marche: true, partis: [], tests: 0, nettoyage: null };
+const appel = (o) => post('/api/agenda', { client: 'android', version: '1.10', ...o });
+const tournee = async () => {
+  const r = await appel({ action: 'rappelsSms', sims: tel.sims, simNoms: tel.sims > 1 ? 'Opérateur A, Opérateur B' : 'Opérateur A' });
+  if (r.test) { tel.tests++; await appel({ action: 'rappelsTest', id: r.test }); }
+  if (r.nettoyage && r.nettoyage.id !== tel.nettoyage) { tel.nettoyage = r.nettoyage.id; await appel({ action: 'rappelNettoyage', id: r.nettoyage.id, etat: 'fait', n: 7 }); }
+  for (const x of r.liste || []) if (x.libere && !x.fait && (await appel({ action: 'rappelSmsFait', id: x.id, ref: 'r' + x.id })).n) { tel.partis.push({ id: x.id, le: Date.now() }); await appel({ action: 'rappelSmsStatut', id: x.id, statut: 'envoye' }); }
+};
+await tournee();
+const boucle = (async () => { let n = 0; while (tel.marche) { try { const r = await post('/api/attendre', { n, s: 20 }); if (r.n !== n) { n = r.n; await tournee(); } } catch { await sleep(500); } } })();
+v(await attendre(ev, 'api.mobileReliee()', 10) >= 0, 'téléphone relié au premier PC');
+v(await attendre(eb, '!!rpAilleurs() && rpReliee() && rpAppliRepond()', 25) >= 0, 'le second PC le sait');
+
+// ---------- Deux SIM : deux fois plus de SMS, sur les deux PC ----------
+await ok('rpSims() === 2 && rpMax() === 50', 'deux SIM : 50 SMS par demi-heure sur le premier PC');
+await attendre(eb, 'rpMax() === 50', 20); await okb('rpSims() === 2 && rpMax() === 50', 'et sur le second');
+
+// ---------- SMS demandé sur le second PC ----------
+const pats = JSON.parse(await ev("JSON.stringify(AG.patients.filter(p=>rpMobile(p)).map(p=>p.id))"));
+await eb("void (window.zT=[],window.zToast=toast,toast=(m,g)=>{zT.push([String(m),g||'']);return zToast(m,g)})");
+const t0 = Date.now();
+const r1 = JSON.parse(await eb(`rpEnvoyerListe(agPatient('${pats[0]}'),'cabinetSms','Essai relais','Test').then(r=>JSON.stringify(r))`));
+v(/part tout de suite/.test(r1.message) || r1.message, 'second PC : « il part tout de suite »');
+for (let i = 0; i < 100 && !tel.partis.length; i++) await sleep(100);
+const delai = (tel.partis[0] || { le: Infinity }).le - t0;
+v(tel.partis.length === 1 && tel.partis[0].id === r1.id && delai < 5000 || delai, `SMS demandé sur le second PC, envoyé par le téléphone du premier (${delai} ms)`);
+v(await attendre(eb, `rpObjet('${r1.id}').rappelSmsEtat === 'envoye'`, 12) >= 0, 'le second PC apprend que le SMS est parti');
+
+// ---------- Synchronisation en échec au moment de la demande : reprise sans rien faire ----------
+await sleep(5000); // les synchronisations en cours se terminent
+for (const x of [ev, eb]) await x('void (window.zSync=synchroniser,synchroniser=async()=>{})');
+const r2 = JSON.parse(await eb(`rpEnvoyerListe(agPatient('${pats[1]}'),'cabinetSms','Essai reprise','Test').then(r=>JSON.stringify(r))`));
+await sleep(4000);
+v(tel.partis.length === 1, 'coupure entre les PC : rien n’est encore parti');
+for (const x of [ev, eb]) await x('void (synchroniser=zSync)');
+for (let i = 0; i < 350 && tel.partis.length < 2; i++) await sleep(100);
+v(tel.partis.length === 2 && tel.partis[1].id === r2.id, 'la demande repart d’elle-même après la coupure');
+
+// ---------- 60 SMS d'un coup, demandés sur le second PC ----------
+await eb(`(async()=>{const now=agNow();for(let i=0;i<60;i++){const p=agPatient(${JSON.stringify(pats)}[i%${pats.length}]);AG.envois.push({id:'lot'+i,type:'sms',patientId:p.id,patientNom:'Lot',tel:rpMobile(p),texte:'Lot '+i,par:'Test',le:now,maj:now})}await agEnregistrer()})()`);
+const t1 = Date.now(); for (let i = 0; i < 1000 && tel.partis.length < 50; i++) await sleep(100);
+console.log('48 SMS en', Date.now() - t1, 'ms');
+await sleep(3000);
+v(tel.partis.length === 50 || tel.partis.length, '50 SMS partis en tout, les suivants attendent');
+v(new Set(tel.partis.map((x) => x.id)).size === tel.partis.length, 'aucun doublon');
+await ok('rpCompteur() === 50 && rpRetenus().length === 12', 'premier PC : 12 SMS retenus');
+v(await attendre(eb, 'rpCompteur() === 50 && rpRetenus().length === 12', 15) >= 0, 'second PC : même compte');
+
+// ---------- Tester et nettoyer depuis le second PC ----------
+await eb("void ouvrirRappels('reglages')"); await sleep(700);
+await eb("void document.querySelector('.overlay:not([hidden]) [data-testappli]').click()");
+v(await attendre(eb, "/L’appli répond/.test(document.querySelector('.overlay:not([hidden]) [data-testappli]').textContent)", 22) >= 0 && tel.tests === 1, '« Tester l’appli » fonctionne depuis le second PC');
+await okb("/connectée, 2 SIM/.test($('#rpEtatAppli').innerText) && $('#rpSmsLimite').value==='25' && /par SIM/.test($('#rpSmsLimite').closest('label').innerText)", 'réglages : deux SIM, limite par SIM');
+await B.photo('1-reglages-second-pc');
+await eb("while(fenHaut())fenHaut().close();{const d=document.createElement('div');d.id='zNet';document.body.append(d);nsMonter(d)}");
+const net = await eb("!!document.querySelector('#zNet [data-nsok]')");
+if (net === true) {
+  await eb("void document.querySelector('#zNet [data-nsok]').click()"); await sleep(500);
+  await eb("[...document.querySelectorAll('.overlay:not([hidden]) button')].filter(b=>b.innerText.trim()==='Nettoyer').pop().click()");
+  v(await attendre(eb, "(nsDemande()||{}).etat === 'fait' && nsDemande().n === 7", 40) >= 0 && !!tel.nettoyage, '« Nettoyer » fonctionne depuis le second PC, avec le résultat');
+} else v('bouton absent', '« Nettoyer » sur le second PC');
+v(await eb("zT.filter(x=>x[1]==='err'||/depuis ce PC/.test(x[0])).length") === 0 || await eb('JSON.stringify(zT)'), 'aucun message d’erreur sur le second PC');
+await eb('while(fenHaut())fenHaut().close()');
+
+// ---------- Une SIM en panne : la capacité s'adapte ----------
+tel.sims = 1; await tournee();
+await ok('rpMax() === 25', 'une seule SIM en service : 25 par demi-heure');
+v(await attendre(eb, 'rpMax() === 25', 20) >= 0, 'le second PC aussi');
+await ev("location.hash;void (S.view='parametres',render())"); await sleep(400);
+v(B.erreurs.length === 0 || B.erreurs.join('\n'), 'aucune erreur JavaScript sur le second PC');
+tel.marche = false; await Promise.race([boucle, sleep(500)]);
+bilan();

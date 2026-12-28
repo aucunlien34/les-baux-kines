@@ -1,5 +1,21 @@
 # Nouveautés
 
+## 2.26.0
+
+**Téléphone à deux SIM** (appli SMS 1.10, qui se met à jour depuis le PC)
+- **Correction** : les SMS restaient bloqués quand aucune SIM n’était choisie par défaut pour les SMS. L’appli indique maintenant elle-même la SIM à utiliser.
+- **Deux fois plus de SMS par demi-heure** : les deux SIM servent à tour de rôle, sans aucun réglage. La limite (Rappels › Envoi) se règle par SIM.
+- **Bascule automatique** : si une SIM n’envoie pas, le SMS repart aussitôt par l’autre. Une SIM qui échoue plusieurs fois est laissée de côté une heure.
+- Les patients peuvent donc recevoir les messages de l’un ou l’autre numéro.
+
+**SMS demandés sur l’autre PC** (PC associés)
+- Le PC transmet tout de suite la demande à celui qui est relié au téléphone, et recommence seul après une coupure.
+- **« Tester l’appli »** et **« Nettoyer les SMS du téléphone »** fonctionnent depuis les deux PC.
+
+**Corrections de l’appli SMS**
+- Un SMS qui échouait deux fois pouvait être noté envoyé.
+- Le compteur de SMS du téléphone restait à zéro.
+
 ## 2.25.0
 
 **Clic droit sur un rendez-vous**

@@ -76,6 +76,7 @@ namespace LesBauxKines
         public Action<string, object> Emit = delegate { };              // évènement vers l'interface
         public Func<string, Task<string>> OnIncoming;                   // données reçues → données fusionnées
         public Func<string, string> OnMail;                              // e-mail confié par un PC associé → résultat de l'envoi
+        public Func<string, Task<string>> OnSms;                         // demande d'un PC associé pour le téléphone des SMS relié ici
         public Func<string, Task<string>> OnCompte;                      // compte d'envoi des e-mails reçu d'un PC associé
         readonly Queue<string> mailsVus = new Queue<string>();           // références déjà traitées : une demande répétée n'envoie rien
         public Func<string, string> OnFichier;                           // fichier reçu d'un PC associé → réponse
@@ -527,6 +528,9 @@ namespace LesBauxKines
         // E-mail à envoyer par ce PC associé, et compte d'envoi (avec son mot de passe) à recopier
         public Task<string> ConfierMail(string peerId, string payload) { return EnvoyerChiffre(peerId, "mail", payload); }
         public Task<string> EnvoyerCompte(string peerId, string payload) { return EnvoyerChiffre(peerId, "compte", payload); }
+
+        // SMS : téléphone du cabinet relié à ce PC associé (état, test, nettoyage)
+        public Task<string> DemanderSms(string peerId, string payload) { return EnvoyerChiffre(peerId, "sms", payload); }
 
         async Task<string> EnvoyerChiffre(string peerId, string type, string payload)
         {
@@ -984,6 +988,15 @@ namespace LesBauxKines
                 string payload = Open(key, req);
                 if (OnFichier == null) throw new Exception("Application pas encore prête.");
                 return Seal(key, OnFichier(payload));
+            }
+            if (t == "sms")
+            {
+                var peer = Peer(id);
+                if (peer == null) throw new Exception("Ce PC n'est plus associé : refaites l'association.");
+                byte[] key = Convert.FromBase64String(peer.Key);
+                string payload = Open(key, req);
+                if (OnSms == null) throw new Exception("Application pas encore prête.");
+                return Seal(key, await OnSms(payload));
             }
             if (t == "mail" || t == "compte")
             {

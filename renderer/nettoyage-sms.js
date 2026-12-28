@@ -13,6 +13,14 @@ function nsPourAppli() {
   const d = nsDemande();
   return d && ['demande', 'attente'].includes(d.etat) && Date.now() - Date.parse(d.le) < 7 * 86400000 ? { id: d.id, avant: d.avant } : null;
 }
+// État reçu de l'autre PC : même demande plus avancée, ou demande plus récente
+const nsRang = (d) => ({ demande: 0, attente: 1 }[d.etat] ?? 2);
+function nsFusionner(x) {
+  const d = nsDemande();
+  if (!x || !x.id || (d && (d.id === x.id ? nsRang(x) <= nsRang(d) : (x.le || '') <= (d.le || '')))) return;
+  S.data.settings.smsNettoyage = x;
+  api.saveData(S.data).catch(() => {});
+}
 async function nsRetour(x) {
   const d = nsDemande();
   if (!d || d.id !== x.id || !['attente', 'fait', 'refus', 'echec'].includes(x.etat) || (x.etat === 'attente' && d.etat !== 'demande')) return { ok: true };
@@ -44,20 +52,19 @@ function nsMonter(box) {
     const h = nsEtat();
     if (h === vu) return;
     vu = h; $('[data-nse]', box).innerHTML = h;
-    if ($('[data-nsx]', box)) $('[data-nsx]', box).onclick = async () => { delete S.data.settings.smsNettoyage; await persist(); etat(); };
+    if ($('[data-nsx]', box)) $('[data-nsx]', box).onclick = async () => { const id = (nsDemande() || {}).id; delete S.data.settings.smsNettoyage; await persist(); etat(); for (const p of spcPairs()) spcDire(p.id, { op: 'nettoyer', annuler: id }); };
   };
   c.onchange = () => { $('[data-nsdb]', box).hidden = c.value !== 'date'; };
   $('[data-nsok]', box).onclick = async () => {
     if (c.value === 'date' && !d.value) return toast('Choisissez la date.', 'err');
     const la = rpAilleurs();
-    if (la) return toast(`Le téléphone des SMS est relié à ${la.nom} : nettoyez depuis ce PC.`, 'err');
-    const v = RPX.smsApp && (RPX.smsApp.version || '1.2');
+    const tel = la || RPX.smsApp, v = tel && (tel.version || '1.2');
     if (v && versionAvant(v, NS_VERSION)) return toast(`L’appli SMS du téléphone doit d’abord être mise à jour (version ${v} installée, ${NS_VERSION} nécessaire).`, 'err');
     const lib = c.value === 'tous' ? 'Tous les SMS envoyés par l’appli' : `Les SMS envoyés par l’appli avant le <b>${esc(D.fr(c.value === 'date' ? d.value : D.addDays(D.today(), -Number(c.value))))}</b>`;
     if (!await ask({ title: 'Nettoyer les SMS du téléphone ?', message: `${lib} seront effacés définitivement du téléphone. L’historique reste sur le PC.<br>À confirmer ensuite sur le téléphone. Un SMS reçu pendant la seconde du nettoyage pourrait être perdu.`, ok: 'Nettoyer', danger: true })) return;
     S.data.settings.smsNettoyage = { id: 'ns' + uid(), avant: nsLimite(c.value, d.value), le: agNow(), par: agMoiNom(), etat: 'demande', n: 0, fini: '' };
     await persist();
-    api.mobileReveil().catch(() => {});
+    if (la) spcDire(la.id, { op: 'nettoyer', demande: nsDemande() }); else api.mobileReveil().catch(() => {});
     etat();
   };
   etat();

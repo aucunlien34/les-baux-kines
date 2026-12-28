@@ -7,8 +7,6 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
-import android.os.Build;
-import android.telephony.SmsManager;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -125,6 +123,35 @@ final class Envoi {
     // ---------- Réservation en cours : si la réponse du PC se perd, elle est redemandée avec la même référence ----------
     private static void garderReserve(Context c, JSONObject x) { Config.prefs(c).edit().putString("reserve", x == null ? "" : x.toString()).commit(); }
 
+    /**
+     * Confie le SMS à Android (découpé si le texte dépasse un SMS). essayees : SIM déjà utilisées pour ce message ; fautives : celles qui ont échoué.
+     * Chaque essai a son propre numéro : les réponses tardives d'un essai abandonné sont ignorées.
+     */
+    static void partir(Context c, String id, String cle, String patient, String tel, String texte, String quand, int sim, String essayees, String fautives) {
+        ArrayList<String> parts = Sim.gestionnaire(c, sim).divideMessage(texte);
+        ArrayList<PendingIntent> envois = new ArrayList<>(), accuses = new ArrayList<>();
+        int nb = parts.size();
+        String essai = java.util.UUID.randomUUID().toString();
+        for (int p = 0; p < nb; p++) {
+            Intent it = new Intent(c, SentReceiver.class).setAction("fr.lesbauxkines.sms.ENVOYE." + essai + "." + p)
+                    .putExtra("id", id).putExtra("cle", cle).putExtra("patient", patient).putExtra("tel", tel).putExtra("part", p).putExtra("nb", nb)
+                    .putExtra("essai", essai).putExtra("texte", texte).putExtra("quand", quand).putExtra("sim", sim).putExtra("essayees", essayees + sim + ",").putExtra("fautives", fautives);
+            envois.add(PendingIntent.getBroadcast(c, 0, it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
+            // Accusé de réception demandé sur la dernière partie seulement
+            if (p == nb - 1) {
+                Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + essai)
+                        .putExtra("id", id).putExtra("patient", patient);
+                accuses.add(PendingIntent.getBroadcast(c, 0, ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
+            } else accuses.add(null);
+        }
+        // Au-delà de la limite d'Android : un message à la fois, le suivant part après la réponse
+        Alerte.noter(c, id, Compteur.pris(c, sim) + nb > Compteur.LIMITE);
+        Sim.envoyer(c, sim, tel, parts, envois, accuses);
+        Compteur.ajouter(c, sim, nb);
+        String nom = Sim.toutes(c).size() > 1 ? " [" + Sim.nom(c, sim) + "]" : "";
+        Config.journal(c, "→ " + patient + " (" + quand + ") " + tel + nom);
+    }
+
     /** Réserve sur le PC puis envoie. Rend vrai si le SMS est parti. */
     private static boolean envoyer(Context c, JSONObject x) throws Exception {
         String id = x.getString("id"), tel = x.getString("tel"), texte = x.getString("texte"), patient = x.optString("patient"), cle = x.optString("cle", "");
@@ -140,30 +167,11 @@ final class Envoi {
         if (!cle.isEmpty()) { if (x.optString("ref").isEmpty()) x.put("ref", java.util.UUID.randomUUID().toString()).put("refLe", System.currentTimeMillis()); garderReserve(c, x); }
         JSONObject m = Api.agenda(c, new JSONObject().put("action", "rappelSmsFait").put("id", id).put("ref", x.optString("ref")));
         if (m.optInt("n", 0) == 0) { garderReserve(c, null); return false; }
-        // 2. Envoi (découpé si le texte dépasse un SMS)
-        SmsManager sm = Build.VERSION.SDK_INT >= 31 ? c.getSystemService(SmsManager.class) : SmsManager.getDefault();
+        // 2. Envoi, par la SIM la moins chargée
         try {
-            ArrayList<String> parts = sm.divideMessage(texte);
-            ArrayList<PendingIntent> envois = new ArrayList<>(), accuses = new ArrayList<>();
-            int nb = parts.size();
-            for (int p = 0; p < nb; p++) {
-                Intent it = new Intent(c, SentReceiver.class).setAction("fr.lesbauxkines.sms.ENVOYE." + id + "." + p)
-                        .putExtra("id", id).putExtra("cle", cle).putExtra("patient", patient).putExtra("tel", tel).putExtra("part", p).putExtra("nb", nb);
-                envois.add(PendingIntent.getBroadcast(c, ("e" + id + p).hashCode(), it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT));
-                // Accusé de réception demandé sur la dernière partie seulement
-                if (p == nb - 1) {
-                    Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + id)
-                            .putExtra("id", id).putExtra("patient", patient);
-                    accuses.add(PendingIntent.getBroadcast(c, ("r" + id).hashCode(), ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
-                } else accuses.add(null);
-            }
-            // Au-delà de la limite d'Android : un message à la fois, le suivant part après la réponse
-            Alerte.noter(c, id, Compteur.pris(c) + nb > Compteur.LIMITE);
             if (!cle.isEmpty()) noterParti(c, cle);
-            sm.sendMultipartTextMessage(tel, null, parts, envois, accuses);
+            partir(c, id, cle, patient, tel, texte, x.optString("jour") + " " + x.optString("heure"), Sim.choisir(c, ""), ",", ",");
             garderReserve(c, null);
-            Compteur.ajouter(c, nb);
-            Config.journal(c, "→ " + patient + " (" + x.optString("jour") + " " + x.optString("heure") + ") " + tel);
             return true;
         } catch (Exception e) {
             Alerte.oublier(id);
@@ -198,7 +206,11 @@ final class Envoi {
         try {
             Rapport.rattraper(c);
             reprendre(c);
-            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)));
+            // Nombre de SIM utilisables : le PC libère autant de SMS que toutes les SIM réunies peuvent en envoyer
+            java.util.List<Sim.Carte> sims = Sim.bonnes(c);
+            StringBuilder noms = new StringBuilder();
+            for (Sim.Carte s : sims) noms.append(noms.length() > 0 ? ", " : "").append(s.nom.isEmpty() ? s.libelle() : s.nom);
+            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)).put("sims", Math.max(1, sims.size())).put("simNoms", noms.toString()));
             Api.apprendre(c, r.optString("adresses"));
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");

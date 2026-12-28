@@ -344,6 +344,7 @@ namespace LesBauxKines
             lan.OnIncoming = (payload) => AttendreInterface("lan:incoming", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
             // E-mails : envoyés par un seul PC du cabinet ; compte et mot de passe recopiés sur les PC associés
             lan.OnMail = (payload) => json.Serialize(EnvoyerMail(json.Deserialize<Dictionary<string, object>>(payload)));
+            lan.OnSms = (payload) => AttendreInterface("lan:sms", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
             lan.OnCompte = async (payload) =>
             {
                 var d = json.Deserialize<Dictionary<string, object>>(payload);
@@ -718,6 +719,8 @@ namespace LesBauxKines
                 case "lan:sync": return await lan.SyncWith(Str(args, "id"), Str(args, "payload"));
                 case "lan:mail":
                     return json.Deserialize<Dictionary<string, object>>(await lan.ConfierMail(Str(args, "id"), json.Serialize(((Dictionary<string, object>)args)["mail"])));
+                case "lan:sms":
+                    return await lan.DemanderSms(Str(args, "id"), json.Serialize(((Dictionary<string, object>)args)["o"]));
                 case "lan:compte":
                 {
                     var dc = new Dictionary<string, object>((Dictionary<string, object>)((Dictionary<string, object>)args)["compte"]);

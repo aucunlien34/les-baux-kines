@@ -76,6 +76,7 @@
     lanUnpair: (id) => call('lan:unpair', { id }),
     lanSync: (id, payload) => call('lan:sync', { id, payload }),
     lanMail: (id, mail) => call('lan:mail', { id, mail }),
+    lanSms: (id, o) => call('lan:sms', { id, o }),
     lanCompte: (id, compte) => call('lan:compte', { id, compte }),
     lanReply: (req, payload, error) => call('lan:reply', { req, payload, error: error || '' }),
     mobileStartPairing: () => call('mobile:startPairing'),

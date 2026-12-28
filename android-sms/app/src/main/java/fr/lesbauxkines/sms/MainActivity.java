@@ -178,7 +178,7 @@ public class MainActivity extends Activity {
         journal = texte("", 12, GRIS, false);
         journal.setTypeface(Typeface.MONOSPACE);
         l.addView(journal, marge());
-        l.addView(texte("Android compte chaque partie d'un message long comme un SMS et demande une confirmation, message par message, au-delà de sa limite. Le PC attend donc de lui-même (30 SMS par 30 minutes). Avec « Envoyer maintenant », ce téléphone sonne si une confirmation est nécessaire.", 12, GRIS, false), marge());
+        l.addView(texte("Android compte chaque partie d'un message long comme un SMS et demande une confirmation, message par message, au-delà de sa limite. Le PC attend donc de lui-même (30 SMS par 30 minutes et par SIM ; avec deux SIM, elles servent à tour de rôle). Avec « Envoyer maintenant », ce téléphone sonne si une confirmation est nécessaire.", 12, GRIS, false), marge());
         Button essai = bouton("Tester l'alerte sonore", false);
         essai.setOnClickListener(v -> Alerte.montrer(this, true));
         l.addView(essai, marge());
@@ -214,7 +214,13 @@ public class MainActivity extends Activity {
             b.append("\nPC : ").append(Config.etat(this, "hote").isEmpty() ? Config.adresses(this).split(",")[0] : Config.etat(this, "hote"));
             if (Config.actif(this)) b.append(Liaison.connecte ? "\n✓ Liaison directe : les SMS partent aussitôt" : "\n⚠ Liaison directe coupée : vérification toutes les 5 minutes");
             b.append("\nDernier contact : ").append(c.isEmpty() ? "—" : c);
-            b.append("\nSMS des 30 dernières minutes : ").append(Compteur.pris(this)).append(" / ").append(Compteur.LIMITE);
+            java.util.List<Sim.Carte> sims = Sim.toutes(this), bonnes = Sim.bonnes(this);
+            b.append("\nSMS des 30 dernières minutes : ").append(Compteur.total(this)).append(" / ").append(Compteur.LIMITE * Math.max(1, bonnes.size()));
+            if (sims.size() > 1) for (Sim.Carte s : sims) {
+                boolean ok = false;
+                for (Sim.Carte x : bonnes) if (x.id == s.id) ok = true;
+                b.append("\n   ").append(s.libelle()).append(" : ").append(Compteur.pris(this, s.id)).append(" / ").append(Compteur.LIMITE).append(ok ? "" : " (n'envoie pas, laissée de côté)");
+            }
             if (Alerte.actionRequise()) b.append("\n⚠ Un SMS attend votre confirmation");
             if (!r.isEmpty()) b.append("\n").append(r);
             if (!pl.isEmpty() && Config.actif(this)) b.append("\nProchaine vérification : ").append(new SimpleDateFormat("HH:mm", Locale.FRANCE).format(new Date(Long.parseLong(pl))));

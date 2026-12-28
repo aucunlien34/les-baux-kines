@@ -226,8 +226,8 @@ const versionAvant = (a, b) => { const x = String(a).split('.').map(Number), y =
 const smsAppliEnRetard = (v) => { const n = (S.info && S.info.smsAppli) || ''; return !!(v && n && versionAvant(v, n)); };
 // L'appli SMS annonce sa version à chaque passage (rien avant la 1.3)
 function telNoterSms(d) {
-  const t = telFiche(d.telephoneId), v = String(d.version || '') || '1.2';
-  if (t && t.smsVersion !== v) { t.smsVersion = v; persist(); }
+  const t = telFiche(d.telephoneId), v = String(d.version || '') || '1.2', sims = Number(d.sims) > 1 ? `${Number(d.sims)} SIM (${String(d.simNoms || '').slice(0, 60)})` : '';
+  if (t && (t.smsVersion !== v || (t.smsSims || '') !== sims)) { t.smsVersion = v; t.smsSims = sims; persist(); }
 }
 const qrTel = (u) => { const q = qrcode(0, 'M'); q.addData(u); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
 // Adresse Tailscale de ce PC, donnée aux téléphones (relue toutes les 5 minutes)
@@ -276,7 +276,7 @@ async function renderTelephones() {
   const liste = [...(S.data.telephones || [])].sort((a, b) => (b.pairedAt || '').localeCompare(a.pairedAt || ''));
   box.innerHTML = liste.length ? `<div class="table-wrap"><table class="list" style="min-width:0"><tbody>
       ${liste.map((t) => `<tr><td><span class="tel-moi"><select data-tel-moi="${esc(t.id)}" aria-label="Utilisateur du téléphone ${esc(t.name)}"><option value="">Non identifié</option>${msgParticipants().map((p) => `<option value="${esc(p.id)}" ${(telMoi(t) || {}).id === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></span></td>
-        <td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}${t.smsVersion ? `<br>Appli SMS ${esc(t.smsVersion)}${smsAppliEnRetard(t.smsVersion) ? ` : <b style="color:var(--danger)">version ${esc(S.info.smsAppli)} à installer</b>` : ' : à jour'}` : ''}</div></td>
+        <td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}${t.smsVersion ? `<br>Appli SMS ${esc(t.smsVersion)}${smsAppliEnRetard(t.smsVersion) ? ` : <b style="color:var(--danger)">version ${esc(S.info.smsAppli)} à installer</b>` : ' : à jour'}${t.smsSims ? ' · ' + esc(t.smsSims) : ''}` : ''}</div></td>
         <td style="text-align:right"><button class="btn sm danger" data-tel-del="${esc(t.id)}">Retirer</button></td></tr>`).join('')}
     </tbody></table></div>
     <p class="hint">Ces téléphones sont acceptés par tous les PC associés du cabinet.</p>` : '<div class="muted small">Aucun téléphone associé.</div>';
