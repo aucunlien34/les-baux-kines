@@ -62,8 +62,8 @@ function rmClasser(x) { x.remiseClasse = x.type === 'sms' ? agNow() : x.date + x
 function rmFusion(g, a) {
   if (!a || (g.rappelSmsEtat !== 'recu' && a.rappelSmsEtat !== 'recu') || (Number(g.rappelTour) || 0) !== (Number(a.rappelTour) || 0) || (g.date || '') + (g.heure || '') !== (a.date || '') + (a.heure || '')) return g;
   const manque = {}, prendre = (l) => { for (const k of l) if (a[k] !== undefined && a[k] !== g[k]) manque[k] = a[k]; };
-  if (g.rappelSmsEtat !== 'recu') prendre(['rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsSim', 'rappelSmsRef', 'rappelSmsNb', 'rappelSmsTel']);
-  else if (!g.rappelSms && a.rappelSms) prendre(['rappelSms', 'rappelSmsRef', 'rappelSmsNb', 'rappelSmsTel', ...(g.rappelSmsSim ? [] : ['rappelSmsSim'])]);
+  if (g.rappelSmsEtat !== 'recu') prendre(['rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsSim', 'rappelSmsRef', 'rappelSmsNb', 'rappelSmsTel', 'rappelSmsAvec']);
+  else if (!g.rappelSms && a.rappelSms) prendre(['rappelSms', 'rappelSmsRef', 'rappelSmsNb', 'rappelSmsTel', 'rappelSmsAvec', ...(g.rappelSmsSim ? [] : ['rappelSmsSim'])]);
   if (!Object.keys(manque).length) return g;
   // Plus récent que les deux versions, de la même façon sur chaque PC : elle se propage, puis plus rien ne bouge
   const x = { ...g, ...manque, maj: new Date(Math.max(Date.parse(g.maj || '') || 0, Date.parse(a.maj || '') || 0) + 1).toISOString() };
@@ -89,7 +89,7 @@ async function rmRattraper() {
 // ---------------- Panne probable ----------------
 // Par SIM : les RM_PANNE derniers SMS partis depuis 15 minutes au moins, sans un seul accusé → [{ sim, n, depuis }]
 function rmPannes(t = Date.now()) {
-  const l = [], sims = new Map(), voir = (x) => { const e = rmEtat(x, t), le = Date.parse(x.rappelSms || ''); if (e && e !== 'main' && t - le < 86400000) l.push({ e, le, sim: Number(x.rappelSmsSim) || 0 }); };
+  const l = [], sims = new Map(), voir = (x) => { const e = x.rappelSmsAvec ? '' : rmEtat(x, t), le = Date.parse(x.rappelSms || ''); if (e && e !== 'main' && t - le < 86400000) l.push({ e, le, sim: Number(x.rappelSmsSim) || 0 }); };
   AG.envois.forEach(voir);
   for (let i = 0; i <= 4; i++) agRdvDuJour(D.addDays(D.today(), i)).forEach(voir);
   for (const x of l.sort((a, b) => b.le - a.le)) { if (!sims.has(x.sim)) sims.set(x.sim, []); sims.get(x.sim).push(x); }

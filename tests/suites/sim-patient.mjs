@@ -2,7 +2,7 @@
 process.env.LBK_HEURE = 'reelle';
 const { ev, ok, shot, v, sleep, bilan, clic } = await import('../harnais.mjs');
 const DEUX = "[{p:1,nom:'Opérateur A',ok:true},{p:2,nom:'Opérateur B',ok:true}]";
-await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];S.data.absences=[];S.data.contrats=[];S.data.settings.agenda={...S.data.settings.agenda,horaires:{},creneaux:[],jours:[0,1,2,3,4,5,6]};
+await ev(`(async()=>{RP_PAS=0;AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];S.data.absences=[];S.data.contrats=[];S.data.settings.agenda={...S.data.settings.agenda,horaires:{},creneaux:[],jours:[0,1,2,3,4,5,6]};
 window.K=agPraticiens().map(t=>t.id);window.DM=D.addDays(D.today(),1);AG.patients.forEach(p=>{p.tel='';p.tel2='';p.sansRappel=false});
 for(let i=0;i<100;i++){AG.patients.push({id:'q'+i,nom:'ESSAI'+i,prenom:'P',civilite:'Mme',tel:'06120001'+String(i).padStart(2,'0'),tel2:'',email:'',maj:agNow()});AG.rdv.push({id:'q'+i,praticienId:K[0],patientId:'q'+i,type:'',date:DM,heure:agHm(480+Math.floor(i/4)*15),duree:15,materiels:[],motif:'',note:'',statut:'',creeLe:'2026-01-01T08:00:00Z',creePar:'Secrétariat',maj:agNow()})}
 S.data.settings.rappels={...rpReglages(),sms:true,mail:false,delai:1,smsHeure:'00:00',smsSoir:'',smsLimite:25,modeleSms:'Rappel {heure}'};agIndex();await persist();await agEnregistrer();

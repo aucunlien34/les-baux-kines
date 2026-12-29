@@ -1,5 +1,17 @@
 # Nouveautés
 
+## 2.35.0
+
+**Familles : un seul SMS par numéro et par jour**
+- Plusieurs rendez-vous le même jour sur le même portable : un seul rappel, avec les prénoms et les heures (« Léa à 14 h, Tom à 14 h 30 »). Pareil pour les e-mails.
+- « Envoyé », « reçu » ou « échec » est noté sur chaque rendez-vous.
+- **Réglages de l’agenda › Messages aux patients** : nouveau message **« Rappel groupé (famille) »**, avec le mot clé {Rendez-vous}.
+- **Carte SIM retenue par numéro** : si elle change, elle change pour toute la famille.
+
+**Envoi des rappels**
+- **Un rappel toutes les 30 secondes, une SIM puis l’autre**, au lieu d’un envoi en rafale. Les SMS demandés à la main partent toujours tout de suite.
+- **Contacts de chaque SIM comptés par mois**, remis à zéro le 1er. L’alerte à 230 suit ce compte.
+
 ## 2.34.0
 
 **Heures de travail et matériel** (clic droit sur le planning)

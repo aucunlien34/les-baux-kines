@@ -89,6 +89,20 @@ if (net === true) {
 v(await eb("zT.filter(x=>x[1]==='err'||/depuis ce PC/.test(x[0])).length") === 0 || await eb('JSON.stringify(zT)'), 'aucun message d’erreur sur le second PC');
 await eb('while(fenHaut())fenHaut().close()');
 
+// ---------- Rappels étalés, de bout en bout ; une famille : un seul SMS ----------
+const avant = tel.partis.length;
+await ev(`(async()=>{const now=agNow(),tot=new Date(Date.now()-72e5).toISOString();AG.envois.forEach(e=>{if(!e.rappelSms)e.sans=now;else e.rappelSms=tot;e.maj=now});RP_PAS=2000;const d=D.addDays(D.today(),1);AG.rdv.filter(r=>r.date>D.today()&&r.date<=D.addDays(d,3)).forEach(r=>{r.statut='annule';r.maj=now});
+for(let i=0;i<6;i++){AG.patients.push({id:'fa'+i,nom:'FAMILLE',prenom:'P'+i,civilite:'',tel:'061999000'+(i===5?4:i),tel2:'',email:'',maj:now});AG.rdv.push({id:'fa'+i,praticienId:agPraticiens()[0].id,patientId:'fa'+i,type:'',date:d,heure:agHm(480+i*30),duree:30,materiels:[],motif:'',note:'',statut:'',creeLe:'2026-01-01T08:00:00Z',maj:now})}
+S.data.settings.rappels={...S.data.settings.rappels,sms:true,mail:false,delai:1,smsHeure:'00:00',smsSoir:''};agIndex();await persist();await agEnregistrer()})()`);
+for (let i = 0; i < 200 && tel.partis.length < avant + 5; i++) await sleep(100);
+await sleep(3000);
+const etales = tel.partis.slice(avant), ecarts = etales.slice(1).map((x, i) => x.le - etales[i].le);
+v(etales.length === 5 && new Set(etales.map((x) => x.id)).size === 5 || JSON.stringify(etales), 'six rendez-vous, dont deux sur le même numéro : cinq SMS');
+v(ecarts.every((x) => x >= 1900 && x < 4500) || JSON.stringify(ecarts), `le téléphone est réveillé pour chacun, un par un (${ecarts.join(', ')} ms pour 2000)`);
+await ok("['fa4','fa5'].every(i=>rpObjet(i).rappelSmsEtat==='envoye')&&rpObjet('fa5').rappelSmsAvec==='fa4|0'", 'les deux rendez-vous de la famille sont notés envoyés');
+await appel({ action: 'rappelSmsStatut', id: 'fa4', statut: 'recu', sim: 1 });
+v(await attendre(eb, "['fa4','fa5'].every(i=>rpObjet(i)&&rpObjet(i).rappelSmsEtat==='recu')", 20) >= 0, 'reçu : les deux, sur le second PC aussi');
+
 // ---------- Une SIM en panne : la capacité s'adapte ----------
 tel.sims = 1; await tournee();
 await ok('rpMax() === 25', 'une seule SIM en service : 25 par demi-heure');

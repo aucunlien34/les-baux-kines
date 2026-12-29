@@ -185,7 +185,7 @@ const MODULES = [
   { id: 'patients', titre: 'Patients', desc: 'Fiches des patients : coordonnées, rendez-vous, soins à domicile. Un clic sur un numéro pour appeler ou envoyer un SMS.', icon: ICONS.patient, view: 'agenda', onglet: 'patients',
     badge: () => (AG ? `${AG.patients.length} patient${AG.patients.length > 1 ? 's' : ''}` : '') },
   { id: 'rappels', titre: 'Rappels', desc: 'Rappels de rendez-vous par SMS et e-mail : file d’attente des SMS, patients non avertis, réglages.', icon: ICONS.bell, action: () => ouvrirRappels(),
-    badge: () => { if (!AG || typeof rpNonAvertis !== 'function') return ''; const na = rpAPrevenir(); const n = rpReglages().sms ? rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length : 0; return na ? `${na} patient${na > 1 ? 's' : ''} à appeler` : n ? `${n} SMS en file d’attente` : ''; } },
+    badge: () => { if (!AG || typeof rpNonAvertis !== 'function') return ''; const na = rpAPrevenir(); const n = rpReglages().sms ? rpPaquetsSms().items.filter((x) => !x.fait && !x.avec).length + rpEnvoisSms().length : 0; return na ? `${na} patient${na > 1 ? 's' : ''} à appeler` : n ? `${n} SMS en file d’attente` : ''; } },
   { id: 'contrat', titre: 'Nouveau contrat', desc: 'Contrat de remplacement d’après le contrat-type de l’Ordre, généré en PDF.', icon: ICONS.doc, view: 'contrat' },
   { id: 'annuaire', titre: 'Annuaire des kinés', desc: 'Titulaires (avec leur signature) et remplaçants enregistrés.', icon: ICONS.people, view: 'annuaire' },
   { id: 'historique', titre: 'Historique', desc: 'Tous les contrats générés, à rouvrir ou à refaire.', icon: ICONS.history, view: 'historique' },

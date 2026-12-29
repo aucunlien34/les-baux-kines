@@ -1,13 +1,18 @@
 // Les Baux Kinés — SIM du téléphone des SMS et heure de départ de chaque SMS
 // • Chaque numéro a sa SIM, toujours la même : le patient reconnaît l'expéditeur. Jamais encore contacté : la SIM qui a le moins de contacts
-//   sur RP_CT_JOURS jours, notée dans sa fiche au départ du SMS (p.smsSim). Déjà contacté avant la 2.34.0 : dernier chiffre du numéro.
+//   depuis le début du mois, notée dans sa fiche au départ du SMS (p.smsSim). Déjà contacté avant la 2.34.0 : dernier chiffre du numéro.
 //   Il n'en change que si la SIM n'envoie plus (retour ensuite), ou après deux SMS de suite non remis ; jamais pour rééquilibrer.
-// • Contacts (numéros différents) de chaque SIM sur 30 jours glissants : prévenir à RP_CT_ALERTE, sans jamais bloquer.
+//   Tout se décide par numéro : les membres d'une famille qui partagent un portable ont toujours la même SIM.
+// • Contacts (numéros différents) de chaque SIM par mois civil, remis à zéro le 1er : prévenir à RP_CT_ALERTE, sans jamais bloquer.
+// • Rappels étalés : un toutes les RP_PAS ms, en alternant les SIM ; les SMS demandés à la main n'attendent pas.
 // • Limite glissante sur 30 minutes, comptée par SIM. SMS demandés à la main : tout de suite, devant les rappels, dont RP_RESERVE places
 //   leur sont gardées sur l'ensemble des SIM. Au-delà de ce qu'Android accepte sans confirmation, l'autre SIM, sinon la première place libre.
 'use strict';
 
-const RP_CARTES = 'lbk-sms-cartes', RP_RESERVE = 5, RP_CT_JOURS = 30, RP_CT_MAX = 250, RP_CT_ALERTE = 230;
+const RP_CARTES = 'lbk-sms-cartes', RP_RESERVE = 5, RP_CT_MAX = 250, RP_CT_ALERTE = 230;
+let RP_PAS = 30000; // écart entre deux rappels (0 : aucun)
+const rpMois = () => D.long(D.today()).split(' ')[2]; // « janvier »
+const rpDuMois = (le) => agLocal(le).slice(0, 7) === D.today().slice(0, 7);
 // SIM annoncées par l'appli SMS (dès la 1.11) : [{ p: emplacement (1, 2…), nom, ok }] ; [] : appli plus ancienne, qui choisit elle-même
 function rpNoterCartes(l) {
   const c = (Array.isArray(l) ? l : []).filter((x) => x && Number(x.p) >= 1).slice(0, 4).map((x) => ({ p: Number(x.p), nom: String(x.nom || '').slice(0, 30), ok: x.ok !== false })).sort((a, b) => a.p - b.p);
@@ -20,7 +25,9 @@ const rpNomSim = (p) => { const c = rpCartes().find((x) => x.p === p); return c 
 // Numéros dont la SIM a été changée : { numéro → SIM }
 function rpSimsChangees() {
   const m = new Map();
-  for (const p of AG.patients) if (p.smsSim) for (const t of [p.tel, p.tel2]) { const n = rpMobileNum(t); if (n) m.set(n, Number(p.smsSim)); }
+  // Le numéro qui reçoit les SMS l'emporte sur un second numéro
+  for (const p of AG.patients) if (p.smsSim) for (const t of [p.tel, p.tel2]) { const n = rpMobileNum(t); if (n && n !== rpMobile(p) && !m.has(n)) m.set(n, Number(p.smsSim)); }
+  for (const p of AG.patients) if (p.smsSim) { const n = rpMobile(p); if (n) m.set(n, Number(p.smsSim)); }
   return m;
 }
 // SIM qui écrit à ce numéro ; 0 : laissée au choix de l'appli
@@ -31,17 +38,17 @@ function rpSimDe(tel, changees = rpSimsChangees(), cartes = rpCartes()) {
   return ok.some((x) => x.p === voulue) ? voulue : ok[rang % ok.length].p;
 }
 // ---------------- Contacts de chaque SIM ----------------
-// Numéros différents à qui chaque SIM a écrit depuis 30 jours : SIM → ensemble de numéros (SMS partis des Baux Kinés seulement)
-function rpContacts(t = Date.now()) {
+// Numéros différents à qui chaque SIM a écrit ce mois-ci : SIM → ensemble de numéros (SMS partis des Baux Kinés seulement)
+function rpContacts() {
   const m = new Map(rpCartes().map((c) => [c.p, new Set()])), auj = D.today();
   const voir = (x) => {
-    const s = x.rappelSms ? Number(x.rappelSmsSim) || 0 : 0, le = s ? Date.parse(x.rappelSms) : 0;
-    if (!s || x.test || t - le >= RP_CT_JOURS * 86400000) return;
+    const s = x.rappelSms ? Number(x.rappelSmsSim) || 0 : 0;
+    if (!s || x.test || !rpDuMois(x.rappelSms)) return;
     const n = rpMobileNum(x.tel || x.rappelSmsTel || rpMobile(agPatient(x.patientId)));
     if (n) (m.get(s) || m.set(s, new Set()).get(s)).add(n);
   };
   AG.envois.forEach(voir);
-  for (let i = -RP_CT_JOURS; i <= 10; i++) agRdvDuJour(D.addDays(auj, i)).forEach(voir); // un rappel part quelques jours au plus avant son rendez-vous
+  for (let d = auj.slice(0, 8) + '01', fin = D.addDays(auj, 10); d <= fin; d = D.addDays(d, 1)) agRdvDuJour(d).forEach(voir); // un rappel part quelques jours au plus avant son rendez-vous
   return m;
 }
 // Numéros à qui le cabinet n'a encore jamais écrit : chacun sa SIM, la moins chargée d'abord (à égalité, le dernier chiffre). Complète changees
@@ -65,45 +72,47 @@ function rpEcrits() {
   for (const p of AG.patients) if (agRdvPatient(p.id).some((r) => r.rappelSms)) for (const t of [p.tel, p.tel2]) s.add(rpMobileNum(t));
   return s;
 }
-// SMS parti par cette SIM : le patient jamais contacté la garde
+// Patients dont les SMS arrivent sur ce numéro
+const rpDuNumero = (n) => AG.patients.filter((p) => rpMobile(p) === n);
+// SMS parti par cette SIM : le numéro jamais contacté la garde
 function rpRetenirSim(r, sim) {
   const p = agPatient(r.patientId), n = p && rpMobileNum(r.tel || rpMobile(p));
   if (!n || !sim || p.smsSim || r.test || rpCartes().length < 2 || rpEcrits().has(n)) return;
-  p.smsSim = sim; p.maj = agNow();
+  for (const x of new Set([p, ...rpDuNumero(n)])) if (!x.smsSim) { x.smsSim = sim; x.maj = agNow(); }
 }
 // SIM qui approchent de la limite : [{ sim, n }]
 const rpCtHauts = () => [...rpContacts()].map(([sim, s]) => ({ sim, n: s.size })).filter((x) => x.n >= RP_CT_ALERTE).sort((a, b) => a.sim - b.sim);
-// Une notification par SIM au passage du seuil, sur le PC relié au téléphone ; de nouveau possible si elle est redescendue nettement
+// Une notification par SIM et par mois au passage du seuil, sur le PC relié au téléphone
 const RP_CT_VU = 'lbk-sms-contacts';
 function rpCtNotifs() {
   if (!AG || !RPX.smsApp || rpAilleurs()) return [];
-  let vu; try { vu = JSON.parse(localStorage.getItem(RP_CT_VU) || '[]'); } catch { vu = []; }
-  if (!Array.isArray(vu)) vu = [];
-  const c = rpContacts(), nb = (s) => (c.get(s) || new Set()).size, garde = vu.filter((s) => nb(s) >= RP_CT_ALERTE - 15), l = rpCtHauts().filter((x) => !garde.includes(x.sim));
-  const neuf = JSON.stringify([...garde, ...l.map((x) => x.sim)]);
-  if (neuf !== JSON.stringify(vu)) localStorage.setItem(RP_CT_VU, neuf);
-  return l.map((x) => ({ titre: `${rpNomSim(x.sim) || 'SIM ' + x.sim} : ${x.n} contacts en 30 jours`, texte: `Limite conseillée : ${RP_CT_MAX}. Les SMS partent toujours ; les nouveaux patients passent par la SIM la moins chargée.`, erreur: true }));
+  const mois = D.today().slice(0, 7);
+  let vu; try { vu = JSON.parse(localStorage.getItem(RP_CT_VU) || 'null'); } catch { vu = null; }
+  if (!vu || vu.mois !== mois || !Array.isArray(vu.sims)) vu = { mois, sims: [] };
+  const l = rpCtHauts().filter((x) => !vu.sims.includes(x.sim));
+  if (l.length) localStorage.setItem(RP_CT_VU, JSON.stringify({ mois, sims: [...vu.sims, ...l.map((x) => x.sim)] }));
+  return l.map((x) => ({ titre: `${rpNomSim(x.sim) || 'SIM ' + x.sim} : ${x.n} contacts en ${rpMois()}`, texte: `Limite conseillée : ${RP_CT_MAX}. Les SMS partent toujours ; les nouveaux patients passent par la SIM la moins chargée.`, erreur: true }));
 }
 
-// Accusés de réception : deux SMS de suite non remis par une SIM, le patient passe sur l'autre
+// Accusés de réception : deux SMS de suite non remis par une SIM, le numéro passe sur l'autre, pour tous les patients qui le partagent
 function rpNoterRemise(r, statut) {
-  const p = agPatient(r.patientId), sim = Number(r.rappelSmsSim) || 0;
-  if (!p || !sim) return;
-  if (statut === 'recu') { if (p.smsKo) { delete p.smsKo; p.maj = agNow(); } return; }
+  const p = agPatient(r.patientId), sim = Number(r.rappelSmsSim) || 0, tel = rpMobileNum(r.tel || r.rappelSmsTel) || rpMobile(p);
+  if (!sim || (!p && !tel)) return;
+  const l = [...new Set([...(p ? [p] : []), ...(tel ? rpDuNumero(tel) : [])])], now = agNow();
+  if (statut === 'recu') { for (const x of l) if (x.smsKo) { delete x.smsKo; x.maj = now; } return; }
   if (statut !== 'nonrecu') return;
-  const autre = rpCartesOk().find((x) => x.p !== sim), n = p.smsKo && p.smsKo.sim === sim ? p.smsKo.n + 1 : 1;
-  if (n >= 2 && autre) { p.smsSim = autre.p; delete p.smsKo; } else p.smsKo = { sim, n };
-  p.maj = agNow();
+  const autre = rpCartesOk().find((x) => x.p !== sim), n = 1 + Math.max(0, ...l.map((x) => (x.smsKo && x.smsKo.sim === sim ? x.smsKo.n : 0)));
+  for (const x of l) { if (n >= 2 && autre) { x.smsSim = autre.p; delete x.smsKo; } else x.smsKo = { sim, n }; x.maj = now; }
 }
 
 // ---------------- SIM utilisée, dans les rappels ----------------
 // Petit numéro encadré ; rien tant que le SMS n'est pas parti, ou si l'appli SMS n'a pas dit par quelle SIM
 const rpPuceSim = (x) => { const s = x && x.rappelSms ? Number(x.rappelSmsSim) || 0 : 0; return s ? `<span class="rp-sim" title="${esc('Envoyé par ' + (rpNomSim(s) || 'SIM ' + s))}">${s}</span>` : ''; };
-// SMS partis aujourd'hui, et depuis 30 jours, par SIM : [{ sim, jour, rappels, mois }]
+// SMS partis aujourd'hui, et ce mois-ci, par SIM (un SMS groupé compte une fois) : [{ sim, jour, rappels, mois }]
 function rpParSim() {
-  const auj = D.today(), debut = D.addDays(auj, -29), m = new Map(rpCartes().map((c) => [c.p, { sim: c.p, jour: 0, rappels: 0, mois: 0 }]));
+  const auj = D.today(), debut = auj.slice(0, 8) + '01', m = new Map(rpCartes().map((c) => [c.p, { sim: c.p, jour: 0, rappels: 0, mois: 0 }]));
   const voir = (x, rappel) => {
-    const s = x.rappelSms ? Number(x.rappelSmsSim) || 0 : 0, d = s ? agLocal(x.rappelSms).slice(0, 10) : '';
+    const s = x.rappelSms && !x.rappelSmsAvec ? Number(x.rappelSmsSim) || 0 : 0, d = s ? agLocal(x.rappelSms).slice(0, 10) : '';
     if (!s || d < debut || d > auj) return;
     const o = m.get(s) || m.set(s, { sim: s, jour: 0, rappels: 0, mois: 0 }).get(s);
     o.mois++; if (d === auj) { o.jour++; if (rappel) o.rappels++; }
@@ -118,7 +127,7 @@ function rpSimsTitre(el) {
   if (!h) return;
   let s = $('.rp-sims', el);
   if (!s) h.after(s = Object.assign(document.createElement('span'), { className: 'rp-sims' }));
-  s.innerHTML = l.length ? '<span class="muted small">SMS aujourd’hui</span>' + l.map((x) => `<span title="${esc(`${rpNomSim(x.sim) || 'SIM ' + x.sim}\nAujourd’hui : ${x.rappels} rappel${x.rappels > 1 ? 's' : ''}, ${x.jour - x.rappels} autre${x.jour - x.rappels > 1 ? 's' : ''} SMS\n30 derniers jours : ${x.mois} SMS, ${nb(x.sim)} contacts différents (limite conseillée : ${RP_CT_MAX})`)}"><span class="rp-sim">${x.sim}</span><b>${x.jour}</b><span class="rp-ct ${nb(x.sim) >= RP_CT_ALERTE ? 'haut' : 'muted'}">${nb(x.sim)} contact${nb(x.sim) > 1 ? 's' : ''}</span></span>`).join('') : '';
+  s.innerHTML = l.length ? '<span class="muted small">SMS aujourd’hui</span>' + l.map((x) => `<span title="${esc(`${rpNomSim(x.sim) || 'SIM ' + x.sim}\nAujourd’hui : ${x.rappels} rappel${x.rappels > 1 ? 's' : ''}, ${x.jour - x.rappels} autre${x.jour - x.rappels > 1 ? 's' : ''} SMS\nEn ${rpMois()} : ${x.mois} SMS, ${nb(x.sim)} contacts différents (limite conseillée : ${RP_CT_MAX})`)}"><span class="rp-sim">${x.sim}</span><b>${x.jour}</b><span class="rp-ct ${nb(x.sim) >= RP_CT_ALERTE ? 'haut' : 'muted'}">${nb(x.sim)} contact${nb(x.sim) > 1 ? 's' : ''}</span></span>`).join('') + `<span class="muted small">en ${rpMois()}</span>` : '';
 }
 
 // ---------------- Limite glissante ----------------
@@ -133,7 +142,7 @@ function rpPartis(t = Date.now()) {
   const out = [], changees = rpSimsChangees(), cartes = rpCartes();
   const voir = (x) => {
     const le = x.rappelSms ? Date.parse(x.rappelSms) : 0, n = x.rappelSmsNb === undefined ? 1 : Number(x.rappelSmsNb) || 0;
-    if (n && le && le <= t + 60000 && t - le < RP_FENETRE) out.push([le, n, cartes.length ? Number(x.rappelSmsSim) || rpSimDe(x.tel || x.rappelSmsTel || rpMobile(agPatient(x.patientId)), changees, cartes) : 0, x.type !== 'sms' && !x.rappelSmsMain]);
+    if (n && !x.rappelSmsAvec && le && le <= t + 60000 && t - le < RP_FENETRE) out.push([le, n, cartes.length ? Number(x.rappelSmsSim) || rpSimDe(x.tel || x.rappelSmsTel || rpMobile(agPatient(x.patientId)), changees, cartes) : 0, x.type !== 'sms' && !x.rappelSmsMain]);
   };
   AG.envois.forEach(voir);
   for (let i = 0; i <= 3; i++) (AGX.jour.get(D.addDays(D.today(), i)) || []).forEach(voir);
@@ -144,12 +153,12 @@ const rpCompteurSims = () => { const l = rpPartis(), c = rpCartes(); return c.le
 
 // Heure de départ de chaque SMS prêt : { id → instant }, et sa SIM dans plan.sims. À la main (SMS demandés, rappels passés devant) d'abord.
 function rpPlanSms(t = Date.now(), prets = null) {
-  const partis = rpPartis(t), plan = new Map(), rg = rpReglages(), files = rpFiles(), cartes = rpCartes(), changees = rpSimsChangees(), demandes = rpEnvoisSms(), attente = prets || (rg.sms ? rpPaquetsSms(new Date(t)).aEnvoyer : []);
+  const partis = rpPartis(t), plan = new Map(), rg = rpReglages(), files = rpFiles(), cartes = rpCartes(), changees = rpSimsChangees(), demandes = rpEnvoisSms(), attente = (prets || (rg.sms ? rpPaquetsSms(new Date(t)).aEnvoyer : [])).filter((x) => !x.avec);
   rpRepartir([...demandes.map((e) => e.tel), ...attente.map((x) => x.contact)], changees, cartes);
   plan.sims = new Map();
   const de = (id, tel, nb, main) => { const o = rpObjet(id) || {}; return { id, nb, main, sim: files.some((f) => f.p === o.sim) ? o.sim : rpSimDe(tel, changees, cartes), fixe: !!o.sim, des: Math.max(t, Date.parse(o.smsApres || '') || 0) }; };
   const l = [...demandes.map((e) => de(e.id, e.tel, rpNbSms(e.texte), true)),
-    ...attente.map((x) => de(x.r.id, x.contact, rpNbSms(rpTexte(rg.modeleSms, x.r)), x.r.smsForce === x.r.date + x.r.heure))];
+    ...attente.map((x) => de(x.r.id, x.contact, rpNbSms(rpTexteSms(x, rg)), rpForce(x)))];
   const libre = (f, h, nb, main) => {
     // Le téléphone part un peu après l'heure notée ici : 30 s de marge pour ne jamais dépasser la limite d'Android
     let tout = 0, auto = 0;
@@ -169,11 +178,21 @@ function rpPlanSms(t = Date.now(), prets = null) {
     if (h > x.des && !x.fixe) for (const g of files) if (g !== sienne) { const k = premiere(g, x.des, x.nb, true); if (k < h) { f = g; h = k; } }
     poser(x, f, h);
   }
-  const suite = new Map(files.map((f) => [f.p, t])); // les rappels d'une SIM partent dans l'ordre
-  for (const x of l.filter((y) => !y.main)) {
-    const f = files.find((g) => g.p === x.sim) || files[0], h = premiere(f, Math.max(suite.get(f.p), x.des), x.nb, false);
-    suite.set(f.p, h);
-    poser(x, f, h);
+  // Rappels : dans l'ordre pour chaque SIM, un toutes les RP_PAS en tout, la SIM au repos depuis le plus longtemps d'abord
+  const nbSims = files[0].p ? files.length : rpSims(), autos = partis.filter((x) => x[3]), der = (p) => Math.max(0, ...autos.filter((x) => !p || x[2] === p).map((x) => x[0]));
+  let global = nbSims > 1 ? der(0) : 0;
+  const attend = files.map((f) => ({ f, libre: t, der: der(f.p), l: l.filter((y) => !y.main && (files.find((g) => g.p === y.sim) || files[0]) === f) }));
+  const sien = () => (files[0].p ? 2 * RP_PAS : (2 * RP_PAS) / nbSims); // une SIM seule : un par minute
+  for (;;) {
+    let mieux = null;
+    for (const q of attend) if (q.l.length) {
+      const x = q.l[0], h = premiere(q.f, Math.max(q.libre, x.des, q.der ? q.der + sien() : 0, global ? global + RP_PAS : 0), x.nb, false);
+      if (!mieux || h < mieux.h || (h === mieux.h && q.der < mieux.q.der)) mieux = { q, x, h };
+    }
+    if (!mieux) break;
+    const { q, x, h } = mieux;
+    q.l.shift(); q.libre = q.der = h; if (nbSims > 1) global = h;
+    poser(x, q.f, h);
   }
   return plan;
 }

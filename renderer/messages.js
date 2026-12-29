@@ -10,6 +10,7 @@ const MS_RDV = [['jour', 'Jour'], ['date', 'Date courte'], ['heure', 'Heure'], [
 const MS_ANN = [['annulation', 'Rendez-vous annulés'], ['suite', 'Prochain rendez-vous maintenu'], ['reprise', 'Pour reprendre rendez-vous'], ['kine', 'Kiné']];
 const MS_GENRES = [
   { k: 'rappel', lib: 'Rappel de rendez-vous', cles: ['modeleSms', 'modeleMail', 'sujet'], mots: [...MS_QUI, ...MS_RDV, ...MS_CAB] },
+  { k: 'groupe', lib: 'Rappel groupé (famille)', cles: ['groupeSms', 'groupeMail', 'groupeSujet'], mots: [['rdv', 'Les rendez-vous du jour'], ['jour', 'Jour'], ['date', 'Date courte'], ...MS_CAB] },
   { k: 'liste', lib: 'Liste de ses rendez-vous', cles: ['listeSms', 'listeMail', 'listeSujet'], mots: [['liste', 'Les rendez-vous'], ['vos', '« vos prochains rendez-vous »'], ...MS_QUI, ...MS_CAB] },
   { k: 'deplacement', lib: 'Rendez-vous déplacé', cles: ['depSms', 'depMail', 'depSujet'], mots: [['ancien', 'Ancien horaire'], ...MS_RDV, ...MS_QUI, ...MS_CAB] },
   { k: 'annulation', lib: 'Annulation par le cabinet', cles: ['annSms', 'annMail', 'annSujet'], mots: [...MS_ANN, ...MS_QUI, ...MS_CAB] },
@@ -20,7 +21,7 @@ const MS_GENRES = [
 ];
 const msGenre = (k) => MS_GENRES.find((x) => x.k === k);
 // Mots clés : enregistrés « {civilite} », lisibles aussi par une version plus ancienne ; montrés et saisis « {Civilité} » (casse et accents libres)
-const MS_NOMS = { cabinet: 'Cabinet', tel: 'Téléphone', adresse: 'Adresse', civilite: 'Civilité', nom: 'Nom', prenom: 'Prénom', patient: 'Patient', jour: 'Jour', date: 'Date', heure: 'Heure', kine: 'Kiné', liste: 'Liste', vos: 'Vos', ancien: 'Ancien', annulation: 'Annulation', suite: 'Suite', reprise: 'Reprise', maintien: 'Maintien' };
+const MS_NOMS = { cabinet: 'Cabinet', tel: 'Téléphone', adresse: 'Adresse', civilite: 'Civilité', nom: 'Nom', prenom: 'Prénom', patient: 'Patient', jour: 'Jour', date: 'Date', heure: 'Heure', kine: 'Kiné', rdv: 'Rendez-vous', liste: 'Liste', vos: 'Vos', ancien: 'Ancien', annulation: 'Annulation', suite: 'Suite', reprise: 'Reprise', maintien: 'Maintien' };
 const msCleMot = (t) => { const q = norm(t.trim()); return MS_NOMS[q] ? q : Object.keys(MS_NOMS).find((k) => norm(MS_NOMS[k]) === q) || ''; };
 const msJoli = (t) => String(t || '').replace(/\{(\w+)\}/g, (x, k) => (MS_NOMS[k] ? `{${MS_NOMS[k]}}` : x));
 const msNu = (t) => String(t || '').replace(/\{([^{}\n]{1,20})\}/g, (x, k) => (msCleMot(k) ? `{${msCleMot(k)}}` : x));
@@ -79,6 +80,8 @@ const MS_PIED = '\n\nÀ bientôt,\n{cabinet}\n{adresse}';
 // SMS : ni « ê », ni « ’ » (hors de l'alphabet des SMS, ils font passer un message de 160 à 70 caractères)
 const MS_DEFAUTS = {
   modeleSms: () => RP_SMS, modeleMail: () => RP_MAIL, sujet: () => RP_SUJET, modeleOrdo: () => RP_ORDO,
+  groupeSms: () => RP_SMS_GROUPE, groupeSujet: 'Rappel : vos rendez-vous de kinésithérapie du {jour}',
+  groupeMail: 'Bonjour,\n\nNous vous rappelons vos rendez-vous de kinésithérapie du {jour} :\n\n    {rdv}\n\nEn cas d’empêchement, merci de nous prévenir au plus tôt au {tel}.' + MS_PIED,
   listeSms: 'Bonjour {patient}, {vos} :\n{liste}\nEmpêchement : {tel}. {cabinet}',
   listeMail: 'Bonjour {patient},\n\nVoici {vos} de kinésithérapie :\n\n{liste}\n\nEn cas d’empêchement, merci de nous prévenir au plus tôt au {tel}.' + MS_PIED,
   listeSujet: () => RP_SUJET_LISTE,
@@ -107,12 +110,14 @@ const msAerer = (s) => String(s).replace(/[ \t]+\n/g, '\n').replace(/\n{4,}/g, '
 const msTasser = (s) => String(s).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 const msAncien = (a) => aiJour(a[0]) + ' à ' + aiH(a[1]);
 // Patient fictif, pour l'aperçu des réglages : jamais un vrai nom
+const MS_FAMILLE = [{ civilite: '', nom: 'Martin', prenom: 'Léa' }, { civilite: '', nom: 'Martin', prenom: 'Tom' }];
 const MS_EXEMPLE = { id: '', civilite: 'Mme', nom: 'Martin', prenom: 'Claire' };
 
 // Texte rempli. c : { r (rendez-vous), ancien, rdvs (liste, annulés, maintenus), prat, mat, modele, rg }
 function msTexte(genre, canal, p, c = {}) {
   const rg = c.rg || rpReglages(), modele = msNu(c.modele === undefined ? msModele(genre, canal, rg) : c.modele);
   if (genre === 'annulation' || genre === 'absence') return msTasser(aiTexte(modele, p, c.rdvs || [c.r], c.annules || new Set((c.rdvs || [c.r]).map((r) => r.id)), rg));
+  if (genre === 'groupe') return msTasser(rpTexteGroupe(c.rdvs, canal, modele, rg));
   if (genre === 'liste' && canal !== 'sujet') return rpTexteListe(p, { prat: c.prat !== false, mat: !!c.mat, rdvs: c.rdvs || null, modele, rg }, canal);
   const r = { date: D.today(), heure: '08:00', praticienId: '', patientId: p.id, ...(c.r || {}), _p: p }, l = c.rdvs || [r], t = P.get(l[0].praticienId), avec = t ? ' avec ' + P.display(t) : '';
   const plus = { ancien: c.ancien ? msAncien(c.ancien) : '', vos: 'vos prochains rendez-vous', maintien: l.length > 1 ? `vos rendez-vous${avec} sont maintenus : ${aiListe(l.map(aiQuand))}` : `votre rendez-vous du ${aiQuand(l[0])}${avec} est maintenu` };
@@ -144,6 +149,7 @@ function msMonter(box, reglages = rpReglages) {
   const demain = () => { let d = D.addDays(D.today(), 1); while (!agOuvert(d) && d < D.addDays(D.today(), 15)) d = D.addDays(d, 1); return d; };
   const ex = (d, h) => ({ id: 'ex' + d + h, date: d, heure: h, duree: 30, praticienId: (agPraticiens()[0] || {}).id || '', patientId: '', statut: '', materiels: [], _p: MS_EXEMPLE });
   const remplir = (k, canal, modele) => {
+    if (k === 'groupe') try { return msTexte(k, canal, MS_EXEMPLE, { rdvs: MS_FAMILLE.map((p, i) => ({ ...ex(demain(), ['14:00', '14:30'][i]), _p: p })), modele, rg: { ...rpReglages(), ...reglages() } }); } catch { return ''; }
     const r = ex(demain(), '10:15'), r2 = ex(D.addDays(demain(), 7), '10:15');
     try { return msTexte(k, canal, MS_EXEMPLE, { r, rdvs: k === 'liste' ? [r, r2] : null, ancien: [D.addDays(demain(), 2), '09:00'], modele, rg: { ...rpReglages(), ...reglages() } }); } catch { return ''; } // aperçu seulement
   };

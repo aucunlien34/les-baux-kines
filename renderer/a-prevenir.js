@@ -43,7 +43,7 @@ function rpTaches() {
     for (const x of rpPaquetsSms().items) {
       if (x.fait) continue;
       const h = prevus.get(x.r.id), n = Number(x.r.rappelSmsEssais) || 0;
-      out.push({ ...deRdv(x.r, x.p), cle: 'sms|' + x.r.id, cat: 'sms', etat: x.r.rappelSmsErreur ? `échec (${x.r.rappelSmsErreur}), nouvel essai` : x.libere && !(h > t + 5000) ? 'en cours d’envoi' : `vers ${h ? rpHeureDe(h) : x.heurePaquet}`, alerte: n > 0 });
+      out.push({ ...deRdv(x.r, x.p), cle: 'sms|' + x.r.id, cat: 'sms', etat: x.r.rappelSmsErreur ? `échec (${x.r.rappelSmsErreur}), nouvel essai` : x.libere && !(h > t + 5000) ? 'en cours d’envoi' : `vers ${h ? rpHeureDe(h) : x.heurePaquet}${rpAvecQui(x)}`, alerte: n > 0 });
     }
   }
   for (const x of rpEnvoisSms()) { const e = rpObjet(x.id); out.push({ ...deEnvoi(e, 'sms'), etat: e.rappelSmsErreur ? `échec (${e.rappelSmsErreur}), nouvel essai` : 'en attente du téléphone', alerte: !!e.rappelSmsErreur }); }

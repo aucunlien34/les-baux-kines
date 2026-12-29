@@ -180,8 +180,8 @@ async function agCharger() {
   jmReprendre();
   setTimeout(() => { domLierTous().catch(() => {}); }, 0);
   agPurgerSupprimes();
-  // Envois de plus de 30 jours : retirés ; ceux d'un rendez-vous restent un an dans son historique, sans leur texte
-  { const il = (j) => new Date(Date.now() - j * 86400000).toISOString(), mois = il(30), an = il(366); AG.envois = AG.envois.filter((e) => (e.le || '') >= mois || ((e.le || '') >= an && (e.rdvId || e.pourRdv || e.rdvs || e.annulation))); for (const e of AG.envois) if ((e.le || '') < mois) delete e.texte; }
+  // Envois de plus de 31 jours : retirés (les contacts du mois restent comptés jusqu'au 31) ; ceux d'un rendez-vous restent un an dans son historique, sans leur texte
+  { const il = (j) => new Date(Date.now() - j * 86400000).toISOString(), mois = il(31), an = il(366); AG.envois = AG.envois.filter((e) => (e.le || '') >= mois || ((e.le || '') >= an && (e.rdvId || e.pourRdv || e.rdvs || e.annulation))); for (const e of AG.envois) if ((e.le || '') < mois) delete e.texte; }
   // Archivage automatique : au démarrage (après coup), puis chaque nuit
   setTimeout(() => agArchiver().catch(() => {}), 15000);
   setInterval(() => agArchiver().catch(() => {}), 6 * 3600000);
@@ -735,7 +735,7 @@ function agRappelAZero(r, avant) {
   if (avant === r.date + r.heure) return;
   hiGarderRappels(r, avant);
   if (r.rappelSms) r.rappelTour = (Number(r.rappelTour) || 0) + 1; // l'appli SMS n'envoie jamais deux fois le même tour
-  for (const k of ['rappelMail', 'rappelSms', 'rappelSmsRef', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais']) delete r[k];
+  for (const k of ['rappelMail', 'rappelSms', 'rappelSmsRef', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais', 'rappelSmsAvec']) delete r[k];
 }
 // Tous les problèmes d'un rendez-vous (pour les séries et les reports) : [] si aucun
 function agProblemes(x) {
@@ -1394,7 +1394,7 @@ async function deplacerRdv(r0, c, choix = null) {
   if (ids.length > 1) return dsDeplacer(r, c, ids);
   const avant = r.date + r.heure, ancien = {}, rappels = {}, de = [r.date, r.heure, r.praticienId, r.duree];
   for (const k of Object.keys(c)) ancien[k] = r[k];
-  for (const k of ['rappelMail', 'rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais']) if (k in r) rappels[k] = r[k];
+  for (const k of ['rappelMail', 'rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsErreur', 'rappelSmsEssais', 'rappelSmsAvec']) if (k in r) rappels[k] = r[k];
   const mats = (l) => (l || []).map(agMateriel).filter(Boolean).map((x) => x.nom).join(', '), neuf = c.materiels && mats(c.materiels) !== mats(r.materiels) ? ` (${mats(c.materiels) || 'sans matériel'})` : '';
   const quand = `${capitaliser(D.dayShort(c.date))} à ${c.heure}${c.praticienId !== r.praticienId ? ' avec ' + agNomPrat(c.praticienId) : ''}${neuf}`;
   Object.assign(r, c, { modifiePar: agMoiNom(), maj: agNow() });
