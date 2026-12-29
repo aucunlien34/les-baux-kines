@@ -403,11 +403,7 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 /* Trouver un créneau : le kiné d'abord */
 .cr-kn.gros { font-size: 17px; font-weight: 700; }
 .cr-jr { margin: 8px 0 4px; font-weight: 600; }
-.cr-sol { display: block; width: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px solid #8b939a; border-radius: 10px; background: #fff; text-align: left; font-size: 16px; line-height: 1.5; color: inherit; }
-.cr-sol .l { display: block; }
-.cr-sol .cr-kn { margin-top: 0; }
-.cr-sol.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-.cr-sol.on .cr-kn { color: #fff; }
+.cr-jr + .cr-h + .cr-kn.gros { margin-top: 14px; padding-top: 10px; border-top: 1px solid #c3c9ce; }
 
 /* Journée en PDF */
 .pdf-j { display: grid; gap: 12px; }

@@ -1882,7 +1882,7 @@ async function ecranCreneaux(pre) {
   $$('[data-v2]').forEach((b) => b.onclick = () => { c.vue = b.dataset.v2; try { localStorage.setItem('lbk-cr-vue', c.vue); } catch {} vues(); relancer(); });
 
   // --- Résultats
-  let tour = 0, att = 0, res = null, choix = new Map(), ouverts = new Set();
+  let tour = 0, att = 0, res = null, choix = new Map(), ouverts = new Set(), groupe = '', niveau = 1;
   const criteres = () => ({ patientId: e.patient ? e.patient.id : '', prats: c.prat ? [c.prat] : [], dispos: [{ jours: c.jours, type: c.type, a: c.a, b: c.b }], nb: c.nb, semaines: c.semaines, duree: c.duree, de: c.de, vue: c.vue, ...(dep ? { sauf: dep.id } : {}) });
   const relancer = () => { clearTimeout(att); att = setTimeout(chercher, 250); choix = new Map(); pied(); $('#cRes').classList.add('attend'); };
   const chercher = async () => {
@@ -1890,41 +1890,41 @@ async function ecranCreneaux(pre) {
     let r;
     try { r = await agApi({ action: 'creneaux', c: criteres() }); } catch (err) { if (n === tour && ici()) { $('#cRes').classList.remove('attend'); $('#cRes').innerHTML = `<div class="notice err">${esc(err.message)}</div><button class="btn large" id="cRe">Réessayer</button>`; $('#cRe').onclick = relancer; } return; }
     if (n !== tour || !ici() || !$('#cRes')) return;
-    res = r; choix = new Map(); ouverts = new Set();
+    res = r; choix = new Map(); ouverts = new Set(); groupe = ''; niveau = 1;
     dessiner();
   };
   const nomK = (id) => (id === c.prat ? '' : kine(id).nom);
   const tags = (l) => l.map((t) => ` <span class="tag postop">${esc(t)}</span>`).join('');
   const lire = (cle) => { const p = cle.split('|'); return p[0] === 's' ? { ...res.jours[p[1]].l[p[2]], date: res.jours[p[1]].date, titre: res.jours[p[1]].titre } : p[0] === 'p' ? res.proche[p[1]] : { ...res[p[0]][p[1]].kines[p[2]].l[p[3]], titre: res[p[0]][p[1]].titre }; };
   const dessiner = () => {
-    const box = $('#cRes'), puce = (cle, x, t) => `<button data-x="${cle}" style="--c:${esc(kine(x.prat).couleur)}" class="${x.n < x.t ? 'partiel' : ''}"><i></i>${esc(x.h)}${t ? ` <span>${esc(t)}</span>` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}${x.rempl ? ' <small>rempl.</small>' : ''}</button>`;
+    const box = $('#cRes'), puce = (cle, x, t, g = '') => `<button data-x="${cle}" data-g="${g}" style="--c:${esc(kine(x.prat).couleur)}" class="${x.n < x.t ? 'partiel' : ''}"><i></i>${esc(x.h)}${t ? ` <span>${esc(t)}</span>` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}${x.rempl ? ' <small>rempl.</small>' : ''}</button>`;
     const bloc = (nom) => res[nom].map((j, a) => `<div class="cr-j"><b>${esc(j.titre)}</b>${j.des ? ` <span class="muted small">dès le ${esc(j.des)}</span>` : ''}${j.kines.map((k, b) => { const o = ouverts.has(`${nom}|${a}|${b}`), l = k.l.map((x, i) => [x, i]).filter(([x]) => o || x.k);
       return `${nomK(k.prat) || k.tags.length ? `<div class="cr-kn" style="--c:${esc(kine(k.prat).couleur)}"><i></i>${esc(kine(k.prat).nom)}${tags(k.tags)}</div>` : ''}<div class="choix cr-h">${l.map(([x, i]) => puce(`${nom}|${a}|${b}|${i}`, x)).join('')}${l.length < k.l.length ? `<button class="cr-tous" data-tous="${nom}|${a}|${b}">Tous les horaires</button>` : ''}</div>`; }).join('')}</div>`).join('');
-    // PC à partir de la 2.31.0 : le kiné d'abord. Solutions complètes (un kiné, puis deux, puis trois) ; une séance par semaine : les jours de chaque kiné
+    // PC à partir de la 2.32.0 : le moins de kinés possible, chacun avec ses jours et ses heures
     const teteK = (id) => (nomK(id) ? `<div class="cr-kn gros" style="--c:${esc(kine(id).couleur)}"><i></i>${esc(kine(id).nom)}</div>` : '');
-    const solutions = (res.solutions || []).map((s, g) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${s.l.map((p, i) => `<button class="cr-sol" data-sol="${g}|${i}">${s.nb === 1 ? teteK(p[0].prat) : ''}${p.map((x) => `<span class="l"><b>${esc(x.titre)} ${esc(heureTxt(x.h))}</b>${s.nb > 1 ? ` ${esc(kine(x.prat).nom)}` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}</span>`).join('')}</button>`).join('')}`).join('');
-    const blocKine = (nom) => { const l = res[nom].flatMap((j, a) => j.kines.map((k, b) => ({ j, k, a, b }))), ids = [...new Set([...l].sort((x, y) => (x.k.r || 0) - (y.k.r || 0)).map((x) => x.k.prat))];
-      return ids.map((id) => `<div class="cr-j">${teteK(id)}${l.filter((x) => x.k.prat === id).map(({ j, k, a, b }) => { const o = ouverts.has(`${nom}|${a}|${b}`), v = k.l.map((x, i) => [x, i]).filter(([x]) => o || x.k); return `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${v.map(([x, i]) => puce(`${nom}|${a}|${b}|${i}`, x)).join('')}${v.length < k.l.length ? `<button class="cr-tous" data-tous="${nom}|${a}|${b}">Tous les horaires</button>` : ''}</div>`; }).join('')}</div>`).join(''); };
+    const tient = (x) => x.t - x.n <= Math.floor(x.t / 3);
+    const carteG = (ids, g) => `<div class="cr-j">${ids.map((id) => teteK(id) + res.jours.map((j, a) => j.kines.map((k, b) => { if (k.prat !== id) return ''; const cle = `jours|${a}|${b}`, o = ouverts.has(cle + g), tous = k.l.map((x, i) => [x, i]).filter(([x]) => c.nb === 1 || tient(x)), v = tous.filter(([x]) => o || x.k); return v.length ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${v.map(([x, i]) => puce(`${cle}|${i}`, x, '', g)).join('')}${v.length < tous.length ? `<button class="cr-tous" data-tous="${cle + g}">Tous les horaires</button>` : ''}</div>` : ''; }).join('')).join('')).join('')}</div>`;
+    const G = res.groupes || [], suiteG = G[niveau], solutions = G.slice(0, niveau).map((s) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${s.l.map((ids, i) => carteG(ids, `${s.nb}-${i}`)).join('')}`).join('') + (suiteG ? `<button class="btn large" id="cPlus">Voir aussi avec ${suiteG.nb} kinés</button>` : '');
     const simpleKine = () => [...new Set(res.jours.map((j) => j.prat))].map((id) => `<div class="cr-j">${teteK(id)}${res.jours.map((j, a) => (j.prat === id ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${j.l.map((x, i) => puce(`s|${a}|${i}`, x)).join('')}</div>` : '')).join('')}</div>`).join('');
     box.classList.remove('attend');
     const suite = `<button class="btn large" id="cSuiv">Une semaine plus tard</button>`;
     if (res.simple) box.innerHTML = `<h2>${res.jours.length ? 'Créneaux libres' : 'Aucun créneau exact'}</h2>${res.parKine ? simpleKine() : res.jours.map((j, a) => `<div class="cr-j"><b>${esc(j.titre)}</b>${[...new Set(j.l.map((x) => x.prat))].map((k) => `${nomK(k) ? `<div class="cr-kn" style="--c:${esc(kine(k).couleur)}"><i></i>${esc(kine(k).nom)}</div>` : ''}<div class="choix cr-h">${j.l.map((x, i) => (x.prat === k ? puce(`s|${a}|${i}`, x) : '')).join('')}</div>`).join('')}</div>`).join('')}
       ${res.proche.length ? `<h2>Solutions approchantes</h2>${res.proche.map((x, i) => `<div class="cr-j"><b>${esc(x.titre)}</b>${tags(x.tags)}<div class="choix cr-h">${puce(`p|${i}`, x, kine(x.prat).nom)}</div></div>`).join('')}` : ''}${suite}`;
-    else box.innerHTML = `${solutions || `<h2>${!res.jours.length ? 'Aucun créneau exact' : res.parKine && c.nb > 1 ? 'Aucun créneau régulier complet : jour par jour' : 'Horaires libres'}</h2>${c.nb === 1 && res.parKine ? blocKine('jours') : bloc('jours')}${res.autres.length ? `<h2>Autres possibilités</h2>${bloc('autres')}` : ''}`}${suite}`;
+    else box.innerHTML = `${solutions || `<h2>${!res.jours.length ? 'Aucun créneau exact' : res.groupes && res.parKine ? 'Même à trois kinés, pas assez de jours : jour par jour' : 'Horaires libres'}</h2>${bloc('jours')}${res.autres.length ? `<h2>Autres possibilités</h2>${bloc('autres')}` : ''}`}${suite}`;
     $$('[data-x]', box).forEach((b) => b.onclick = () => {
+      if (b.dataset.g !== groupe) { choix = new Map(); groupe = b.dataset.g; }
       const x = lire(b.dataset.x), i = res.simple ? 0 : x.i, avant = choix.get(i);
       if (avant && avant.cle === b.dataset.x) choix.delete(i); else choix.set(i, { cle: b.dataset.x, x });
       pied();
     });
-    $$('[data-sol]', box).forEach((b) => b.onclick = () => { const [g, i] = b.dataset.sol.split('|'), deja = b.classList.contains('on'); choix = new Map(deja ? [] : res.solutions[g].l[i].map((x) => [x.i, { cle: '', sol: b.dataset.sol, x }])); pied(); });
+    if ($('#cPlus')) $('#cPlus').onclick = () => { niveau++; dessiner(); };
     $$('[data-tous]', box).forEach((b) => b.onclick = () => { ouverts.add(b.dataset.tous); dessiner(); });
     $('#cSuiv').onclick = () => { $('#cDe').value = isoPlus(c.de, 7); $('#cDe').onchange(); };
     pied();
   };
   const pied = () => {
     const l = [...choix.values()], cles = l.map((y) => y.cle), p = $('#cPied');
-    $$('#cRes [data-x]').forEach((b) => { const on = cles.includes(b.dataset.x); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-    $$('#cRes [data-sol]').forEach((b) => { const on = l.length > 0 && l.every((y) => y.sol === b.dataset.sol) && l.length === c.nb; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $$('#cRes [data-x]').forEach((b) => { const on = b.dataset.g === groupe && cles.includes(b.dataset.x); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     p.hidden = !l.length;
     if (!l.length) return;
     const partiels = l.filter(({ x }) => x.n < x.t), reste = c.nb - l.length;

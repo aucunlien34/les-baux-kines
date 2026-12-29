@@ -1561,3 +1561,10 @@ body.sombre .ag-prevu { background: rgba(16, 66, 120, .88); }
 .ag-ev.doublon, body.sombre .ag-ev.doublon { background: #ffc4bc; border-color: #cf2a1b; color: #5c0f07; }
 .ag-ev.doublon .ag-ev-h, .ag-ev.doublon .ag-ev-m, body.sombre .ag-ev.doublon .ag-ev-h, body.sombre .ag-ev.doublon .ag-ev-m { color: #7d170c; }
 .cr-vue { margin-top: 14px; }
+/* 2.32.0 : créneaux par groupe de kinés, dates bloquées à déplacer une par une */
+.cr-g-k { display: flex; align-items: center; gap: 7px; font-weight: 700; }
+.cr-g-k:not(:first-child) { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ag-bloques .chips { margin-top: 6px; gap: 5px; }
+.ag-bloques .chip { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.ag-dep-n { padding: 2px 10px; border-radius: 99px; background: #c25e00; color: #fff; font-weight: 700; white-space: nowrap; }
+.ag-dep-pb { color: var(--danger); }

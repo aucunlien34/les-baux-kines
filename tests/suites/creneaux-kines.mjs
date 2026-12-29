@@ -1,36 +1,36 @@
-// 2.31.0 : « Trouver un créneau » range les propositions par kiné : un seul kiné, puis deux, puis trois ; une séance : kiné par kiné
+// 2.32.0 : « Trouver un créneau » par kiné : le moins de kinés possible, chacun avec ses jours et ses heures ; ou par jour
 process.env.BAC = process.env.BAC || 'creneaux-kines';
-const { ev, shot, v, ok, sleep, clic, bilan } = await import('../harnais.mjs');
+const { ev, shot, ok, sleep, clic, bilan } = await import('../harnais.mjs');
 const met = async (s, x) => { await ev(`(()=>{const e=document.querySelector(${JSON.stringify(s)});e.value=${JSON.stringify(x)};e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(700); };
-// Trois kinés : A lundi à vendredi, B lundi et mardi, C mercredi à vendredi. A n'a que le matin
+// A : lundi à vendredi matin ; B : lundi et mardi ; C : mercredi à vendredi ; les autres ne travaillent pas
 await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];S.data.absences=[];const rg=S.data.settings.agenda=S.data.settings.agenda||{};rg.jours=[1,2,3,4,5];rg.creneaux=[];window.K=agPraticiens().map(t=>t.id).slice(0,3);rg.horaires={};
  for(const t of agPraticiens())rg.horaires[t.id]={};const h=(js,a,b)=>js.reduce((o,j)=>(o[j]=[[a,b]],o),{});
  rg.horaires[K[0]]=h([1,2,3,4,5],'08:00','12:00');rg.horaires[K[1]]=h([1,2],'08:00','18:00');rg.horaires[K[2]]=h([3,4,5],'08:00','18:00');
- window.DE='2027-02-01';window.PA=AG.patients[5].id;window.crit=(o={})=>({...crCriteres({patientId:PA}),nb:3,semaines:4,de:DE,...o});window.sols=(o)=>crSolutions(crit(o));window.nk=(p)=>new Set(p.l.map(x=>x.prat)).size;agIndex();await agEnregistrer();await persist()})()`);
-await ok("sols().map(s=>s.nb).join()==='1,2,3'||sols().map(s=>s.nb).join()", 'ordre : un kiné, puis deux, puis trois');
-await ok('sols().every(s=>s.l.length>0&&s.l.length<=3&&s.l.every(p=>nk(p)===s.nb))', 'chaque rubrique a le bon nombre de kinés');
-await ok('sols().every(s=>s.l.every(p=>p.l.length===3&&new Set(p.l.map(x=>x.dow)).size===3&&p.exact&&p.l.every(x=>x.dates.length===4)))', 'solutions complètes : 3 jours différents, toutes les semaines');
-await ok("(()=>{const s=sols()[0].l;return new Set(s.map(p=>p.l[0].prat)).size===2})()", 'un seul kiné : ceux qui peuvent faire toute la semaine (A et C, pas B)');
-await ok("sols({nb:5})[0].nb===1&&sols({nb:5})[0].l[0].l.every(x=>x.prat===K[0])", '5 séances : A seul');
-await ok("(()=>{const s=sols({nb:5,dispos:[{jours:[],type:'apres',a:'14:00',b:''}]});return s.length===1&&s[0].nb===2&&s[0].l[0].l.every(x=>x.prat===(x.dow<3?K[1]:K[2]))||JSON.stringify(s.map(x=>x.nb))})()", '5 après-midi : personne seul, B et C à deux');
-await ok("sols({prats:[K[0]]}).map(s=>s.nb).join()==='1'&&sols({nb:2}).every(s=>s.nb<=2)&&sols({nb:1}).length===0", 'un kiné choisi, 2 séances, 1 séance');
-await ok("(()=>{const t=performance.now();const h=agReglages().horaires,a=JSON.stringify(h);for(const t of agPraticiens())h[t.id]=[1,2,3,4,5].reduce((o,j)=>(o[j]=[['08:00','19:00']],o),{});const r=[2,3,4,5].map(nb=>{const t=performance.now();sols({nb,semaines:10});return Math.round(performance.now()-t)});S.data.settings.agenda.horaires=JSON.parse(a);console.log(r);return Math.max(...r)<1500||r.join()})()", 'tous les kinés, 10 semaines : réponse rapide');
+ window.DE='2027-02-01';window.PA=AG.patients[5].id;window.crit=(o={})=>({...crCriteres({patientId:PA}),nb:3,semaines:4,de:DE,...o});window.gr=(o={})=>{const c=crit(o);return crGroupes(crJours(c).jours,c.nb).map(g=>g.nb+':'+g.l.map(l=>l.map(t=>'ABC'[K.indexOf(t)]).sort().join('')).sort().join(','))};agIndex();await agEnregistrer();await persist()})()`);
+await ok("gr().join(' ')==='1:A,C 2:AB,AC,BC 3:ABC'||gr().join(' ')", '3 séances : A ou C seul ; B, deux jours seulement, jamais seul');
+await ok("gr({nb:5})[0]==='1:A'||gr({nb:5}).join(' ')", '5 séances : A seul');
+await ok("(()=>{const r=gr({nb:5,dispos:[{jours:[],type:'apres',a:'14:00',b:''}]}).join(' ');return r==='2:BC'||r})()", '5 après-midi : personne seul, B et C à deux');
+await ok("gr({prats:[K[0]]}).join(' ')==='1:A'&&gr({nb:1}).join(' ')==='1:A,B,C'", 'un kiné choisi ; une séance par semaine');
+await ok("(()=>{const h=S.data.settings.agenda.horaires,a=JSON.stringify(h);for(const t of agPraticiens())h[t.id]=[1,2,3,4,5].reduce((o,j)=>(o[j]=[['08:00','19:00']],o),{});const r=[2,3,4,5].map(nb=>{const t=performance.now();gr({nb,semaines:10});return Math.round(performance.now()-t)});S.data.settings.agenda.horaires=JSON.parse(a);return Math.max(...r)<1500||r.join()})()", 'tous les kinés, 10 semaines : réponse rapide');
+// Une semaine bloquée sur quatre : encore proposé, avec la raison ; deux sur quatre : plus « par kiné »
+await ok("(()=>{const f=(l)=>{AG.rdv=l.map((d,i)=>({id:'b'+i,praticienId:K[0],patientId:AG.patients[9].id,date:d,heure:'08:00',duree:240,statut:'',materiels:[]}));agIndex();const r=gr({nb:5,prats:[K[0]]});const x=crJours(crit({nb:5,prats:[K[0]]})).jours[0].kines[0].tous[0].bloque.map(y=>y.date+y.raison).join();AG.rdv=[];agIndex();return (r[0]||'aucun')+'/'+x};const a=f(['2027-02-08']),b=f(['2027-02-08','2027-02-15']);return a==='1:A/2027-02-08créneau pris'&&b.startsWith('aucun')||[a,b].join(' ; ')})()", 'quelques dates bloquées : proposé, avec leur raison');
 // ---------- À l'écran ----------
-await ev("ouvrirRdv({date:DE,patientId:PA},{option:'cher'})"); await sleep(900); await ev("(()=>{const b=document.querySelector('[data-clp=\"\"]');if(!b.classList.contains('on'))b.click()})()"); await met('#clNb', '3'); await met('#clSem', '4');
-await ok("[...document.querySelectorAll('#clRes h3')].map(h=>h.innerText).join('|')==='Avec un seul kiné|Avec 2 kinés|Avec 3 kinés'||[...document.querySelectorAll('#clRes h3')].map(h=>h.innerText).join('|')", 'écran, par kiné : trois rubriques, dans l’ordre'); await shot('01-solutions');
-await clic('[data-crv="jour"]'); await sleep(700); await ok("[...document.querySelectorAll('#clRes h3')][0].innerText==='Horaires libres, jour par jour'&&!document.querySelector('#clRes .cr-carte')&&document.querySelectorAll('#clRes .cr-jour').length===5&&[...document.querySelectorAll('#clRes .cr-jour')].every(j=>j.querySelectorAll('.cr-k').length===2)", 'par jour : chaque jour, les deux kinés libres'); await shot('06-par-jour');
-await clic('[data-crv="kine"]'); await sleep(700);
-await ev("document.querySelector('#clRes .cr-carte').scrollIntoView()"); await shot('02-solutions-bas');
-await clic('#clRes [data-cr="exact|1|0"]'); await sleep(700);
-await ok("document.querySelectorAll('#rdvDates .ag-mc-l').length===12||document.querySelectorAll('#rdvDates .ag-mc-l').length", 'choisir une solution à 2 kinés : 12 séances dans la saisie'); await shot('03-choisie');
+const ouvrir = async () => { await ev("ouvrirRdv({date:DE,patientId:PA},{option:'cher'})"); await sleep(900); await ev("(()=>{const b=document.querySelector('[data-clp=\"\"]');if(!b.classList.contains('on'))b.click()})()"); };
+const H3 = "[...document.querySelectorAll('#clRes h3')].map(h=>h.innerText).join('|')", carte = (g) => `document.querySelector('[data-crcarte="${g}"]')`;
+await ouvrir(); await met('#clNb', '3'); await met('#clSem', '4');
+await ok(`${H3}==='Avec un seul kiné'&&document.querySelectorAll('#clRes [data-crcarte]').length===2||${H3}`, 'un seul kiné suffit : seulement ceux-là'); await shot('01-un-kine');
+await ok(`(()=>{const n=[...${carte('1-0')}.querySelectorAll('.cr-k-n')].map(x=>x.innerText).join();return /Mercredi,Jeudi,Vendredi$/.test(n)&&${carte('1-0')}.querySelectorAll('[data-crh]').length>10||n})()`, 'ses jours, avec toutes ses heures');
+await clic('[data-crplus]'); await sleep(300); await ok(`${H3}==='Avec un seul kiné|Avec 2 kinés'||${H3}`, 'voir aussi avec 2 kinés'); await ev("document.querySelector('[data-crcarte^=\"2-\"]').scrollIntoView()"); await shot('02-deux-kines');
+const prendre = (g, l) => ev(`(()=>{for(const [j,n] of ${JSON.stringify(l)}){const k=[...${carte(g)}.querySelectorAll('.cr-k')].filter(x=>x.innerText.startsWith(j))[0];k.querySelectorAll('[data-crh]')[n].click()}})()`);
+await ev(`${carte('2-0')}.querySelector('[data-crh]').click()`); await prendre('1-0', [['Mercredi', 0], ['Jeudi', 1], ['Vendredi', 2]]);
+await ok("document.querySelectorAll('.cr-choix-l .chip').length===3&&new Set([...document.querySelectorAll('.cr-choix-l .chip')].map(x=>x.innerText.split('·')[1].replace('×','').trim())).size===1&&document.querySelectorAll('#clRes .cr-h.on').length===3", 'changer de carte repart de zéro : un seul kiné gardé'); await shot('03-choix');
+await clic('[data-crok]'); await sleep(700); await ok("document.querySelectorAll('#rdvDates .ag-mc-l').length===12&&document.querySelectorAll('.rdv-lg').length===3||document.querySelectorAll('#rdvDates .ag-mc-l').length", '12 séances dans la saisie, 3 jours');
 await ev('fenHaut().fen=0;while(fenHaut())fenHaut().close()');
-// Une séance par semaine, puis une seule séance
-await ev("ouvrirRdv({date:DE,patientId:PA},{option:'cher'})"); await sleep(900); await ev("(()=>{const b=document.querySelector('[data-clp=\"\"]');if(!b.classList.contains('on'))b.click()})()"); await met('#clSem', '4');
-const noms = "[...document.querySelectorAll('#clRes .cr-jour-t b')].map(b=>b.innerText).join()", attendus = "K.map(t=>nomCourt(P.get(t)))";
-await ok(`(()=>{const l=${noms}.split(',');return l.length===3&&${attendus}.every(n=>l.includes(n))&&l[2]===nomCourt(P.get(K[2]))||l.join()})()`, 'une séance par semaine : par kiné, le premier disponible d’abord');
-await ok("(()=>{const j=[...document.querySelectorAll('#clRes .cr-jour')].find(x=>x.innerText.startsWith(nomCourt(P.get(K[0]))));return [...j.querySelectorAll('.cr-k-n')].map(x=>x.innerText).join()==='Lundi,Mardi,Mercredi,Jeudi,Vendredi'})()", 'un horaire par jour de la semaine pour ce kiné'); await shot('04-une-par-semaine');
-await clic('#clRes .cr-h'); await ok("!document.querySelector('.cr-choix').hidden", 'horaire choisi : barre d’ajout');
-await met('#clSem', '1'); await ok(`${noms}.split(',').length===3`, 'une seule séance : par kiné'); await shot('05-une-seance');
-await clic('[data-crv="jour"]'); await sleep(700); await ok("(()=>{const l=[...document.querySelectorAll('#clRes .ag-cl-jour')];return l.length>=4&&new Set([...l[0].querySelectorAll('[data-cl]')].map(b=>b.dataset.cl.split('|')[1])).size===2})()", 'une seule séance, par jour : tous les kinés du jour'); await shot('07-une-seance-par-jour');
-await clic('#clRes [data-cl]'); await sleep(500); await ok("document.querySelectorAll('.rdv-lg').length>=1&&document.querySelector('#rdvKine,[data-lgc=\"heure\"]')!==null", 'créneau repris dans la saisie');
+// Par jour : comme avant
+await ouvrir(); await met('#clNb', '3'); await met('#clSem', '4'); await clic('[data-crv="jour"]'); await sleep(700);
+await ok(`${H3}==='Horaires libres, jour par jour'&&[...document.querySelectorAll('#clRes .cr-jour')].length===5&&[...document.querySelectorAll('#clRes .cr-jour')].every(j=>j.querySelectorAll('.cr-k').length===2)||${H3}`, 'par jour : chaque jour, les deux kinés libres'); await shot('04-par-jour');
+await clic('[data-crv="kine"]'); await met('#clNb', '1'); await ok("document.querySelectorAll('#clRes [data-crcarte]').length===3&&!document.querySelector('[data-crplus]')", 'une séance par semaine : chaque kiné, ses jours'); await shot('05-une-par-semaine');
+await met('#clSem', '1'); await ok("document.querySelectorAll('#clRes .cr-par-kine').length===3", 'une seule séance : par kiné');
+await clic('[data-crv="jour"]'); await sleep(700); await ok("(()=>{const l=[...document.querySelectorAll('#clRes .ag-cl-jour')];return l.length>=4&&new Set([...l[0].querySelectorAll('[data-cl]')].map(b=>b.dataset.cl.split('|')[1])).size===2})()", 'une seule séance, par jour : tous les kinés du jour');
+await clic('#clRes [data-cl]'); await sleep(500); await ok("document.querySelectorAll('.rdv-lg').length>=1", 'créneau repris dans la saisie');
 bilan();

@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 2.32.0
+
+**Trouver un créneau › Par kiné** (PC et appli mobile)
+- Un kiné, avec **tous ses jours et toutes ses heures disponibles** : seulement ceux qui peuvent prendre toutes les séances de la semaine.
+- **« Voir aussi avec 2 kinés »** si besoin ; proposé d’office quand aucun kiné ne suffit seul.
+- « Par jour » ne change pas.
+
+**Dates bloquées, déplacées une par une** (PC)
+- Les dates bloquées d’une série sont mises en évidence, avec la raison.
+- **« Les déplacer une par une »** : le planning s’ouvre sur la semaine de chaque date, cliquez sur un horaire libre, il passe à la suivante. « Passer », « Ne pas prendre cette séance » ou « Arrêter » à tout moment.
+
 ## 2.31.0
 
 **Trouver un créneau : « Par kiné » ou « Par jour »** (PC et appli mobile)
