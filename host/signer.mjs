@@ -13,8 +13,8 @@ const cle = fs.readFileSync(process.env.LBK_CLE_MAJ || path.join(os.homedir(), '
 const n = Buffer.from(crypto.createPublicKey(cle).export({ format: 'jwk' }).n, 'base64url').toString('base64');
 if (!git('show', tag + ':host/Program.cs').toString().includes('<Modulus>' + n + '</Modulus>')) arret('la clé ne correspond pas à celle de l’application');
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbk-signature-')), zip = path.join(dir, `LesBauxKines-portable-${version}.zip`), exe = path.join(dir, `LesBauxKines-Installation-${version}.exe`);
-gh('release', 'download', tag, '--dir', dir, '--pattern', '*.zip', '--pattern', '*.exe');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lbk-signature-')), zip = path.join(dir, `LesBauxKines-portable-${version}.zip`);
+gh('release', 'download', tag, '--dir', dir, '--pattern', '*.zip');
 const contenu = path.join(dir, 'contenu'); fs.mkdirSync(contenu);
 execFileSync(path.join(process.env.WINDIR, 'System32', 'tar.exe'), ['-xf', zip, '-C', contenu]);
 const base = path.join(contenu, fs.readdirSync(contenu)[0]);
@@ -35,7 +35,8 @@ if (ecarts.length) arret('contenu inattendu dans ' + dir + ' :\n  ' + ecarts.joi
 if (compiles.length !== 1) arret('programmes trouvés : ' + compiles.join(', '));
 
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const ligne = `lbk1 ${version} zip=${sha(zip)} exe=${sha(exe)}`, signature = crypto.sign('RSA-SHA256', Buffer.from(ligne), cle);
+// L'application se met à jour par le zip. L'installateur n'est ni lu (antivirus) ni vérifiable ici : empreinte nulle, donc refusé comme mise à jour
+const ligne = `lbk1 ${version} zip=${sha(zip)} exe=${'0'.repeat(64)}`, signature = crypto.sign('RSA-SHA256', Buffer.from(ligne), cle);
 if (!crypto.verify('RSA-SHA256', Buffer.from(ligne), crypto.createPublicKey(cle), signature)) arret('signature incorrecte');
 const fichier = path.join(dir, `LesBauxKines-${version}.sig`);
 fs.writeFileSync(fichier, ligne + '\n' + signature.toString('base64') + '\n');
