@@ -72,6 +72,7 @@ const DEFAULT_DATA = () => ({
     rootDir: '', retro: '', rayon: '', faitA: '', ouvrirApres: true, autoUpdate: true, skipVersion: '',
     departement: 'l’Hérault', // département proposé par défaut (fiches, conciliation)
     copieDir: '', copieSub: 'aucun', // dossier doublon : 'aucun' | 'remplacant' | 'titulaire' (sous-dossiers)
+    dossierPP: '', // dossier du passe-plat ('' : Bureau ; propre à chaque PC)
     syncDir: '', // dossier partagé du réseau pour la synchronisation entre PC (propre à chaque PC)
     moi: '', // soins à domicile : titulaire pour lequel on coche sur ce PC
   },
@@ -190,7 +191,7 @@ const MODULES = [
     badge: () => { const n = periodesAbsence([], D.today(), null).filter((p) => p.absenceId && aRemplacer(p)).length; return n ? `${n} absence${n > 1 ? 's' : ''} à remplacer` : ''; } },
   { id: 'domicile', titre: 'Soins à domicile', desc: 'Demandes de soins à domicile des patients et répartition des jours entre titulaires.', icon: ICONS.house, view: 'domicile',
     badge: () => { const n = domAPourvoir(); return n ? `${n} patient${n > 1 ? 's' : ''} à pourvoir` : ''; } },
-  { id: 'transfert', titre: 'Passe-plat', desc: 'Envoyer des fichiers à un autre PC du cabinet : ils arrivent sur son Bureau. Glissez-les dans la fenêtre.', icon: ICONS.transfert, view: 'transfert' },
+  { id: 'transfert', titre: 'Passe-plat', desc: 'Envoyer des fichiers à un autre PC du cabinet : ils arrivent sur son Bureau. Glissez-les dans la fenêtre.', icon: ICONS.transfert, view: 'transfert', badge: () => ppBadge() },
 ];
 
 // Thèmes des tuiles de l'accueil (l'ordre et le thème de chaque tuile peuvent être changés par clic maintenu, mémorisés sur ce PC)
@@ -2124,6 +2125,12 @@ function renderParametres(main) {
         ${coche('resterActif', st.resterActif !== false, 'Rester active quand on ferme la fenêtre', 'Nécessaire à la synchronisation et aux téléphones. Pour la fermer vraiment : clic droit sur l’icône près de l’horloge › Quitter.')}
         ${coche('telEveil', st.eveil, 'Empêcher la mise en veille', 'À cocher sur le PC qui reste allumé, pour répondre aux téléphones jour et nuit. L’écran peut s’éteindre.')}
       </section>
+      <section class="card"><h3>Passe-plat</h3>
+        <div class="field pm-bloc"><span>Dossier du passe-plat</span>
+          <div class="row"><input type="text" id="ppDossier" readonly value="${esc(ppDossier())}" placeholder="Bureau" style="flex:1">
+            <button class="btn" data-ppdos>Choisir…</button>${ppDossier() ? '<button class="btn" data-ppouvrir>Ouvrir</button><button class="btn" data-ppbureau>Bureau</button>' : ''}</div>
+          <span class="hint">Reçoit les documents scannés avec un téléphone et les fichiers des autres PC. S’il est introuvable, ils vont sur le Bureau. Les contrats signés restent sur le Bureau.</span></div>
+      </section>
       <section class="card"><h3>Raccourcis</h3>
         ${ligne('Bureau et menu Démarrer', 'À refaire si le dossier de l’application est déplacé.', '<button class="btn" data-shortcut>Créer les raccourcis</button>')}
       </section>`,
@@ -2228,6 +2235,12 @@ function renderParametres(main) {
     const d = await api.chooseDir({ title: 'Dossier partagé pour la synchronisation', defaultPath: w.syncDir || undefined });
     if (d) { w.syncDir = d; render(); }
   };
+  $('[data-ppdos]', main).onclick = async () => {
+    const d = await api.chooseDir({ title: 'Dossier du passe-plat', defaultPath: ppDossier() || bureauPC() || undefined });
+    if (d) { await ppReglerDossier(memeChemin(d.replace(/[\\/]+$/, ''), bureauPC().replace(/[\\/]+$/, '')) ? '' : d); render(); }
+  };
+  if ($('[data-ppouvrir]', main)) $('[data-ppouvrir]', main).onclick = async () => { if (await api.openPath(ppDossier())) toast('Dossier introuvable : les documents vont sur le Bureau.', 'err'); };
+  if ($('[data-ppbureau]', main)) $('[data-ppbureau]', main).onclick = async () => { await ppReglerDossier(''); render(); };
   if ($('[data-nosync]', main)) $('[data-nosync]', main).onclick = () => { w.syncDir = ''; render(); };
   bindSyncSection(main);
   bindTelephoneSection(main);
@@ -2418,6 +2431,7 @@ async function installUpdate(r) {
   setTimeout(() => chDemarrer().catch(() => {}), 3000); // patients chroniques : prolonge les rendez-vous de chaque semaine
   surveillerMenus();
   majBadgeMessages();
+  ppPastille();
   if (typeof rpDemarrer === 'function') rpDemarrer();
   initTelephones();
   mjDemarrer();
@@ -2431,6 +2445,7 @@ async function installUpdate(r) {
     const r = await checkForUpdate(false);
     if (!r && attempt < delays.length) setTimeout(() => autoCheck(attempt + 1), delays[attempt]);
   };
+  if (ppDossier()) api.dossierPP(ppDossier()).catch(() => {});
   Promise.resolve().then(() => api.setTray(S.data.settings.resterActif !== false)).catch(() => {});
   // Serveur des téléphones 24 h/24 : pas de mise en veille de ce PC (réglage propre à chaque PC)
   if (S.data.settings.eveil) api.eveil(true).catch(() => {});

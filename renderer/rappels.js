@@ -5,9 +5,10 @@
 // le mot de passe est chiffré par Windows côté hôte et ne repasse jamais par l'interface).
 // Rendez-vous : rappelMail / rappelSms = date de l'envoi (synchronisée, donc jamais envoyé deux fois).
 
-const RP_SMS = 'Bonjour {civilite} {nom}, rappel de votre rendez-vous de kinésithérapie {jour} à {heure} avec {kine}. En cas d\'imprévu, merci de prévenir au {tel}. {cabinet}';
-// Ancien texte proposé : « ê » et « ’ » n'existent pas dans l'alphabet des SMS, le message comptait pour 3 SMS au lieu de 2
-const RP_SMS_ANCIEN = 'Bonjour {civilite} {nom}, rappel de votre rendez-vous de kinésithérapie {jour} à {heure} avec {kine}. En cas d’empêchement, merci de prévenir au {tel}. {cabinet}';
+// Un seul SMS (160 caractères) ; s'il dépasse (noms longs), la formule d'appel est retirée
+const RP_SMS = 'Bonjour {civilite} {nom}, rappel : RDV kiné {jour} à {heure} avec {kine}. En cas d\'imprévu : {tel}. {cabinet}', RP_SMS_COURT = 'Rappel : RDV kiné {jour} à {heure} avec {kine}. Imprévu : {tel}. {cabinet}';
+// Anciens textes proposés (2 ou 3 SMS), remplacés s'ils n'ont pas été modifiés
+const RP_SMS_ANCIENS = ['Bonjour {civilite} {nom}, rappel de votre rendez-vous de kinésithérapie {jour} à {heure} avec {kine}. En cas d\'imprévu, merci de prévenir au {tel}. {cabinet}', 'Bonjour {civilite} {nom}, rappel de votre rendez-vous de kinésithérapie {jour} à {heure} avec {kine}. En cas d’empêchement, merci de prévenir au {tel}. {cabinet}'];
 const RP_ORDO = 'Bonjour {civilite} {nom}, vos séances de kinésithérapie touchent à leur fin. Pour continuer, pensez à faire renouveler votre ordonnance. {cabinet}';
 // Mots remplacés dans les messages ; réglables dans « Messages › {Mots clés} » (id du champ), les autres viennent du rendez-vous
 const RP_CODES = [['cabinet', 'Nom du cabinet', 'rpCab'], ['tel', 'Téléphone du cabinet', 'rpTel'], ['adresse', 'Adresse du cabinet', 'rpAdr'], ['civilite', 'Civilité'], ['nom', 'Nom du patient'], ['prenom', 'Prénom du patient'], ['jour', 'Jour du rendez-vous'], ['date', 'Date courte'], ['heure', 'Heure'], ['kine', 'Kiné']];
@@ -17,7 +18,7 @@ const RP_MAIL = 'Bonjour {civilite} {nom},\n\nNous vous rappelons votre rendez-v
 
 function rpReglages() {
   const s = S.data.settings.rappels && typeof S.data.settings.rappels === 'object' ? S.data.settings.rappels : {};
-  return { cabinet: 'Les Baux Kinés', tel: '', adresse: '', delai: 1, heure: '10:00', mail: false, sms: false, smsHeure: '10:00', smsLimite: 25, smsSoir: '20:30', sujet: RP_SUJET, modeleMail: RP_MAIL, modeleSms: RP_SMS, modeleOrdo: RP_ORDO, ...s, ...(s.modeleSms === RP_SMS_ANCIEN ? { modeleSms: RP_SMS } : {}) };
+  return { cabinet: 'Les Baux Kinés', tel: '', adresse: '', delai: 1, heure: '10:00', mail: false, sms: false, smsHeure: '10:00', smsLimite: 25, smsSoir: '20:30', sujet: RP_SUJET, modeleMail: RP_MAIL, modeleSms: RP_SMS, modeleOrdo: RP_ORDO, ...s, ...(!s.modeleSms || RP_SMS_ANCIENS.includes(s.modeleSms) ? { modeleSms: RP_SMS } : {}) };
 }
 function rpCompte() {
   const c = S.data.settings.rappelsMail && typeof S.data.settings.rappelsMail === 'object' ? S.data.settings.rappelsMail : {};
@@ -59,6 +60,13 @@ function rpFormat(k, r, f) {
   return '';
 }
 function rpTexte(modele, r, rg = rpReglages(), plus = {}) {
+  if (modele === RP_SMS) {
+    const court = (m) => rpGsm(rpRemplir(rg.tel ? m : m.replace(/ [^.\n:]* : \{tel\}\./, ''), r, rg, plus)), s = court(RP_SMS);
+    return rpNbSms(s) > 1 ? court(RP_SMS_COURT) : s;
+  }
+  return rpRemplir(modele, r, rg, plus);
+}
+function rpRemplir(modele, r, rg, plus) {
   const p = r._p || agPatient(r.patientId) || {}, vals = { ...plus, patient: rpQui(p), prenom: p.prenom || '', cabinet: rg.cabinet || '', tel: rg.tel || '', adresse: rg.adresse || '' };
   for (const k of Object.keys(RP_FORMATS)) vals[k] = rpFormat(k, r, (rg.formats || {})[k] || RP_FORMATS[k][0][0]);
   return String(modele || '').replace(/\{(\w+)\}/g, (x, k) => (k in vals ? vals[k] : x)).replace(/[ \t]{2,}/g, ' ').replace(/ ,/g, ',').trim();
@@ -121,6 +129,8 @@ const rpMax = () => rpMaxSim() * rpSims();
 const RP_GSM = /^[\n\r @£$¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ!"#¤%&'()*+,\-.\/0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[\]~|€]*$/;
 // Texte envoyé : apostrophes et tirets typographiques remplacés (sans perte), sinon le message double de taille
 const rpSmsPropre = (s) => String(s || '').replace(/[’‘]/g, '\'').replace(/[“”«»]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/œ/g, 'oe').replace(/[\u00a0\u202f]/g, ' ').replace(/août/g, 'aout');
+// Lettres absentes de l'alphabet des SMS (ç, ê, ï…) : sans leur accent, sinon le message passe de 160 à 70 caractères
+const rpGsm = (s) => [...rpSmsPropre(s)].map((c) => (RP_GSM.test(c) ? c : c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))).join('');
 function rpNbSms(texte) {
   const t = rpSmsPropre(texte), gsm = RP_GSM.test(t), n = t.length + (gsm ? (t.match(/[\^{}\\[\]~|€]/g) || []).length : 0);
   return Math.max(1, gsm ? (n <= 160 ? 1 : Math.ceil(n / 153)) : n <= 70 ? 1 : Math.ceil(n / 67));
@@ -138,7 +148,7 @@ function rpFileSms() {
     for (const x of rpPaquetsSms().items) {
       let g = groupes.find((y) => y.paquet === x.paquet);
       if (!g) groupes.push(g = { paquet: x.paquet, titre: 'Rappels', heure: 'dès ' + x.heurePaquet + (fin && fin !== x.heurePaquet ? ', fin vers ' + fin : ''), total: 0, envoyes: 0, libere: x.libere, patients: [] });
-      g.total++; if (x.fait) g.envoyes++;
+      g.total++; if (x.fait) g.envoyes++; if (rmEtat(x.r) === 'recu') g.remis = (g.remis || 0) + 1;
       g.patients.push({ nom: agNomPatient(x.p), quand: capitaliser(D.dayShort(x.r.date)) + ' ' + x.r.heure + (prevus.has(x.r.id) ? ', départ vers ' + rpHeureDe(prevus.get(x.r.id)) : ''), fait: !!x.fait });
     }
   }
@@ -153,7 +163,7 @@ function rpFileHTML() {
   if (!gs.length) return `<div class="rp-file">${rpCompteurHTML()}</div>`;
   return `<div class="rp-file"><h4>File d’attente des SMS</h4>${rpCompteurHTML()}<div class="rp-paquets">${gs.map((g) => {
     const fini = g.envoyes >= g.total, et = fini ? 'fini' : g.libere ? 'cours' : 'attente';
-    return `<div class="rp-paquet ${et}" tabindex="0"><b>${esc(g.titre)}</b><span>${esc(g.heure)}</span><span>${g.envoyes} / ${g.total} envoyé${g.envoyes > 1 ? 's' : ''}</span>
+    return `<div class="rp-paquet ${et}" tabindex="0"><b>${esc(g.titre)}</b><span>${esc(g.heure)}</span><span>${g.envoyes} / ${g.total} envoyé${g.envoyes > 1 ? 's' : ''}${g.paquet && g.envoyes ? ` · ${g.remis || 0} remis` : ''}</span>
       <span class="rp-et">${fini ? 'terminé ✓' : g.libere ? 'en cours' : 'en attente'}</span>
       <div class="rp-pop">${g.patients.map((p) => `<div class="${p.fait ? 'fait' : ''}">${p.fait ? '✓' : '•'} <b>${esc(p.nom)}</b> <span class="muted">— ${esc(p.quand)}</span></div>`).join('')}</div></div>`;
   }).join('')}</div></div>`;
@@ -164,7 +174,7 @@ const rpObjet = (id) => AG.rdv.find((x) => x.id === id) || AG.envois.find((x) =>
 async function rpMarquer(ids, canal, compte = true, { ref = '', le = '', sim = 0 } = {}) {
   const now = agNow(), champ = canal === 'mail' ? 'rappelMail' : 'rappelSms';
   let n = 0;
-  for (const id of ids) { const r = rpObjet(id); if (r && !r[champ]) { r[champ] = le || now; r.maj = now; n++; if (ref) r.rappelSmsRef = ref; if (r.patientId && !r.type) { const p = agPatient(r.patientId); if (canal === 'sms') r.rappelSmsTel = rpMobile(p); else if (p) r.rappelMailA = p.email; } if (canal === 'sms') { r.rappelSmsNb = compte ? rpNbSms(r.texte || rpTexte(rpReglages().modeleSms, r)) : 0; if (r.smsForce) r.rappelSmsMain = true; else delete r.rappelSmsMain; if (sim) r.rappelSmsSim = sim; else delete r.rappelSmsSim; delete r.smsForce; delete r.smsApres; } } }
+  for (const id of ids) { const r = rpObjet(id); if (r && !r[champ]) { if (canal === 'sms' && !le) { delete r.rappelSmsEtat; delete r.rappelSmsEtatLe; } r[champ] = le || now; r.maj = now; n++; if (ref) r.rappelSmsRef = ref; if (r.patientId && !r.type) { const p = agPatient(r.patientId); if (canal === 'sms') r.rappelSmsTel = rpMobile(p); else if (p) r.rappelMailA = p.email; } if (canal === 'sms') { r.rappelSmsNb = compte ? rpNbSms(r.texte || rpTexte(rpReglages().modeleSms, r)) : 0; if (r.smsForce) r.rappelSmsMain = true; else delete r.rappelSmsMain; if (sim) r.rappelSmsSim = sim; else delete r.rappelSmsSim; delete r.smsForce; delete r.smsApres; } } }
   if (n) await agEnregistrer();
   return n;
 }
@@ -254,7 +264,7 @@ function rpReveil() {
 }
 
 // ---------------- Notification Windows à chaque vague de SMS planifiée ----------------
-// Sur le PC qui sert le téléphone du cabinet. « Envoi SMS : 20/20 ✓ », ou ce qui n'est pas parti et pourquoi.
+// Sur le PC qui sert le téléphone du cabinet. « SMS remis : 20/20 ✓ », ou ce qui n'est pas arrivé et pourquoi.
 const RP_VAGUES = 'lbk-sms-vagues', RP_PC = 'lbk-sms-pc';
 function rpVagues(maintenant = new Date()) {
   const rg = rpReglages(), lire = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
@@ -271,15 +281,16 @@ function rpVagues(maintenant = new Date()) {
     if (v.fini) continue;
     const l = v.ids.map((id) => AG.rdv.find((r) => r.id === id)).filter((r) => r && agActif(r) && (r.rappelSms || !rpRetire(r)));
     if (!l.length) { v.fini = true; continue; }
-    const ok = l.filter((r) => r.rappelSms && r.rappelSmsEtat !== 'nonrecu' && (r.rappelSmsEtat || t - Date.parse(r.rappelSms) > 120000)), ko = l.filter((r) => r.rappelSmsEtat === 'nonrecu' || (!r.rappelSms && (Number(r.rappelSmsEssais) || 0) >= (v.max || 3)));
-    if (ok.length + ko.length !== v.n) { v.n = ok.length + ko.length; v.le = t; }
-    const tout = v.n === l.length, bloque = !tout && !v.alerte && t - v.le > 5 * 60000 && !rpRetenus().length;
+    // Remis : accusé reçu. Sans accusé un quart d'heure après le départ : la vague est annoncée sans l'attendre
+    const ok = l.filter((r) => ['recu', 'main'].includes(rmEtat(r))), ko = l.filter((r) => rmEtat(r) === 'nonrecu' || (!r.rappelSms && (Number(r.rappelSmsEssais) || 0) >= (v.max || 3))), sans = l.filter((r) => rmSans(r)), muets = sans.filter((r) => t - Date.parse(r.rappelSms) > RM_PANNE_DELAI);
+    if (ok.length + ko.length + sans.length !== v.n) { v.n = ok.length + ko.length + sans.length; v.le = t; }
+    const tout = ok.length + ko.length + muets.length === l.length, bloque = !tout && v.n < l.length && !v.alerte && t - v.le > 5 * 60000 && !rpRetenus().length;
     if (!tout && !bloque) continue;
     if (tout) v.fini = true; else v.alerte = true;
     const err = l.map((r) => (ok.includes(r) ? '' : r.rappelSmsErreur || '')).find(Boolean);
     const noms = l.filter((r) => !ok.includes(r)).map((r) => agNomPatient(agPatient(r.patientId)));
-    out.push({ titre: `Envoi SMS : ${ok.length}/${l.length}${ok.length === l.length ? ' ✓' : ''}`, erreur: ok.length < l.length,
-      texte: (ok.length === l.length ? `Rappels de ${v.heure} envoyés.` : `${err ? 'Erreur : ' + err : rpReliee() ? 'SMS non partis' : 'Le téléphone du cabinet ne répond pas'}. ${noms.slice(0, 3).join(', ')}${noms.length > 3 ? ` et ${noms.length - 3} autre${noms.length > 4 ? 's' : ''}` : ''}.`) + `\nReste ${reste} SMS à envoyer.` });
+    out.push({ titre: `SMS remis : ${ok.length}/${l.length}${ok.length === l.length ? ' ✓' : ''}`, erreur: ok.length < l.length,
+      texte: (ok.length === l.length ? `Rappels de ${v.heure} remis.` : `${err ? 'Erreur : ' + err : tout && !ko.length ? 'Remise pas confirmée' : rpReliee() ? 'SMS non partis' : 'Le téléphone du cabinet ne répond pas'}. ${noms.slice(0, 3).join(', ')}${noms.length > 3 ? ` et ${noms.length - 3} autre${noms.length > 4 ? 's' : ''}` : ''}.`) + `\nReste ${reste} SMS à envoyer.` });
   }
   localStorage.setItem(RP_VAGUES, JSON.stringify(st));
   return out;
@@ -289,7 +300,7 @@ async function rpSurveiller() {
   await spcActualiser();
   rpReveil();
   spcRelancer();
-  for (const n of rpVagues()) { RPX.notifs.push(n); await api.notifier(n.titre, n.texte, n.erreur).catch(() => {}); }
+  for (const n of [...rpVagues(), ...rmNotifs()]) { RPX.notifs.push(n); await api.notifier(n.titre, n.texte, n.erreur).catch(() => {}); }
   if (S.view === 'agenda' && AG) { const b = $('[data-rappels]'), n = rpAPrevenir(); if (b && b.classList.contains('brille') !== n > 0 && !$('.overlay:not([hidden])') && !$('.menu-tel') && !AGV.selection) { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } }
 }
 const rpDelaiSms = () => (rpReliee() ? 'il part tout de suite' : 'le téléphone n’est pas relié, il partira à son retour');
@@ -493,7 +504,7 @@ function rappelsMobile(d) {
     // Limite glissante : ce qui dépasse n'est pas encore libéré ; les SMS demandés à la main passent devant
     const t = Date.now(), plan = rpPlanSms(t, pk.aEnvoyer), tot = [...plan.values()].filter((h) => h > t), suite = tot.length ? rpHeureDe(Math.min(...tot)) : '';
     const regler = (x) => { const h = plan.get(x.id), o = rpObjet(x.id) || {}; return { ...x, cle: [x.id, Number(o.rappelTour) || 0, x.date + x.heure].join('|'), texte: rpSmsPropre(x.texte), ...(plan.sims.get(x.id) ? { sim: plan.sims.get(x.id) } : {}), force: !!o.smsForce && !x.fait, ...(d.client === 'android' && h > t ? { libere: false, heurePaquet: rpHeureDe(h) } : {}) }; };
-    return { actif: true, nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: rpMax(), adresses: pcAdresses,
+    return { actif: true, nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: rpMax(), adresses: pcAdresses, ...(d.client === 'android' ? {} : { remises: rmPourMobile() }),
       liste: demandes.concat(pk.items.map((x) => ({ id: x.r.id, date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: agNomPatient(x.p), tel: x.contact, kine: nomCourt(P.get(x.r.praticienId)), texte: rpTexte(rg.modeleSms, x.r), fait: x.fait || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))).map(regler).sort((a, b) => b.force - a.force) };
   }
   if (d.action === 'rappelsHistorique') return { jours: RP_HJ, liste: rpHistoSms(RP_HJ) };
@@ -527,7 +538,8 @@ function rappelsMobile(d) {
     // Suivi de l'appli Android : « envoye » (accepté par le réseau), « recu » (accusé de réception), « nonrecu »
     const r = rpObjet(d.id);
     if (!r) return { ok: false };
-    if (d.statut === 'envoye' && r.rappelSmsEtat === 'recu') return { ok: true };
+    if (d.cle && (Number(String(d.cle).split('|')[1]) || 0) !== (Number(r.rappelTour) || 0)) return { ok: true }; // SMS d'avant un déplacement : il ne dit rien du nouveau
+    if (r.rappelSmsEtat === 'recu') return { ok: true }; // remis une fois pour toutes
     const etat = ['envoye', 'recu', 'nonrecu'].includes(d.statut) ? d.statut : 'envoye';
     if (Number(d.sim)) r.rappelSmsSim = Number(d.sim); // partie par l'autre SIM si la première a échoué
     if (r.rappelSmsEtat !== etat) rpNoterRemise(r, etat);
@@ -568,6 +580,9 @@ function rappelsMobile(d) {
   return null;
 }
 
+// Partis, sans accusé : gardés dans « En attente » sur le téléphone
+const rmPourMobile = () => rmListe().map((x) => { const p = agPatient(x.patientId); return { id: x.id, patient: p ? agNomPatient(p) : x.patientNom || '', detail: x.date ? `${capitaliser(D.dayShort(x.date))} à ${x.heure}` : rpRaisonEnvoi(x), etat: rmTexte(x), inconnue: rmEtat(x) === 'inconnue' }; });
+
 // Réponse au téléphone qui a demandé l'envoi : rien à choisir ; l'heure de départ si le SMS attend une place
 function rpReponse(r, ids) {
   ids.forEach((id) => RPX.limiteVue.add(id));
@@ -604,9 +619,9 @@ function rpHistorique(jours) {
     if (traite) out.push({ ...x, cle: 'traite', genre: 'traite', moyens: [r.rappelTraiteMoyen === 'pers' ? 'pers' : 'tel'], etat: 'Traité', detail: 'prévenu' + (r.rappelTraiteMoyen ? ' ' + hiMoyen(r.rappelTraiteMoyen) : '') + (r.rappelTraitePar ? ' par ' + r.rappelTraitePar : '') });
     else if (retire) out.push({ ...x, cle: 'retire', genre: 'efface', etat: 'Non envoyé', detail: 'rappel retiré à la main' });
     else for (const k of ['sms', 'mail']) if (sans[k] === q) out.push({ ...x, cle: 'sans-' + k, genre: 'efface', etat: (k === 'sms' ? 'SMS' : 'E-mail') + ' non envoyé', detail: 'rappel retiré à la main' });
-    if (r.rappelSms) {
+    if (r.rappelSms && rmRappel(r)) { /* archivé à la remise seulement */ } else if (r.rappelSms) {
       const nr = r.rappelSmsEtat === 'nonrecu';
-      out.push({ ...x, cle: 'sms', genre: nr ? 'echec' : 'envoye', etat: nr ? 'SMS non reçu' : r.rappelSmsEtat === 'recu' ? 'SMS reçu' : 'SMS envoyé', detail: (nr && r.rappelSmsErreur ? r.rappelSmsErreur + ', ' : '') + 'envoyé le ' + le(r.rappelSms) });
+      out.push({ ...x, cle: 'sms', genre: nr ? 'echec' : 'envoye', etat: 'SMS ' + rmLib(r), detail: (nr && r.rappelSmsErreur ? r.rappelSmsErreur + ', ' : '') + 'envoyé le ' + le(r.rappelSms) });
     } else if (r.rappelSmsErreur) out.push({ ...x, cle: 'sms', genre: 'echec', etat: 'SMS en échec', detail: r.rappelSmsErreur });
     if (r.rappelMail) out.push({ ...x, cle: 'mail', genre: 'envoye', etat: 'E-mail envoyé', detail: 'le ' + le(r.rappelMail) });
     // Non prévenu : ni rappel automatique ni rappel envoyé à la main
@@ -620,8 +635,8 @@ function rpHistorique(jours) {
   for (const e of AG.envois) {
     if ((e.le || '').slice(0, 10) < debut) continue;
     const p = agPatient(e.patientId), fait = e.type === 'mail' ? e.rappelMail : e.rappelSms, echec = e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3), canal = e.type === 'mail' ? 'E-mail' : 'SMS';
-    if (!echec && !fait && !e.sans) continue; // encore dans « À prévenir »
-    out.push({ tri: agLocal(e.le).slice(0, 16), envoi: e, p, nom: p ? agNomPatient(p) : e.patientNom || '', ...(e.traite ? { moyens: [e.traiteMoyen === 'pers' ? 'pers' : 'tel'] } : {}), genre: e.sans ? (e.traite ? 'traite' : 'efface') : echec ? 'echec' : 'envoye', etat: e.sans ? (e.traite ? 'Traité' : canal + ' non envoyé') : canal + (echec ? ' en échec' : e.rappelSmsEtat === 'recu' ? ' reçu' : fait ? ' envoyé' : ' en attente d’envoi'),
+    if ((!echec && !fait && !e.sans) || rmEnvoi(e)) continue; // encore dans « À prévenir »
+    out.push({ tri: agLocal(e.le).slice(0, 16), envoi: e, p, nom: p ? agNomPatient(p) : e.patientNom || '', ...(e.traite ? { moyens: [e.traiteMoyen === 'pers' ? 'pers' : 'tel'] } : {}), genre: e.sans ? (e.traite ? 'traite' : 'efface') : echec ? 'echec' : 'envoye', etat: e.sans ? (e.traite ? 'Traité' : canal + ' non envoyé') : canal + (echec ? ' en échec' : e.type === 'sms' && fait ? ' ' + rmLib(e) : fait ? ' envoyé' : ' en attente d’envoi'),
       detail: [e.annulation ? (e.maintien ? `${e.nb} rendez-vous finalement maintenu${e.nb > 1 ? 's' : ''}` : `annulation de ${e.nb} rendez-vous`) : e.rdvQuand ? `rappel du ${D.fr(e.rdvQuand.slice(0, 10)).slice(0, 5)} à ${e.rdvQuand.slice(10)}` : e.rdvs ? `liste de ${e.nbRdv || e.rdvs.length} rendez-vous` : e.test ? 'test' : 'message envoyé à la main', e.par ? 'par ' + agQui(e.par) : '', echec ? e.erreur || e.rappelSmsErreur || '' : ''].filter(Boolean).join(', ') });
   }
   // Soins annulés (absence imprévue) : patients qui restent à appeler, ou prévenus par téléphone
@@ -712,7 +727,7 @@ function rpEtatRappel(r) {
   if (r.type === 'perso' || (!rg.mail && !rg.sms)) return '';
   const l = [];
   if (r.rappelMail) l.push('e-mail envoyé');
-  if (r.rappelSms) l.push(r.rappelSmsEtat === 'recu' ? 'SMS reçu' : r.rappelSmsEtat === 'nonrecu' ? 'SMS non reçu' : 'SMS envoyé');
+  if (r.rappelSms) l.push('SMS ' + rmLib(r));
   else if (r.rappelSmsErreur) l.push('SMS en échec (' + r.rappelSmsErreur + ')');
   else if (rpTraite(r)) l.push('patient prévenu à la main');
   else if (rpRetire(r)) l.push('retiré de la liste');
@@ -985,7 +1000,7 @@ function rpTestSms() {
     const echec = e.rappelSmsEtat === 'nonrecu' || (!e.rappelSms && Number(e.rappelSmsEssais) >= 3);
     const [cl, txt] = echec ? ['alerte', '<b>Échec</b> : ' + esc(e.rappelSmsErreur || 'SMS non reçu')]
       : e.rappelSmsEtat === 'recu' ? ['ok-notice', '<b>✓ SMS reçu.</b> Le téléphone du cabinet fonctionne.']
-      : e.rappelSmsEtat === 'envoye' ? ['ok-notice', '<b>✓ SMS envoyé.</b> Attente de l’accusé de réception…']
+      : e.rappelSmsEtat === 'envoye' ? ['info', '<b>SMS envoyé.</b> Attente de l’accusé de réception…']
       : e.rappelSms ? ['info', 'Pris en charge par le téléphone, envoi en cours…']
       : s > 420 ? ['alerte', `<b>Le téléphone du cabinet ne répond pas.</b> ${vu ? 'Dernier contact : ' + esc(new Date(vu).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) + '.' : 'Aucun contact depuis l’ouverture du logiciel.'}`]
       : ['info', `En attente du téléphone (${s} s).${rpReliee() ? '' : ' Il n’est pas relié : ouvrez l’appli SMS.'}`];

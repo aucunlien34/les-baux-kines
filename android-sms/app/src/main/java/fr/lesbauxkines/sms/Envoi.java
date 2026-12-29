@@ -140,8 +140,9 @@ final class Envoi {
             // Accusé de réception demandé sur la dernière partie seulement
             if (p == nb - 1) {
                 Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + essai)
-                        .putExtra("id", id).putExtra("patient", patient).putExtra("place", Sim.place(c, sim));
-                accuses.add(PendingIntent.getBroadcast(c, 0, ar, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ONE_SHOT));
+                        .putExtra("id", id).putExtra("cle", cle).putExtra("patient", patient).putExtra("place", Sim.place(c, sim));
+                // Pas « ONE_SHOT » : téléphone éteint, le réseau envoie « en attente » puis « remis »
+                accuses.add(PendingIntent.getBroadcast(c, 0, ar, PendingIntent.FLAG_MUTABLE));
             } else accuses.add(null);
         }
         // Au-delà de la limite d'Android : un message à la fois, le suivant part après la réponse

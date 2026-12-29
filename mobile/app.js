@@ -605,7 +605,7 @@ function ecranBureau() {
   try { choisi = localStorage.getItem(PC_BUREAU) || ''; } catch {}
   if (!pcs.some((p) => p.id === choisi)) choisi = (pcs[0] || {}).id || '';
   S.pcBureau = choisi;
-  entete('Scanner vers le Bureau', 'Le PDF sera déposé sur le Bureau', true, false);
+  entete('Scanner vers le PC', 'Le PDF sera déposé sur le PC', true, false);
   dessinerScan();
 }
 
@@ -944,7 +944,7 @@ async function envoyerScan() {
     if (!c.libre) c.signe = true;
     S.scanEnvoye = true;
     entete(c.libre ? 'Document déposé' : 'Contrat déposé', '', false, false);
-    $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>${c.libre ? 'PDF déposé sur le Bureau' + (r.pc ? ' de « ' + esc(r.pc) + ' »' : '') : 'Contrat signé déposé sur le Bureau du PC'}</b></p>
+    $('#ecran').innerHTML = `<div class="centre"><div class="gros">✅</div><p><b>${c.libre ? 'PDF déposé ' + (r.dossier ? 'dans « ' + esc(r.dossier) + ' »' : 'sur le Bureau') + (r.pc ? ' de « ' + esc(r.pc) + ' »' : '') : 'Contrat signé déposé sur le Bureau du PC'}</b></p>
         <p class="muted small">${esc(r.fichier || '')}<br>${n} page${n > 1 ? 's' : ''} — rien n’a été gardé sur ce téléphone.</p></div>
       <button class="btn primary large" id="fin">Terminé</button>
       ${c.libre ? '<button class="btn large" id="encore" style="margin-top:10px">Scanner un autre document</button>' : ''}`;
@@ -2054,8 +2054,10 @@ async function ecranRappelsSms(vue) {
   try { d = await agApi({ action: 'rappelsSms' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
   if (S.pile[S.pile.length - 1][0] !== ecranRappelsSms || SMS_.vue !== 'attente') return;
   if (!d.actif) { $('#ecran').innerHTML = smsOnglets(0) + '<div class="notice">Les rappels par SMS ne sont pas activés (agenda du PC → Rappels → Réglages).</div>'; brancherSmsOnglets(); return; }
+  // Partis sans accusé de réception : restent ici jusqu'à la remise (PC à partir de la 2.29.0)
+  const remises = d.remises || [], blocRemises = remises.length ? `<div class="sms-paquet"><div class="sms-pq-t"><b>Remise à confirmer</b> <span class="muted small">${remises.length} SMS</span></div>${remises.map((x) => `<div class="sms-l"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.detail)}</span><span class="l2 ${x.inconnue ? 'rouge' : ''}">${esc(capitale(x.etat))}</span></div></div>`).join('')}</div>` : '';
   const attente = d.liste.filter((x) => !x.fait), prets = attente.filter((x) => x.libere);
-  entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Début à ' + d.prochain : 'Tout est envoyé', true, true);
+  entete('Rappels SMS', prets.length ? `${prets.length} à envoyer` : d.prochain ? 'Début à ' + d.prochain : remises.length ? 'Remise à confirmer' : 'Tout est envoyé', true, true);
   const paquets = [...new Set(attente.map((x) => x.paquet))];
   // Téléphone Android : appli « LBK Rappels SMS » pour l'envoi automatique (téléchargée depuis le PC, connectée en un appui)
   const nomLocal = /\.local(:|$)/i.test(hotePc());
@@ -2063,12 +2065,12 @@ async function ecranRappelsSms(vue) {
   const blocAuto = /Android/i.test(navigator.userAgent) ? `<details class="sms-auto"><summary>Envoi automatique par ce téléphone</summary>
       <a class="btn" target="_blank" href="sms.html">1. Télécharger et installer l’appli</a>
       <a class="btn primary" id="smsConnecter" href="lbksms://config?pc=${encodeURIComponent(hotes)}&k=${encodeURIComponent(jeton())}">2. Connecter l’appli SMS</a></details>` : '';
-  $('#ecran').innerHTML = smsOnglets(attente.length) + (attente.length ? paquets.map((k) => {
+  $('#ecran').innerHTML = smsOnglets(attente.length + remises.length) + blocRemises + (attente.length ? paquets.map((k) => {
     const l = d.liste.filter((x) => x.paquet === k), lib = l[0].libere, nbFait = l.filter((x) => x.fait).length, reste = l.filter((x) => !x.fait);
     return `<div class="sms-paquet ${lib ? '' : 'attente'}"><div class="sms-pq-t"><b>${k ? 'Rappels' : 'Envois demandés'}</b> <span class="muted small">${reste.length} SMS · ${lib ? (nbFait ? `${nbFait}/${l.length} envoyés` : 'à envoyer') : 'à ' + esc(l[0].heurePaquet)}</span></div>
       ${reste.map((x) => `<div class="sms-l"><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(capitale(x.jour))} à ${esc(x.heure)}${x.kine ? ' · ' + esc(x.kine) : ''}</span></div>
         ${lib ? `<button class="btn sm" data-sms="${esc(x.id)}">Envoyer</button>` : ''}</div>`).join('')}</div>`;
-  }).join('') : '<div class="vide">Aucun SMS en attente.</div>') + blocAuto
+  }).join('') : remises.length ? '' : '<div class="vide">Aucun SMS en attente.</div>') + blocAuto
     + (prets.length ? `<div class="pied"><button class="btn primary" id="smsSuivant" style="width:100%">Envoyer le suivant (${prets.length} restant${prets.length > 1 ? 's' : ''})</button></div>` : '');
   brancherSmsOnglets();
   const envoyer = async (x) => {

@@ -1,5 +1,29 @@
 # Nouveautés
 
+## 2.29.0
+
+**SMS : seul l’accusé de réception compte** (appli SMS 1.13, qui se met à jour depuis le PC)
+- Un SMS parti **reste dans « À prévenir » jusqu’à sa remise au patient**, puis va dans l’archive. Aussi sur l’appli mobile.
+- Sans accusé après 2 heures : **« remise inconnue »**. Le SMS n’est jamais renvoyé tout seul : le renvoyer, prévenir autrement ou retirer la ligne.
+- La ligne part aussi quand le rendez-vous est passé (7 jours pour un message sans rendez-vous) : l’archive indique alors « remise inconnue ».
+- La notification de chaque vague compte les SMS **remis**.
+
+**Alerte si les SMS n’arrivent plus**
+- 5 SMS de suite sans accusé par la même SIM : bandeau dans « À prévenir » et notification Windows.
+
+**Passe-plat : documents reçus à traiter**
+- Les **documents scannés avec un téléphone** apparaissent maintenant dans « Reçus », comme les fichiers des autres PC. La liste est gardée d’une ouverture à l’autre.
+- Une **pastille** (barre du haut et accueil) indique le nombre de documents à traiter. La case **« Traité »** la fait baisser, puis disparaître.
+- **Notification Windows** à chaque réception : « … vous a envoyé un document », avec le nom du kiné si son téléphone est identifié.
+- **Dossier du passe-plat** au choix (Paramètres › Ce PC), à la place du Bureau. Les contrats signés restent sur le Bureau.
+
+**Rappel plus court : 1 SMS au lieu de 2**
+- Le texte proposé tient dans un seul SMS, même avec des noms longs ou accentués. Un texte personnalisé n’est pas modifié.
+
+**Appli SMS**
+- Un accusé illisible ou sans preuve de remise n’est plus compté comme « reçu ».
+- Téléphone du patient éteint puis rallumé : la remise tardive est maintenant enregistrée.
+
 ## 2.28.0
 
 **Mises à jour qui se propagent toutes seules** (PC associés, à partir de cette version)

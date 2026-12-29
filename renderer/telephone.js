@@ -58,6 +58,8 @@ function resumeWhatsApp(liste) {
 // t.moi : absent = jamais choisi, '' = retiré sur le PC.
 const telFiche = (id) => (S.data.telephones || []).find((t) => t.id === id);
 const telMoi = (t) => (t && t.moi && msgParticipants().find((p) => p.id === t.moi)) || null;
+// Expéditeur d'un document : le kiné à qui est le téléphone, sinon le nom du téléphone
+const telNom = (d) => { const p = telMoi(telFiche(d.telephoneId)); return p ? p.nom : d.telephone || ''; };
 function telQui(d) {
   const p = telMoi(telFiche(d.telephoneId));
   return p ? (p.id === 'secretariat' ? 'Secrétariat' : p.court) + ' (téléphone)' : d.telephone ? d.telephone + ' (téléphone)' : 'Téléphone';
@@ -109,7 +111,7 @@ async function etatMobile(d = {}) {
   try { pairs = ((await api.lanStatus()) || {}).peers || []; } catch {}
   const pcs = [{ id: '', nom: (S.info && S.info.machine) || 'Ce PC', enLigne: true }, ...pairs.map((p) => ({ id: p.id, nom: p.name, enLigne: !!p.online }))];
   const resume = resumeWhatsApp(S.data.domiciles.filter((x) => !x.termine));
-  const agenda = AG ? { aujourdhui: jmNb(''), parKine: Object.fromEntries(agPraticiens().map((t) => [t.id, jmNb(t.id)])), ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length } : {}) } : null;
+  const agenda = AG ? { aujourdhui: jmNb(''), parKine: Object.fromEntries(agPraticiens().map((t) => [t.id, jmNb(t.id)])), ...(typeof rpReglages === 'function' && rpReglages().sms ? { rappelsSms: rpPaquetsSms().aEnvoyer.length, smsAttente: rpPaquetsSms().items.filter((x) => !x.fait).length + rpEnvoisSms().length + rmListe().length } : {}) } : null;
   const tel = telFiche(d.telephoneId);
   // Toutes les adresses où joindre un PC du cabinet (l'appli hébergée essaie chacune)
   const hotes = [...new Set([...(d.hotes || []), ...pcHotes()])];
@@ -144,6 +146,7 @@ async function recevoirScan(d) {
   const c = S.data.contrats.find((x) => x.id === d.contratId);
   if (!c) throw new Error('Contrat introuvable sur le PC (retiré de l’historique ?).');
   const chemin = await importerSigne(c, d.tmp, { silencieux: true, remplacer: !!d.remplacer, source: 'scanné avec ' + (telMoi(telFiche(d.telephoneId)) ? agQui(telQui(d)) : d.telephone || 'le téléphone') });
+  ppRecuScan(chemin, telNom(d));
   return { ok: true, fichier: nomFichier(chemin), pages: d.pages || 0 };
 }
 
@@ -152,16 +155,18 @@ async function deposerSurBureau(d) {
   const maintenant = new Date(), deux = (n) => String(n).padStart(2, '0');
   const parDefaut = `Scan ${D.today()} ${deux(maintenant.getHours())}h${deux(maintenant.getMinutes())}`;
   const nom = (cleanName(String(d.nom || '').replace(/.pdf$/i, '')) || parDefaut) + '.pdf';
-  const r = await api.deposerBureau({ src: d.tmp, nom, pc: d.pc || '', telephone: d.telephone || '' });
+  const r = await api.deposerBureau({ src: d.tmp, nom, pc: d.pc || '', telephone: telNom(d) });
   if (!r || !r.ok) throw new Error((r && r.error) || 'Dépôt impossible.');
-  if (!d.pc) toast(`Document scanné (${d.telephone || 'téléphone'}) déposé sur le Bureau : ${r.fichier}`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
-  return { ok: true, fichier: r.fichier, pc: r.pc, pages: d.pages || 0 };
+  if (!d.pc) ppRecuScan(r.path, telNom(d));
+  if (!d.pc) toast(`Document scanné (${d.telephone || 'téléphone'}) déposé ${ppOu(r.path)} : ${r.fichier}`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+  return { ok: true, fichier: r.fichier, dossier: r.dossier || '', pc: r.pc, pages: d.pages || 0 };
 }
 
 // Document scanné envoyé à ce PC depuis un autre PC du cabinet
 window.addEventListener('lbk:lan:fichier', (e) => {
   const f = (e.detail || {}).path;
-  if (f) toast(`Document scanné déposé sur le Bureau : ${nomFichier(f)}`, 'ok', [['Ouvrir', () => api.openPath(f)], ['Dossier', () => api.showItem(f)]]);
+  ppRecuScan(f, (e.detail || {}).telephone);
+  if (f) toast(`Document scanné déposé ${ppOu(f)} : ${nomFichier(f)}`, 'ok', [['Ouvrir', () => api.openPath(f)], ['Dossier', () => api.showItem(f)]]);
 });
 
 window.addEventListener('lbk:mobile:request', async (e) => {

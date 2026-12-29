@@ -52,6 +52,7 @@
     installUpdate: (u) => call('update:install', u),
     openUrl: (u) => call('app:openUrl', u),
     mailApp: () => call('app:mailApp'),
+    dossierPP: (dir) => call('app:dossierPP', dir || ''),
     setTray: (actif) => call('app:setTray', !!actif),
     quit: () => call('app:quit'),
     // Passe-plat (fichiers envoyés en flux à un PC associé)

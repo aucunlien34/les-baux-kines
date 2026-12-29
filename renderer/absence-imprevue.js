@@ -264,7 +264,7 @@ function aiEtat(op, pid, rdvs) {
   if (e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3)) return { genre: 'echec', texte: canal + ' en échec : à appeler', appel: true, detail: e.erreur || e.rappelSmsErreur || '' };
   if (!fait) return { genre: 'cours', texte: canal + ' en attente d’envoi' };
   if (e.parMain) return { genre: 'envoye', texte: 'SMS envoyé depuis ' + e.parMain, detail: 'le ' + le(fait), parMain: true };
-  return { genre: 'envoye', recu: e.type === 'sms' && e.rappelSmsEtat === 'recu', texte: canal + (e.rappelSmsEtat === 'recu' ? ' reçu' : ' envoyé'), detail: 'le ' + le(fait) };
+  return { genre: 'envoye', recu: e.type === 'sms' && e.rappelSmsEtat === 'recu', texte: canal + ' ' + (e.type === 'sms' ? rmLib(e) : 'envoyé'), detail: 'le ' + le(fait) };
 }
 // Annulations des 29 derniers jours (les messages sont gardés 30 jours), la plus récente d'abord
 function aiOperations() {

@@ -12,7 +12,7 @@ JM.delai=300;agIndex();await persist();await agEnregistrer();AGV.date=AB;AGV.vue
 window.ann=(ids,moyens)=>aiAnnulerRdvs(ids.map(i=>AG.rdv.find(r=>r.id===i)),{genre:'annulation',moyens},'x');
 await ann(['a0','b0'],{[ZP[0].id]:['sms']});await ann(['a1'],{[ZP[1].id]:[]});await ann(['a2'],{[ZP[2].id]:['sms']});await ann(['a3'],{[ZP[3].id]:['tel']});await ann(['a4'],{[ZP[4].id]:['sms']});await ann(['a6'],{[ZP[6].id]:['sms']});
 agMarquerAnnules([${R('a5')}],'patient');AG.envois.push({id:'enP',type:'sms',patientId:ZP[5].id,patientNom:'FOX Test',tel:'0639980005',texte:'x',le:agNow(),maj:agNow(),genre:'annulation',pourRdv:'a5'});
-await rpMarquer([AG.envois.find(e=>e.patientId===ZP[4].id).id],'sms');await rpMarquer([AG.envois.find(e=>e.patientId===ZP[6].id).id],'sms');AG.envois.find(e=>e.patientId===ZP[6].id).rappelSmsEtat='nonrecu';render()})()`); await sleep(1200);
+await rpMarquer([AG.envois.find(e=>e.patientId===ZP[4].id).id],'sms');await rpMarquer([AG.envois.find(e=>e.patientId===ZP[6].id).id],'sms');AG.envois.find(e=>e.patientId===ZP[4].id).rappelSmsEtat='recu';AG.envois.find(e=>e.patientId===ZP[6].id).rappelSmsEtat='nonrecu';render()})()`); await sleep(1200);
 
 // 1. Pas averti : rien à lui dire
 await retablir('a0'); await ok("AG.envois.filter(e=>e.patientId===ZP[0].id).length===1&&AG.envois.find(e=>e.patientId===ZP[0].id).nb===1&&!AG.envois.find(e=>e.patientId===ZP[0].id).texte.includes(aiJour(AB))", 'un sur deux rétabli : le message en attente ne cite plus que l’autre'); await retablir('b0');

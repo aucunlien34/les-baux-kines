@@ -343,7 +343,7 @@ namespace LesBauxKines
             lan = new Lan(dataDir, Environment.GetEnvironmentVariable("LBK_DATA_DIR") != null);
             lan.Emit = PostEvent;
             lan.OnFichier = RecevoirFichier;
-            lan.DossierReception = Bureau; // Passe-plat : fichiers reçus posés sur le Bureau
+            lan.DossierReception = Reception; // Passe-plat : fichiers reçus posés sur le Bureau, ou dans le dossier choisi
             lan.OnIncoming = (payload) => AttendreInterface("lan:incoming", new Dictionary<string, object> { { "payload", payload } }, "L'autre PC n'a pas répondu à temps.");
             // E-mails : envoyés par un seul PC du cabinet ; compte et mot de passe recopiés sur les PC associés
             lan.OnMail = (payload) => json.Serialize(EnvoyerMail(json.Deserialize<Dictionary<string, object>>(payload)));
@@ -382,6 +382,11 @@ namespace LesBauxKines
         }
         Mdns mdns;
 
+        // Passe-plat : dossier choisi sur ce PC (Paramètres) ; le Bureau s'il n'y en a pas, ou s'il est introuvable (disque réseau débranché…)
+        static string dossierPP = "";
+        static string Reception() { string d = dossierPP; return !string.IsNullOrEmpty(d) && Directory.Exists(d) ? d : Bureau(); }
+        static string DossierDit(string f) { string d = Path.GetDirectoryName(f); return string.Equals(d, Bureau().TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? "" : Path.GetFileName(d) == "" ? d : Path.GetFileName(d); }
+
         static string Bureau()
         {
             return Environment.GetEnvironmentVariable("LBK_DESKTOP_DIR") ?? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -406,9 +411,9 @@ namespace LesBauxKines
             var d = json.Deserialize<Dictionary<string, object>>(payload);
             string nom = d.ContainsKey("nom") ? d["nom"] as string : null;
             byte[] data = Convert.FromBase64String((string)d["data"]);
-            string f = EcrireSansEcraser(Bureau(), nom ?? "Scan.pdf", data);
+            string f = EcrireSansEcraser(Reception(), nom ?? "Scan.pdf", data);
             PostEvent("lan:fichier", new Dictionary<string, object> { { "path", f }, { "telephone", d.ContainsKey("telephone") ? d["telephone"] : null } });
-            return json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(f) }, { "pc", Environment.MachineName } });
+            return json.Serialize(new Dictionary<string, object> { { "ok", true }, { "fichier", Path.GetFileName(f) }, { "dossier", DossierDit(f) }, { "pc", Environment.MachineName } });
         }
 
         // Requête traitée par l'interface (qui répond avec « lan:reply »)
@@ -649,6 +654,7 @@ namespace LesBauxKines
                 case "update:install": return await InstallUpdate(args as Dictionary<string, object>);
                 case "app:openUrl": OpenExternal(args as string); return true;
                 case "app:mailApp": return Native.MailApp();
+                case "app:dossierPP": dossierPP = args as string ?? ""; return true;
                 case "app:setTray": resterActif = !(args is bool) || (bool)args; return true;
                 case "app:quit": BeginInvoke((Action)Quitter); return true;
                 case "app:autostart": return args is bool ? SetAutostart((bool)args) : AutostartActif();
@@ -675,8 +681,8 @@ namespace LesBauxKines
                     string src = Str(args, "src"), nom = Str(args, "nom"), pc = Str(args, "pc");
                     if (string.IsNullOrEmpty(pc))
                     {
-                        string f = EcrireSansEcraser(Bureau(), nom, File.ReadAllBytes(src));
-                        return new Dictionary<string, object> { { "ok", true }, { "path", f }, { "fichier", Path.GetFileName(f) }, { "pc", Environment.MachineName } };
+                        string f = EcrireSansEcraser(Reception(), nom, File.ReadAllBytes(src));
+                        return new Dictionary<string, object> { { "ok", true }, { "path", f }, { "fichier", Path.GetFileName(f) }, { "dossier", DossierDit(f) }, { "pc", Environment.MachineName } };
                     }
                     string payload = json.Serialize(new Dictionary<string, object> { { "nom", nom }, { "data", Convert.ToBase64String(File.ReadAllBytes(src)) }, { "telephone", Str(args, "telephone") } });
                     return json.Deserialize<Dictionary<string, object>>(await lan.EnvoyerFichier(pc, payload));

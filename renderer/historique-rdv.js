@@ -53,7 +53,6 @@ function hiEnvois(r) {
   return AG.envois.filter((e) => e.rdvId === r.id || e.pourRdv === r.id || (e.rdvs || []).some((x) => x.startsWith(r.id + '|')) || (e.annulation && ops.has(e.annulation) && e.patientId === r.patientId));
 }
 const hiMoyen = (m) => (m === 'pers' ? 'en personne' : 'par téléphone'); // prévenu par le secrétariat
-const HI_SMS = { recu: 'reçu', nonrecu: 'non reçu' };
 // Du plus ancien au plus récent : [{ le, ic, titre, detail, par, outil: [icône, texte], genre }]
 function hiLignes(r) {
   const out = [], h = r.histo || [], premier = h.find((x) => x.q === 'dep');
@@ -69,13 +68,13 @@ function hiLignes(r) {
     else if (x.q === 'pre') ligne(x.le, 'patient', AG_STATUTS[x.a] || '', x.a ? '' : 'présence effacée', x.par);
     else if (x.q === 'rap') rappel(x.canal, x.le, x.etat, x.pour, '');
   }
-  function rappel(canal, le, etat, pour, erreur) {
-    out.push({ le, ic: canal === 'mail' ? 'mail' : 'sms', titre: `Rappel par ${canal === 'mail' ? 'e-mail' : 'SMS'}`, detail: [canal === 'mail' ? 'envoyé' : HI_SMS[etat] || 'envoyé', pour !== r.date + r.heure ? `pour le ${lrDate(pour.slice(0, 10))} à ${pour.slice(10)}` : '', erreur].filter(Boolean).join(', '),
+  function rappel(canal, le, etat, pour, erreur, lib = '') {
+    out.push({ le, ic: canal === 'mail' ? 'mail' : 'sms', titre: `Rappel par ${canal === 'mail' ? 'e-mail' : 'SMS'}`, detail: [canal === 'mail' ? 'envoyé' : lib || RM_LIB[etat] || 'envoyé', pour !== r.date + r.heure ? `pour le ${lrDate(pour.slice(0, 10))} à ${pour.slice(10)}` : '', erreur].filter(Boolean).join(', '),
       par: 'Automatique', outil: canal === 'mail' ? ['ecran', 'PC'] : ['phone', 'Téléphone du cabinet'], genre: etat === 'nonrecu' ? 'non' : 'ok' });
   }
   // Annulé avant l'existence de l'historique
   if (r.statut === 'annule' && !h.some((x) => x.q === 'ann')) annule({ le: r.annuleLe || r.maj, qui: agAnnulePar(r), motif: r.annuleMotif || r.annuleCause || '', par: r.modifiePar });
-  if (r.rappelSms) rappel('sms', r.rappelSms, r.rappelSmsEtat || '', r.date + r.heure, r.rappelSmsEtat === 'nonrecu' ? r.rappelSmsErreur || '' : '');
+  if (r.rappelSms) rappel('sms', r.rappelSms, r.rappelSmsEtat || '', r.date + r.heure, r.rappelSmsEtat === 'nonrecu' ? r.rappelSmsErreur || '' : '', rmLib(r));
   else if (r.rappelSmsErreur) out.push({ le: r.maj, ic: 'sms', titre: 'Rappel par SMS', detail: 'en échec, ' + r.rappelSmsErreur, par: 'Automatique', outil: ['phone', 'Téléphone du cabinet'], genre: 'non' });
   if (r.rappelMail) rappel('mail', r.rappelMail, '', r.date + r.heure, '');
   if (rpTraite(r) && r.rappelClasseLe) ligne(r.rappelClasseLe, r.rappelTraiteMoyen === 'pers' ? 'patient' : 'appel', 'Rappel : déjà prévenu', r.rappelTraiteMoyen ? hiMoyen(r.rappelTraiteMoyen) : '', r.rappelTraitePar, { genre: 'ok' });
@@ -87,7 +86,7 @@ function hiLignes(r) {
   for (const e of hiEnvois(r)) {
     const mail = e.type === 'mail', fait = mail ? e.rappelMail : e.rappelSms, echec = e.erreur || e.rappelSmsEtat === 'nonrecu' || (!fait && (Number(e.rappelSmsEssais) || 0) >= 3);
     const quoi = e.maintien ? 'Maintien annoncé' : e.annulation ? 'Annulation annoncée' : { deplacement: 'Déplacement annoncé', ce: 'Rendez-vous annoncé', annulation: 'Annulation annoncée', ordo: 'Ordonnance à renouveler', libre: 'Message' }[e.genre] || (e.rdvs ? 'Rendez-vous envoyés' : 'Rappel');
-    const etat = e.sans ? (e.traite ? 'non envoyé, patient prévenu ' + (e.traiteMoyen ? hiMoyen(e.traiteMoyen) : 'autrement') : 'non envoyé') : echec ? 'en échec' + (e.erreur || e.rappelSmsErreur ? ' : ' + (e.erreur || e.rappelSmsErreur) : '') : !fait ? 'en attente d’envoi' : e.rappelSmsEtat === 'recu' ? 'reçu' : 'envoyé';
+    const etat = e.sans ? (e.traite ? 'non envoyé, patient prévenu ' + (e.traiteMoyen ? hiMoyen(e.traiteMoyen) : 'autrement') : 'non envoyé') : echec ? 'en échec' + (e.erreur || e.rappelSmsErreur ? ' : ' + (e.erreur || e.rappelSmsErreur) : '') : !fait ? 'en attente d’envoi' : mail ? 'envoyé' : rmLib(e);
     ligne(fait || e.le, mail ? 'mail' : 'sms', `${quoi} par ${mail ? 'e-mail' : 'SMS'}`, etat, e.par, { genre: echec ? 'non' : fait ? 'ok' : '', texte: e.texte || '' });
   }
   return out.sort((a, b) => a.le.localeCompare(b.le));

@@ -3,16 +3,18 @@
 // des PC (host/Reseau.cs : EnvoyerFlux / RecevoirFlux). Quelle que soit la taille du fichier.
 // Un dossier part fichier par fichier (chemin relatif + identifiant de groupe) : l'autre PC recrée
 // l'arborescence sur son Bureau (« Dossier (2) » si le nom est pris). Une seule ligne par dossier ici.
+// « Reçus » : fichiers des autres PC et documents scannés par un téléphone, gardés d'une ouverture à l'autre (propres à ce PC : ils sont sur
+// son Bureau). Pastille (barre du haut, accueil) jusqu'à la case « Traité ».
 // Fichiers/dossiers glissés n'importe où dans la fenêtre → écran Passe-plat, avec ces éléments à envoyer.
 'use strict';
 
-const PP_PC = 'lbk-pp-pc';
+const PP_PC = 'lbk-pp-pc', PP_RECUS = 'lbk-pp-recus';
 const PP = {
   // envois : { id, chemin, nom, taille, pc, pcNom, etat: attente|envoi|fini|echec|annule, envoye, erreur, fichier }
   //   + pour un dossier : { dossier: true, groupe, elements: [{ chemin, rel, taille, repertoire }], nbFichiers, index, fait, cur }
   file: [],
-  // réceptions : { transfert, de, nom, total, recu, etat: encours|fini|echec, path, erreur } (+ dossier, nb, index)
-  recus: [],
+  // réceptions : { transfert, de, nom, total, recu, etat: encours|fini|echec, path, erreur, le, traite } (+ dossier, nb, index)
+  recus: (() => { try { const l = JSON.parse(localStorage.getItem(PP_RECUS) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } })(),
   pcs: [],       // PC associés : { id, name, online }
   encours: false,
   pc: (() => { try { return localStorage.getItem(PP_PC) || ''; } catch { return ''; } })(),
@@ -29,6 +31,55 @@ function ppTaille(n) {
 const ppNb = (n) => `${n} fichier${n > 1 ? 's' : ''}`;
 const ppId = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const ppPage = () => S.view === 'transfert' && document.getElementById('ppPage');
+
+// ---------------- Reçus : à traiter ----------------
+const ppATraiter = () => PP.recus.filter((x) => x.etat === 'fini' && !x.traite);
+// Les « à traiter » ne sont jamais oubliés ; au-delà de 50 lignes, les plus anciens déjà traités le sont
+function ppGarder() {
+  let trop = PP.recus.length - 50;
+  for (let i = PP.recus.length - 1; i >= 0 && trop > 0; i--) { const x = PP.recus[i]; if (x.etat === 'echec' || (x.etat === 'fini' && x.traite)) { PP.recus.splice(i, 1); trop--; } }
+  try { localStorage.setItem(PP_RECUS, JSON.stringify(PP.recus.filter((x) => x.etat === 'fini'))); } catch {}
+  ppPastille();
+}
+// Dossier de réception de ce PC ('' : le Bureau), et où se trouve un document reçu
+const ppDossier = () => (S.data && S.data.settings.dossierPP) || '';
+// Réglage propre à ce PC, appliqué tout de suite. '' : le Bureau
+async function ppReglerDossier(dir) {
+  S.data.settings.dossierPP = dir;
+  if (S.paramDraft) S.paramDraft.dossierPP = dir;
+  await api.dossierPP(dir);
+  await persist();
+  toast(`Documents reçus : ${dir ? `« ${dir} »` : 'sur le Bureau'}.`, 'ok');
+}
+const ppOu = (path) => { const d = dossierParent(path).replace(/[\\/]+$/, ''); return !d || memeChemin(d, bureauPC().replace(/[\\/]+$/, '')) ? 'sur le Bureau' : `dans « ${nomFichier(d)} »`; };
+function ppPastille() {
+  const n = ppATraiter().length, b = $('#topnav [data-nav="transfert"]');
+  if (b) {
+    let p = $('.nav-nb', b);
+    if (!p) { p = document.createElement('span'); p.className = 'nav-nb'; b.appendChild(p); }
+    p.textContent = n > 99 ? '99+' : String(n);
+    p.hidden = !n;
+    b.title = n ? `Passe-plat : ${n} document${n > 1 ? 's' : ''} à traiter` : 'Passe-plat : envoyer des fichiers à un autre PC';
+  }
+  const t = S.view === 'home' && $('.tile[data-mod="transfert"]');
+  if (t) { let q = $('.badge', t); if (n && !q) { q = document.createElement('span'); q.className = 'badge alert'; t.appendChild(q); } if (q) { q.hidden = !n; q.textContent = ppBadge(); } }
+}
+const ppBadge = () => { const n = ppATraiter().length; return n ? `${n} document${n > 1 ? 's' : ''} à traiter` : ''; };
+// Notification Windows, même fenêtre cachée ; un clic ouvre l'application
+const ppAnnoncer = (de, nom, quoi = 'un document') => api.notifier(`${de} vous a envoyé ${quoi}`, nom || '', false).catch(() => {});
+// Document scanné par un téléphone, déposé sur le Bureau de ce PC
+function ppRecuScan(path, de) {
+  if (!path) return;
+  ppAnnoncer(de || 'Un téléphone', nomFichier(path));
+  PP.recus.unshift({ transfert: ppId(), de: de || 'téléphone', nom: nomFichier(path), path, etat: 'fini', scan: true, le: new Date().toISOString() });
+  ppGarder();
+  ppDessinerRecus();
+}
+function ppTraiterRecus(ids, oui) {
+  for (const x of PP.recus) if (ids.includes(x.transfert)) { if (oui) x.traite = new Date().toISOString(); else delete x.traite; }
+  ppGarder();
+  ppDessinerRecus();
+}
 
 async function ppChargerPcs() {
   try { PP.pcs = ((await api.lanStatus()) || {}).peers || []; } catch { PP.pcs = []; }
@@ -129,10 +180,11 @@ window.addEventListener('lbk:flux:recu', (e) => {
       total: Number(d.groupeTotal) || 0, recu: (Number(d.groupeAvant) || 0) + (Number(d.recu) || 0),
       etat: d.etat === 'echec' ? 'echec' : d.etat === 'fini' && dernier ? 'fini' : 'encours', erreur: d.erreur });
   } else Object.assign(r, d);
-  if (PP.recus.length > 50) PP.recus.length = 50;
+  if (d.etat === 'fini' && r.etat === 'fini') { r.le = new Date().toISOString(); delete r.traite; ppAnnoncer(r.de, r.nom, r.dossier ? 'un dossier' : 'un document'); }
+  if (r.etat !== 'encours') ppGarder();
   const termine = d.etat === 'fini' && r.etat === 'fini';
-  if (termine && r.dossier) toast(`Dossier reçu de ${r.de} : « ${r.nom} » (${ppNb(r.nb)}, sur le Bureau)`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
-  else if (termine) toast(`Fichier reçu de ${d.de} : « ${d.nom} » (sur le Bureau)`, 'ok', [['Ouvrir', () => api.openPath(d.path)], ['Dossier', () => api.showItem(d.path)]]);
+  if (termine && r.dossier) toast(`Dossier reçu de ${r.de} : « ${r.nom} » (${ppNb(r.nb)}, ${ppOu(r.path)})`, 'ok', [['Ouvrir', () => api.openPath(r.path)], ['Dossier', () => api.showItem(r.path)]]);
+  else if (termine) toast(`Fichier reçu de ${d.de} : « ${d.nom} » (${ppOu(d.path)})`, 'ok', [['Ouvrir', () => api.openPath(d.path)], ['Dossier', () => api.showItem(d.path)]]);
   else if (d.etat === 'echec') toast(`Réception de « ${r.nom} » interrompue : ${d.erreur || 'erreur'}`, 'err');
   if (nouveau || avant !== r.etat + '|' + r.index) ppDessinerRecus();
   else ppMajLigne('r', r.transfert, r.recu, r.total);
@@ -178,7 +230,7 @@ function renderTransfert(main) {
         </div>
       </section>
       <section class="card" id="ppEnvoisBloc"><h3>Envois</h3><div id="ppEnvois"></div></section>
-      <section class="card" id="ppRecusBloc"><h3>Reçus</h3><div id="ppRecus"></div></section>
+      <section class="card" id="ppRecusBloc"><h3 class="row" style="justify-content:space-between">Reçus<button class="link-btn small" data-pp-dossier-regle title="Dossier du passe-plat : ${esc(ppDossier() || 'Bureau')}">Dossier : ${esc(ppDossier() ? nomFichier(ppDossier()) : 'Bureau')}</button></h3><div id="ppRecus"></div></section>
     </div>`;
   const sansPc = () => { if (PP.pcs.length) return false; toast('Associez d’abord un autre PC du cabinet (Paramètres › Synchronisation).', 'err'); return true; };
   $('[data-pp-choisir]', main).onclick = async () => {
@@ -192,6 +244,7 @@ function renderTransfert(main) {
       if (d) await ppAjouter(await api.fileInfos([d]));
     } catch (e) { toast(e.message, 'err'); }
   };
+  $('[data-pp-dossier-regle]', main).onclick = () => go('parametres', { cat: 'pc' });
   ppDessinerEnvois();
   ppDessinerRecus();
   ppChargerPcs().then(ppDessinerPcs);
@@ -274,18 +327,24 @@ function ppDessinerEnvois() {
 function ppDessinerRecus() {
   const el = document.getElementById('ppRecus');
   if (!el) return;
-  if (!PP.recus.length) { el.innerHTML = '<div class="muted small">Les fichiers et dossiers envoyés par les autres PC arrivent sur le Bureau de ce PC et s’affichent ici.</div>'; return; }
-  el.innerHTML = `<div class="pp-liste">${PP.recus.map((x) => {
+  if (!PP.recus.length) { el.innerHTML = '<div class="muted small">Les fichiers des autres PC et les documents scannés avec un téléphone arrivent ici.</div>'; return; }
+  const quand = (le) => { if (!le) return ''; const l = agLocal(le); return `${l.slice(0, 10) === D.today() ? 'aujourd’hui' : 'le ' + D.fr(l.slice(0, 10))} à ${l.slice(11, 16)}`; };
+  // À traiter d'abord
+  const reste = ppATraiter(), l = [...PP.recus.filter((x) => !x.traite), ...PP.recus.filter((x) => x.traite)];
+  el.innerHTML = `<div class="pp-liste">${l.map((x) => {
     const [lib, cls] = PP_ETATS[x.etat] || ['', ''];
-    return `<div class="pp-ligne">
+    return `<div class="pp-ligne pp-recu ${x.traite ? 'traite' : ''}">
       <div class="pp-nom"><b>${esc(x.nom || '')}</b><span class="small muted"> ← ${esc(x.de || '')}</span>
         ${ppDetailDossier(x, false)}
         ${x.etat === 'echec' ? `<div class="small" style="color:var(--danger)">${esc(x.erreur || '')}</div>` : ''}</div>
-      <div class="pp-prog">${ppBarre('r', x.transfert, x.recu, x.total, x.etat)}</div>
-      <span class="tag ${cls}">${x.etat === 'fini' ? 'Sur le Bureau' : lib}</span>
-      <div class="acts">${x.etat === 'fini' || (x.dossier && x.path) ? `<button class="btn sm" data-pp-ouvrir="${esc(x.transfert)}">Ouvrir</button><button class="btn sm icone" data-pp-montrer="${esc(x.transfert)}" title="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ICONS.dossierWin}</button>` : ''}</div>
+      <div class="pp-prog">${x.etat === 'fini' ? `<span class="small muted">${x.scan ? 'Document scanné, ' : ''}${esc(quand(x.le))}</span>` : ppBarre('r', x.transfert, x.recu, x.total, x.etat)}</div>
+      <span class="tag ${cls}">${x.etat === 'fini' ? esc(capitaliser(ppOu(x.path))) : lib}</span>
+      <div class="acts">${x.etat === 'fini' || (x.dossier && x.path) ? `<button class="btn sm" data-pp-ouvrir="${esc(x.transfert)}">Ouvrir</button><button class="btn sm icone" data-pp-montrer="${esc(x.transfert)}" title="Afficher dans le dossier" aria-label="Afficher dans le dossier">${ICONS.dossierWin}</button>` : ''}${x.etat === 'fini' ? `<label class="check pp-traite"><input type="checkbox" data-pp-traite="${esc(x.transfert)}" ${x.traite ? 'checked' : ''}> Traité</label>` : ''}</div>
     </div>`;
-  }).join('')}</div>`;
+  }).join('')}</div>${reste.length > 1 || l.some((x) => x.traite) ? `<div class="row" style="margin-top:10px;gap:16px">${reste.length > 1 ? '<button class="link-btn" data-pp-tous>Tout marquer traité</button>' : ''}${l.some((x) => x.traite) ? '<button class="link-btn" data-pp-oter>Retirer les traités de la liste</button>' : ''}</div>` : ''}`;
+  $$('[data-pp-traite]', el).forEach((c) => c.onchange = () => ppTraiterRecus([c.dataset.ppTraite], c.checked));
+  if ($('[data-pp-tous]', el)) $('[data-pp-tous]', el).onclick = () => ppTraiterRecus(reste.map((x) => x.transfert), true);
+  if ($('[data-pp-oter]', el)) $('[data-pp-oter]', el).onclick = () => { PP.recus = PP.recus.filter((x) => !x.traite); ppGarder(); ppDessinerRecus(); };
   const parT = (t) => PP.recus.find((x) => x.transfert === t);
   $$('[data-pp-ouvrir]', el).forEach((b) => b.onclick = async () => { const r = await api.openPath(parT(b.dataset.ppOuvrir).path); if (r) toast(r === 'introuvable' ? 'Introuvable (déplacé ou supprimé ?).' : r, 'err'); });
   $$('[data-pp-montrer]', el).forEach((b) => b.onclick = () => api.showItem(parT(b.dataset.ppMontrer).path));
