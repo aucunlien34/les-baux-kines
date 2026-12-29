@@ -156,7 +156,6 @@ body.sans-defil { overflow: hidden; }
 .ag-liste-m { touch-action: pan-y; }
 .ag-rdv-m .bande { background: var(--c); }
 .ag-rdv-m { background: color-mix(in srgb, var(--c) 6%, #fff); }
-.ag-rdv-m.st-venu { background: #eef6f0; }
 .ag-rdv-m.st-absent .l1 { text-decoration: line-through; color: var(--danger); }
 .ag-rdv-m.st-excuse { opacity: .7; }
 .ag-h { font-variant-numeric: tabular-nums; color: var(--ink-2); font-weight: 700; margin-right: 4px; }
@@ -286,10 +285,6 @@ input.champ, select.champ { padding: 10px; margin: 3px 0 10px; }
 .ag-l .mt { flex: 0 1 auto; max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 .ag-l .du { flex: none; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
 .ag-l .et { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--danger); }
-.ag-l .venu { flex: none; width: 46px; border: 0; background: none; display: flex; align-items: center; justify-content: center; }
-.ag-l .venu svg { width: 26px; height: 26px; padding: 4px; border-radius: 50%; border: 2px solid #8b939a; color: transparent; }
-.ag-l .venu.oui svg { background: var(--ok); border-color: var(--ok); color: #fff; }
-.ag-l.st-venu { background: #e3f3e7; }
 .ag-l.st-absent, .ag-l.st-excuse { background: #fdeae8; }
 .ag-l.st-annule { background: #e6e8ea; }
 .ag-l.st-absent .n, .ag-l.st-annule .n { text-decoration: line-through; }
@@ -368,14 +363,12 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 /* 2.16.0 : journée à l'échelle, la hauteur (posée par app.js) ne dépend que de la durée : ni hauteur minimale ni marge ici */
 #jListe.echelle { position: relative; box-sizing: content-box; background: #dfe3e6; }
 .echelle > .ag-l { position: absolute; min-height: 0; overflow: hidden; margin: 0; padding-top: 0; padding-bottom: 0; line-height: 1.15; }
-.echelle .corps, .echelle .venu { min-height: 0; padding-top: 0; padding-bottom: 0; }
+.echelle .corps { min-height: 0; padding-top: 0; padding-bottom: 0; }
 .echelle .ag-l.bas .n { font-size: 14px; }
 .echelle .ag-l.bas .h, .echelle .ag-l.bas .du, .echelle .ag-l.bas .mt, .echelle .ag-l.bas .et { font-size: 12.5px; padding-top: 0; padding-bottom: 0; }
 .echelle .ag-l.bas svg { width: 15px; height: 15px; }
-.echelle .ag-l.bas .venu svg { width: 19px; height: 19px; padding: 2px; }
 .echelle .ag-l.mini { border-top-width: 0; box-shadow: inset 0 1px #d0d4d8; line-height: 1; }
 .echelle .ag-l.mini .n, .echelle .ag-l.mini .h, .echelle .ag-l.mini .du, .echelle .ag-l.mini .mt, .echelle .ag-l.mini .et { font-size: 11px; }
-.echelle .ag-l.mini .venu svg { width: 13px; height: 13px; padding: 1px; border-width: 1px; }
 .ag-l.libre.court { border-top-color: transparent; }
 .ag-l.libre.cote { flex-direction: column; justify-content: center; gap: 0; padding: 0; border-left: 1px solid #d0d4d8; }
 .ag-l.libre.cote small { font-size: 11px; font-weight: 600; line-height: 1.1; }
@@ -389,7 +382,6 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 .ag-l.col.bas .n { flex: 0 1 auto; font-size: 13px; }
 .ag-l.col.bas small { flex: 0 2 auto; font-size: 11px; }
 .ag-l.col.mini .n, .ag-l.col.mini small { font-size: 11px; }
-.ag-l.col .venu { width: 32px; }
 .ag-l.seance { display: flex; flex-direction: column; justify-content: center; padding: 0 6px; text-align: left; }
 .ag-l.seance b { font-size: 15px; white-space: nowrap; }
 .ag-l.seance small { display: block; text-overflow: ellipsis; }

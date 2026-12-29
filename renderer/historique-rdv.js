@@ -7,7 +7,7 @@
 'use strict';
 
 const HI = { vu: new Map() };
-const hiEtat = (r) => [r.date, r.heure, r.praticienId, Number(r.duree) || 0, r.statut || ''];
+const hiEtat = (r) => [r.date, r.heure, r.praticienId, Number(r.duree) || 0, r.statut === 'venu' ? '' : r.statut || ''];
 function hiPrendre() { HI.vu = new Map(AG.rdv.filter((r) => r.type !== 'perso').map((r) => [r.id, hiEtat(r)])); }
 function hiAjouter(r, x) { r.histo = [...(r.histo || []), { le: agNow(), par: r.modifiePar || agMoiNom(), ...x }].slice(-80); }
 function hiNoter() {
@@ -65,7 +65,7 @@ function hiLignes(r) {
       ligne(x.le, bouge ? 'agenda' : 'crayon', bouge ? 'Déplacé' : k0 !== k1 ? 'Changement de kiné' : 'Durée modifiée', !bouge && k0 === k1 ? `${n0} → ${n1} min` : bouge ? `${hiSlot(x.de, k0 !== k1)} → ${hiSlot(x.a, k0 !== k1)}` : `${agNomPrat(k0)} → ${agNomPrat(k1)}`, x.par);
     } else if (x.q === 'ann') annule(x);
     else if (x.q === 'ret') ligne(x.le, 'refresh', 'Rétabli', '', x.par);
-    else if (x.q === 'pre') ligne(x.le, 'patient', AG_STATUTS[x.a] || '', x.a ? '' : 'présence effacée', x.par);
+    else if (x.q === 'pre') ligne(x.le, 'patient', x.a === 'absent' || x.a === 'excuse' ? AG_STATUTS[x.a] : 'Absence retirée', '', x.par);
     else if (x.q === 'rap') rappel(x.canal, x.le, x.etat, x.pour, '');
   }
   function rappel(canal, le, etat, pour, erreur, lib = '') {

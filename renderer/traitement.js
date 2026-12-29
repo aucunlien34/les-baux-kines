@@ -3,7 +3,7 @@
 'use strict';
 
 const TR_DERNIERES = 3;
-// Séance comptée : venue, prévue ou manquée ; annulée par le patient le jour même aussi.
+// Séance comptée : passée, prévue ou manquée ; annulée par le patient le jour même aussi.
 // Non comptée : annulée par le cabinet, ou patient ayant prévenu (excusé, ou annulée avant le jour même)
 function trCompte(r) {
   if (r.type === 'perso') return false;

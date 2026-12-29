@@ -21,7 +21,7 @@ await ev("agReglages();Object.assign(S.data.settings.rappels=S.data.settings.rap
 await ev(`{const T='k-hebrard',t=D.today(),dm=D.addDays(t,1);AG.rdv=AG.rdv.filter(r=>r.date!==dm);
 for(let i=0;i<14;i++)AG.rdv.push({id:'dm'+i,praticienId:T,patientId:'m'+i,type:'',date:dm,heure:'0'+(8+(i>>3))+':'+(10+i),duree:30,motif:'',materiels:[],statut:'',maj:agNow()});
 const z=(id,o)=>Object.assign(AG.rdv.find(r=>r.id===id),o);z('dm0',{rappelSms:agNow(),rappelSmsEtat:'recu'});z('dm1',{rappelSms:agNow(),rappelSmsEtat:'nonrecu',rappelSmsErreur:'numéro invalide'});
-z('mr6',{rappelSms:new Date(Date.now()-864e5).toISOString(),rappelSmsEtat:'recu'});z('mr7',{rappelSms:new Date(Date.now()-864e5).toISOString()});
+z('mr6',{rappelSms:new Date(Date.now()-864e5).toISOString(),rappelSmsEtat:'recu'});z('mr7',{heure:'23:55',rappelSms:new Date(Date.now()-864e5).toISOString()});
 AG.envois.push({id:'e1',type:'sms',patientId:'m2',patientNom:'VERGNES Sylvie',tel:'0600000012',texte:'x',le:agNow(),maj:agNow(),par:'Test'},{id:'e2',type:'sms',patientId:'m3',patientNom:'DELMAS Brigitte',tel:'0600000013',texte:'x',le:agNow(),maj:agNow(),rappelSms:agNow(),rdvId:'dm3',rdvQuand:dm+AG.rdv.find(r=>r.id==='dm3').heure});
 S.data.absences.push({id:'h1',titulaireId:T,debut:D.addDays(t,40),fin:D.addDays(t,45),motif:'Congés'},{id:'h2',titulaireId:T,debut:D.addDays(t,200),fin:D.addDays(t,205),motif:''});agIndex();}`).then(x=>x&&console.log(x));
 await ev("agEnregistrer()");

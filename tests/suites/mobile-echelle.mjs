@@ -29,7 +29,7 @@ await ok(m, "/15:00/.test($('#jListe').innerText)", 'séance : heure affichée')
 await ev("(async()=>{AG.rdv.push({...zr('j1',0,'10:00',60),date:D.today()});agIndex();await agEnregistrer()})()");
 await m("Date.prototype.getHours=()=>10;Date.prototype.getMinutes=()=>30;A_.date=isoAuj();ecranAgenda()"); await sleep(900); await shot('03-maintenant');
 await ok(m, "(()=>{const a=zb('j1'),t=$('#jMnt').getBoundingClientRect().top;return Math.abs(t-(a.top+a.height/2))<1.5||[t,a.top,a.height].join()})()", 'heure actuelle au milieu du rendez-vous en cours');
-await ok(m, "!!$('[data-venu=j1]')", 'case « venu »'); await clic('[data-venu=j1]'); await sleep(700); await ok(ev, "AG.rdv.find(r=>r.id==='j1').statut==='venu'", 'venu en un geste');
+await ok(m, "!!$('[data-r=j1]')&&!$('.venu')", 'rendez-vous en cours : pas de case « venu »');
 // Suivi d'absence : secrétariat, en personne ou par téléphone (réponses du PC simulées)
 await m("window.zEnv=[];window.zApi=agApi;window.agApi=async(c)=>{if(c.action==='absSuivi')return{titre:'Essai',appels:1,attente:0,patients:[{id:'x1',nom:'ZTEST Paul',tels:['0400000000'],rdvs:['lundi 9:00'],genre:'non',etat:'À appeler',detail:'',appel:true,main:false,parMain:false,sms:false}]};if(c.action==='absPrevenu'){zEnv.push([c.patientId,c.oui,c.moyen].join());return{ok:true}}return zApi(c)};aller(ecranAbsenceSuivi,'op1')"); for (let i = 0; i < 40 && await m("!!$('.ab-sec')") !== true; i++) await sleep(150); await shot('04-secretariat');
 await ok(m, "/Secrétariat/.test($('.ab-sec').innerText)&&document.querySelectorAll('.ab-sec .btn').length===2", 'Secrétariat : deux boutons'); await ok(m, 'document.documentElement.scrollWidth<=innerWidth', 'suivi : pas de débordement');

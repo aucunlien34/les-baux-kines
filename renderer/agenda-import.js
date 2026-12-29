@@ -100,7 +100,6 @@ function agLireStatut(s) {
   if (/annul|supprim|decommand/.test(t)) return 'annule';
   if (/non excus|lapin|absent non|pas venu/.test(t)) return 'absent';
   if (/excus|absent/.test(t)) return 'excuse';
-  if (/venu|honore|present|realise|effectue|termine/.test(t)) return 'venu';
   return '';
 }
 

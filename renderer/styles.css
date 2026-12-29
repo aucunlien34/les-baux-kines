@@ -465,7 +465,6 @@ body.pp-drag::after { content: 'Déposez les fichiers ou dossiers pour les envoy
 .ag-ev.court { white-space: nowrap; text-overflow: ellipsis; padding-top: 0; padding-bottom: 0; }
 .ag-ev-h { font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--c) 70%, #000); font-weight: 600; }
 .ag-ev-m { color: #5a544b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
-.ag-ev.st-venu { background: #e6f1e8; }
 .ag-ev.st-absent { background: #f8e1de; text-decoration: line-through; text-decoration-color: rgba(166,61,50,.5); }
 .ag-ev.st-excuse { background: #f3efe8; color: #7a736a; }
 .ag-mat { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 0 5px; border-radius: 4px; background: #2a2825; color: #fff; vertical-align: 1px; }
@@ -503,7 +502,6 @@ table.ag-horaires td:first-child .check { margin-top: 3px; font-weight: 400; col
 /* Couleurs des titulaires, en plus discret */
 /* Fond neutre, couleur du kiné en bande à gauche ; avec un matériel, la carte prend la couleur du matériel (--m) */
 .ag-ev { background: #fdfcfa; border: 1px solid #d5ccbe; border-left: 4px solid var(--c); }
-.ag-ev.st-venu { background: #eef6ef; }
 .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 20%, var(--surface)); border-color: color-mix(in srgb, var(--m) 50%, var(--surface)); border-left-color: var(--c); }
 .ag-ev.avec-mat.st-absent, .ag-ev.avec-mat.st-excuse { background: color-mix(in srgb, var(--m) 8%, #f3efe8); }
 .ag-ev.st-perso { background: repeating-linear-gradient(-45deg, #f4f1ec, #f4f1ec 5px, #ebe6de 5px, #ebe6de 10px); border: 1px solid #d8d0c4; border-left: 3px solid #9a9184; color: #5a544b; }
@@ -720,7 +718,7 @@ h3 + .pm-ligne { border-top: 0; padding-top: 0; }
 .menu-rdv > button.danger, .menu-rdv > button.danger svg { color: var(--danger); }
 .menu-rdv button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-rdv hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
-.mr-statuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 6px 6px; }
+.mr-statuts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 4px 6px 6px; }
 .mr-statuts button { align-items: center; border: 1px solid var(--line); font-weight: 600; padding: 6px; }
 .mr-statuts button.on { background: #2f5e3a; border-color: #2f5e3a; color: #fff; }
 .mr-statuts button.on.s-absent { background: var(--danger); border-color: var(--danger); }
@@ -818,7 +816,6 @@ body.sombre .ag-col.absent { background: repeating-linear-gradient(-45deg, #3a25
 body.sombre .ag-ev { background: #1d2527; border-color: #93a1a6; border-left-color: color-mix(in srgb, var(--c) 72%, #fff); color: #f1eee8; }
 body.sombre .ag-ev-h, body.sombre .ag-ev.st-perso .ag-ev-h { color: color-mix(in srgb, var(--c) 35%, #fff); }
 body.sombre .ag-ev-m { color: #bcc2c0; }
-body.sombre .ag-ev.st-venu { background: #26402e; }
 body.sombre .ag-ev.st-absent { background: #4b2723; }
 body.sombre .ag-ev.st-excuse { background: #30363a; color: #a9afad; }
 body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 42%, #1e2426); border-color: color-mix(in srgb, var(--m) 65%, #1e2426); border-left-color: color-mix(in srgb, var(--c) 72%, #fff); }

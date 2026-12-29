@@ -21,7 +21,7 @@ await vrai(em,"document.querySelectorAll('.ag-l[class*=st-]').length===14",'14 r
 console.log('lignes visibles entières', await em("[...document.querySelectorAll('.ag-l')].filter(x=>x.getBoundingClientRect().bottom<=innerHeight).length"));
 await vrai(em,"document.documentElement.scrollWidth<=innerWidth",'pas de débordement');
 await em("scrollTo(0,250)");await shm('3-defile');
-await em("document.querySelector('[data-venu=mr1]').click()");await sleep(700);await vrai(ev,"AG.rdv.find(r=>r.id==='mr1').statut===''",'venu décoché en un geste');v(await em('scrollY>50'),'défilement gardé');await shm('14-vide');await em("document.querySelector('[data-venu=mr1]').click()");await sleep(700);await vrai(ev,"AG.rdv.find(r=>r.id==='mr1').statut==='venu'",'venu coché');
+await vrai(em,"!document.querySelector('[data-venu],.venu,.st-venu')",'plus de coche « venu »');await shm('14-vide');
 await em("document.querySelector('#jPlus').click()");await shm('4-menu');await em("document.querySelector('[data-fm=x]').click()");
 await em("document.querySelector('[data-r=mr7]').click()");await sleep(700);await shm('5-rdv');await vrai(em,"!/MOTIF/.test(document.body.innerText)",'fiche : pas de motif');
 await em("document.querySelector('#rFiche').click()");await sleep(700);await shm('6-patient');await vrai(em,"!/MOTIF/.test(document.body.innerText)",'patient : pas de motif');await em("retour()");await sleep(500);

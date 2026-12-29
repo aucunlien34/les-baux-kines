@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 2.30.0
+
+**Plus de « Venu » à cocher**
+- Un patient est considéré comme venu **tant qu’il n’est pas noté absent ou excusé**. Rien à marquer.
+- Clic droit et fiche du rendez-vous : seulement **Absent** et **Excusé**. Un second clic retire l’absence.
+- Appli mobile : la coche de présence disparaît du planning, et la fiche ne garde que Excusé et Absent.
+- Les rendez-vous déjà marqués « Venu » sont repris tout seuls. Le compte des séances et des absences ne change pas.
+
 ## 2.29.0
 
 **SMS : seul l’accusé de réception compte** (appli SMS 1.13, qui se met à jour depuis le PC)
