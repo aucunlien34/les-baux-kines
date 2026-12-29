@@ -392,9 +392,17 @@ namespace LesBauxKines
                         continue;
                     }
                     bool nouveau;
+                    if (p[2].Length > 64) continue;
+                    if (p[3].Length > 60) p[3] = p[3].Substring(0, 60);
                     lock (gate)
                     {
                         LanSeen s;
+                        // Annonces en masse d'inconnus : 50 PC non associés retenus au plus
+                        if (!seen.ContainsKey(p[2]) && !cfg.Peers.Any(x => x.Id == p[2]) && seen.Count >= 50)
+                        {
+                            foreach (var v in seen.Values.Where(x => (DateTime.UtcNow - x.At).TotalSeconds > 150 && !cfg.Peers.Any(y => y.Id == x.Id)).ToList()) seen.Remove(v.Id);
+                            if (seen.Count >= 50) continue;
+                        }
                         fermes.Remove(p[2]);
                         nouveau = !seen.TryGetValue(p[2], out s) || (DateTime.UtcNow - s.At).TotalSeconds > 150 || s.Addr != addr;
                         seen[p[2]] = new LanSeen { Id = p[2], Name = p[3], Addr = addr, Port = port, At = DateTime.UtcNow };
@@ -914,21 +922,56 @@ namespace LesBauxKines
             }
         }
 
+        // Appareils pas encore reconnus (2.31.0) : peu de connexions à la fois, peu de temps, peu de données.
+        // Un téléphone associé libère sa place dès que son jeton est vérifié (Mobile.cs).
+        const int VisitesMax = 160, VisitesParAdresse = 40, PetiteTrame = 64 * 1024, GrosseInconnue = 64 * 1024 * 1024;
+        readonly Dictionary<string, int> visites = new Dictionary<string, int>();
+        int grosses;
+        bool Entrer(string adresse)
+        {
+            lock (visites)
+            {
+                int n;
+                visites.TryGetValue(adresse, out n);
+                if (n >= VisitesParAdresse || visites.Values.Sum() >= VisitesMax) return false;
+                visites[adresse] = n + 1;
+                return true;
+            }
+        }
+        void Sortir(string adresse) { lock (visites) { int n; if (visites.TryGetValue(adresse, out n)) { if (n <= 1) visites.Remove(adresse); else visites[adresse] = n - 1; } } }
+        bool AdresseConnue(string adresse) { lock (gate) return cfg.Peers.Any(p => { LanSeen s; return p.Addr == adresse || (seen.TryGetValue(p.Id, out s) && s.Addr == adresse); }); }
+
         async Task Serve(TcpClient c)
         {
+            string remote;
+            try { remote = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString(); } catch { c.Close(); return; }
+            if (!Entrer(remote)) { c.Close(); return; }
+            int place = 1;
+            Action liberer = () => { if (Interlocked.Exchange(ref place, 0) == 1) Sortir(remote); };
+            using (var minuteur = new Timer(_ => { try { c.Close(); } catch { } }, null, 15000, Timeout.Infinite))
             using (c)
             {
+                Action<int> delai = (s) => { try { minuteur.Change(s > 0 ? s * 1000 : Timeout.Infinite, Timeout.Infinite); } catch { } };
                 try
                 {
                     var stream = c.GetStream();
-                    stream.ReadTimeout = 30000;
-                    string remote = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString();
                     // Téléphone (HTTP) ou autre PC (trame : longueur sur 4 octets + JSON)
                     var debut = await ReadExact(stream, 4);
-                    if (Mobile != null && MobileServer.EstHttp(debut)) { await Mobile.Serve(stream, debut, remote); return; }
+                    if (Mobile != null && MobileServer.EstHttp(debut)) { await Mobile.Serve(stream, debut, remote, delai, liberer); return; }
                     int n = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(debut, 0));
                     if (n < 0 || n > 200 * 1024 * 1024) throw new Exception("Trame invalide.");
-                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(await ReadExact(stream, n)));
+                    byte[] trame;
+                    if (n <= PetiteTrame) trame = await ReadExact(stream, n);
+                    else if (AdresseConnue(remote)) { delai(180); trame = await LireParMorceaux(stream, n); }
+                    else
+                    {
+                        // Adresse inconnue : PC associé dont l'adresse vient de changer, ou intrus. Deux à la fois au plus
+                        if (n > GrosseInconnue) throw new Exception("Trame invalide.");
+                        if (Interlocked.Increment(ref grosses) > 2) { Interlocked.Decrement(ref grosses); throw new Exception("Trop de demandes."); }
+                        try { delai(60); trame = await LireParMorceaux(stream, n); } finally { Interlocked.Decrement(ref grosses); }
+                    }
+                    delai(0);
+                    var req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(trame));
                     // Fichier envoyé en flux par un PC associé (« Passe-plat ») : la connexion reste ouverte pour les morceaux
                     if (req.ContainsKey("t") && req["t"] as string == "flux") { await RecevoirFlux(req, stream, c, remote); return; }
                     Dictionary<string, object> resp;
@@ -937,7 +980,22 @@ namespace LesBauxKines
                     await WriteFrame(stream, Encoding.UTF8.GetBytes(json.Serialize(resp)));
                 }
                 catch { }
+                finally { liberer(); }
             }
+        }
+
+        // La mémoire n'est prise qu'au fur et à mesure de ce qui arrive vraiment
+        static async Task<byte[]> LireParMorceaux(Stream s, int n)
+        {
+            var ms = new MemoryStream();
+            var buf = new byte[81920];
+            while (ms.Length < n)
+            {
+                int r = await s.ReadAsync(buf, 0, (int)Math.Min(buf.Length, n - ms.Length));
+                if (r <= 0) throw new IOException("Connexion interrompue.");
+                ms.Write(buf, 0, r);
+            }
+            return ms.ToArray();
         }
 
         async Task<Dictionary<string, object>> Handle(Dictionary<string, object> req, string remote)
@@ -954,7 +1012,7 @@ namespace LesBauxKines
                     var nonce = new byte[16];
                     using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(nonce);
                     var p = new LanPending { Shared = EcdhShared(ecdh, (string)req["pub"]), Nonce = Convert.ToBase64String(nonce), Name = req["name"] as string ?? "PC", Addr = remote, At = DateTime.UtcNow, Port = req.ContainsKey("port") ? Convert.ToInt32(req["port"]) : 47812 };
-                    lock (gate) pending[id] = p;
+                    lock (gate) { if (pending.Count >= 20) pending.Clear(); pending[id] = p; }
                     return new Dictionary<string, object> { { "id", cfg.Id }, { "name", Name }, { "pub", Convert.ToBase64String(ecdh.PublicKey.ToByteArray()) }, { "nonce", p.Nonce } };
                 }
             }

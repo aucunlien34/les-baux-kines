@@ -1,5 +1,29 @@
 # Nouveautés
 
+## 2.31.0
+
+**Trouver un créneau : « Par kiné » ou « Par jour »** (PC et appli mobile)
+- **Par kiné** : des créneaux réguliers chaque semaine, avec le moins de kinés possible. D’abord les solutions **avec un seul kiné**, puis avec 2, puis avec 3.
+- **Par jour** : chaque jour, tous les kinés qui ont un créneau libre, comme avant.
+- Le choix est gardé d’une fois sur l’autre.
+
+**Planning plus lisible**
+- Thème clair : fond teinté, rendez-vous bien détachés.
+- Thème sombre : planning éclairci, rendez-vous en clair.
+- La **case entière du rendez-vous prend la couleur du matériel**, plus franche dans les deux thèmes.
+
+**Appli mobile : une journée en PDF**
+- Agenda › ⋯ › **« Journée en PDF, à partager »** : choisir le jour et le kiné, puis envoyer par WhatsApp, e-mail…
+- Horaires, patients, téléphones, matériel et domiciles. Jamais le motif ; les notes seulement si la case est cochée.
+
+**Doublons de patients**
+- Listes triées par ordre alphabétique du nom.
+
+**Sécurité**
+- **Mises à jour signées** : l’application n’installe que les versions signées par l’éditeur.
+- Les envois d’appareils inconnus sont limités en taille et en nombre.
+- Appli SMS 1.14 (se met à jour depuis le PC) : elle n’accepte que l’adresse d’un PC du réseau privé, et demande confirmation avant de changer de PC.
+
 ## 2.30.0
 
 **Plus de « Venu » à cocher**

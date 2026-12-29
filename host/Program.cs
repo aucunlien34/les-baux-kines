@@ -1535,6 +1535,39 @@ namespace LesBauxKines
         // ---------------- Mises à jour (GitHub Releases) ----------------
         const string UpdateRepo = "aucunlien34/les-baux-kines";
 
+        // Signature des mises à jour (2.31.0) : la clé privée reste hors de GitHub (host/signer.mjs). Une version publiée sans elle n'est ni proposée ni installée.
+        // Fichier LesBauxKines-X.Y.Z.sig : « lbk1 X.Y.Z zip=… exe=… » (empreintes SHA-256), puis la signature RSA de cette ligne.
+        const string CleMaj = "<RSAKeyValue><Modulus>sIbQ9lKXjPlnSb0yMZjIGDR1sFsj8h1Pbv6uY1dTMMD65bxzfb69v6BTLw6z/OIJ9m0LyEgOTQ48q8OEDJ9osGD0XuHg1V90M5BsHIXK8AYCN+issjeGk1WrC5Nt1LAap8Xyl/TDm49MbiTIRkaStARnCaD3LnOONe5+ot1sTYzfT2DOtDPpMeNdCcpe7LQWJn5AjJnX8/ObBy46ftJhgxgT+mVHo4I4e7RhY6yIFcVqVO/Zh/Atif4lcjXnyZZuQlWWXtEbZU0y5lEe9+1zECvgHqrTXpx9m8DyuIBpqVqBDKmXUm8/3KD2hM0THWpjwiAEdthJSiRH37OJUb5G+7R0M+VVr5B+8KvJHhirCwZd161q3Q9lS6b2eugz2PI8R4ZLw21zXN8lfxaE/8xXfhsaJIU/gGzQZsWhgdpQ00Db9DyyPDIrWvQCl0ka25GMf3DkStHXK2iY/HOwVMgVUTR7bT2EEHt9MXMEm8UzXPM2cSO8Tt8MtJ73CCNL3Tib</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>";
+#if ESSAI
+        // Application de test seulement (tests/construire.ps1) : absent de la version publiée
+        static string ClePublique { get { return Environment.GetEnvironmentVariable("LBK_ESSAI_CLE") ?? CleMaj; } }
+        static string BaseMaj { get { return Environment.GetEnvironmentVariable("LBK_ESSAI_BASE") ?? "https://github.com/" + UpdateRepo + "/releases/download/"; } }
+#else
+        static string ClePublique { get { return CleMaj; } }
+        static string BaseMaj { get { return "https://github.com/" + UpdateRepo + "/releases/download/"; } }
+#endif
+
+        // Empreintes signées { zip, exe } de cette version ; refus si la signature manque, est fausse, ou parle d'une autre version
+        static Dictionary<string, string> LireSignature(string texte, string version)
+        {
+            var l = (texte ?? "").Replace("\r", "").Split('\n');
+            var m = System.Text.RegularExpressions.Regex.Match(l[0], "^lbk1 (\\d+\\.\\d+\\.\\d+) zip=([0-9a-f]{64}) exe=([0-9a-f]{64})$");
+            bool bonne = false;
+            if (m.Success && l.Length > 1)
+                try
+                {
+                    using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider())
+                    {
+                        rsa.PersistKeyInCsp = false;
+                        rsa.FromXmlString(ClePublique);
+                        bonne = rsa.VerifyData(Encoding.UTF8.GetBytes(l[0]), "SHA256", Convert.FromBase64String(l[1]));
+                    }
+                }
+                catch { }
+            if (!bonne || m.Groups[1].Value != version) throw new Exception("signature absente ou fausse, rien n'a été installé.");
+            return new Dictionary<string, string> { { "zip", m.Groups[2].Value }, { "exe", m.Groups[3].Value } };
+        }
+
         static WebClient NewClient()
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12 | (SecurityProtocolType)12288; // TLS 1.2 + 1.3
@@ -1574,6 +1607,7 @@ namespace LesBauxKines
                 { "pageUrl", Convert.ToString(rel["html_url"]) },
                 { "installed", IsInstalledCopy() },
             };
+            bool signee = false;
             var assets = rel["assets"] as System.Collections.ArrayList;
             if (assets != null)
             {
@@ -1587,6 +1621,7 @@ namespace LesBauxKines
                         result["assetSize"] = a["size"];
                         if (digest != null) result["digest"] = digest;
                     }
+                    else if (name == "LesBauxKines-" + latest + ".sig") signee = true;
                     // Depuis 1.5.2 : mise à jour par l'archive portable (pas d'installateur, que les antivirus bloquent)
                     else if (name.StartsWith("LesBauxKines-portable-") && name.EndsWith(".zip"))
                     {
@@ -1596,6 +1631,8 @@ namespace LesBauxKines
                     }
                 }
             }
+            // Publiée mais pas encore signée : pas proposée
+            if (!signee && true.Equals(result["available"])) { result["available"] = false; result["enAttente"] = true; }
             return result;
         }
 
@@ -1618,7 +1655,7 @@ namespace LesBauxKines
 
         async Task<string> Download(string url, string file, string expectedSize, string digest)
         {
-            if (string.IsNullOrEmpty(url) || !url.StartsWith("https://github.com/" + UpdateRepo + "/releases/download/"))
+            if (string.IsNullOrEmpty(url) || !url.StartsWith(BaseMaj))
                 throw new Exception("Adresse de mise à jour invalide.");
             using (var wc = NewClient())
             {
@@ -1645,11 +1682,19 @@ namespace LesBauxKines
             Directory.CreateDirectory(updDir);
             foreach (string old in Directory.GetFiles(updDir)) { try { File.Delete(old); } catch { } }
 
+            // Adresses et empreintes : d'après la version et sa signature, jamais d'après ce que l'interface ou GitHub annonce
+            string version = Str(a, "latest") ?? "";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(version, "^\\d+\\.\\d+\\.\\d+$") || CompareVersions(version, AppVersion.Value) <= 0) throw new Exception("version non valable.");
+            string dossierMaj = BaseMaj + "v" + version + "/", fichierSig = Path.Combine(updDir, "signature.sig");
+            try { await Download(dossierMaj + "LesBauxKines-" + version + ".sig", fichierSig, null, null); }
+            catch (WebException ex) { var rep = ex.Response as HttpWebResponse; if (rep != null && rep.StatusCode == HttpStatusCode.NotFound) throw new Exception("signature absente ou fausse, rien n'a été installé."); throw; }
+            var sig = LireSignature(File.ReadAllText(fichierSig, Encoding.UTF8), version);
+
             if (Str(a, "zipUrl") != null)
             {
                 // Mise à jour sans installateur : l'application remplace elle-même ses fichiers puis redémarre
-                string zip = Path.Combine(updDir, "LesBauxKines-" + (Str(a, "latest") ?? "nouvelle") + ".zip");
-                await Download(Str(a, "zipUrl"), zip, Str(a, "zipSize"), Str(a, "zipDigest"));
+                string zip = Path.Combine(updDir, "LesBauxKines-" + version + ".zip");
+                await Download(dossierMaj + "LesBauxKines-portable-" + version + ".zip", zip, null, "sha256:" + sig["zip"]);
                 await Task.Run(() => ApplyZip(zip));
                 try { File.Delete(zip); } catch { }
                 try { BrowserPid = (int)web.CoreWebView2.BrowserProcessId; } catch { }
@@ -1661,7 +1706,7 @@ namespace LesBauxKines
 
             // Ancien mode (release sans archive portable) : installateur
             string file = Path.Combine(updDir, "LesBauxKines-mise-a-jour-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
-            await Download(Str(a, "assetUrl"), file, Str(a, "assetSize"), Str(a, "digest"));
+            await Download(dossierMaj + "LesBauxKines-Installation-" + version + ".exe", file, null, "sha256:" + sig["exe"]);
             // L'installateur ferme l'application, sauvegarde les données, installe puis relance
             Process.Start(new ProcessStartInfo(file, "/silent /relaunch") { UseShellExecute = false });
             BeginInvoke((Action)(async () => { await Task.Delay(800); Quitter(); }));

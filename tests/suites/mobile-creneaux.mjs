@@ -27,7 +27,7 @@ console.log(await m('document.body.innerText.slice(0,200)'));
 await deverrouiller(m);
 await att("!!$('#jListe')"); await ok(m, "!!monKine()||JSON.stringify([monKine(),A_.prat,S.pile.length])", 'agenda ouvert sur le kiné du téléphone');
 await m('retour()'); await sleep(400); await shot('00-accueil'); await ok(m, "!!$('#tCren')", 'accueil : Trouver un créneau');
-await clic('#tCren'); await pret(); const K = JSON.parse(await ev('JSON.stringify(K)')), DE = await ev('DE');
+await m("localStorage.setItem('lbk-cr-vue','jour')"); await clic('#tCren'); await pret(); const K = JSON.parse(await ev('JSON.stringify(K)')), DE = await ev('DE');
 await ok(m, `$('#cKine').value===${JSON.stringify(K[1])}`, 'limité au kiné actif'); await shot('01-ecran');
 await ok(m, "[...document.querySelectorAll('#cRes [data-x]')].length>5&&!document.querySelector('#cRes .cr-kn')", 'créneaux libres du seul kiné'); await ok(m, 'document.documentElement.scrollWidth<=innerWidth', 'pas de débordement');
 // Sans patient : refusé
@@ -35,6 +35,8 @@ await clic('#cRes [data-x]'); await ok(m, "!$('#cPied').hidden", 'choix : barre 
 // Patient, lundi + jeudi après 14 h, 2 × 4 semaines
 await m(`$('#fCherche').value=${JSON.stringify(await ev("PA.nom"))};$('#fCherche').oninput({target:$('#fCherche')})`); await att(`!!$('[data-p="${await ev('PA.id')}"]')`); await clic(`[data-p="${await ev('PA.id')}"]`);
 await clic('.cr-js [data-j="1"]'); await clic('.cr-js [data-j="4"]'); await met('[data-h="type"]', 'apres'); await met('[data-h="a"]', '14:00'); await met('#cNb', '2'); await met('#cSem', '4'); await met('#cDe', DE); await sleep(400); await pret();
+await clic('[data-v2="kine"]'); await sleep(500); await pret(); await ok(m, "$$('#cRes h2').length===1&&/un seul kiné/i.test($('#cRes h2').innerText)&&$$('#cRes .cr-sol').length>0&&!$('#cRes [data-x]')", 'par kiné : solutions complètes seulement'); await clic('#cRes .cr-sol'); await ok(m, "!$('#cPied').hidden&&/2 jours/.test($('#cOk').innerText)", 'solution choisie : ses deux jours'); await shot('08-par-kine');
+await clic('[data-v2="jour"]'); await sleep(500); await pret();
 await ok(m, "[...document.querySelectorAll('#cRes .cr-j b')].map(b=>b.innerText).join()==='Lundi,Jeudi'&&[...document.querySelectorAll('#cRes [data-x]')].every(b=>b.innerText>='14')", 'lundi et jeudi, après 14 h');
 await m("[...document.querySelectorAll('.cr-j')].forEach(j=>j.querySelectorAll('[data-x]')[1].click())"); await m('window.scrollTo(0,0)'); await shot('02-choix'); await clic('#cOk'); await att("!!$('#jListe')"); await shot('03-agenda');
 await ok(ev, "(()=>{const l=AG.rdv.filter(r=>r.patientId===PA.id&&r.id!=='old');return l.length===8&&l.every(r=>r.praticienId===K[1]&&r.heure>='14'&&[1,4].includes(D.parse(r.date).getDay())&&r.serieId)&&new Set(l.map(r=>r.date)).size===8||JSON.stringify(l.map(r=>r.date+r.heure))})()", '8 rendez-vous enregistrés par le PC, en série');

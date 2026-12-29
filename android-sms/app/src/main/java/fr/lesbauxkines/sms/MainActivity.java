@@ -50,7 +50,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         construire();
-        lireLien(getIntent());
+        lireLien(getIntent(), false);
         if (Config.pret(this)) AlarmReceiver.planifier(this, 5000);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2);
@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); lireLien(i); if (i.getBooleanExtra("maj", false)) Maj.depuisEcran(this); }
+    protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); lireLien(i, false); if (i.getBooleanExtra("maj", false)) Maj.depuisEcran(this); }
 
     @Override
     protected void onResume() {
@@ -80,13 +80,29 @@ public class MainActivity extends Activity {
     private final Runnable suivre = new Runnable() { public void run() { rafraichir(); ui.postDelayed(this, 3000); } };
     @Override protected void onPause() { super.onPause(); ui.removeCallbacks(suivre); }
 
-    /** lbksms://config?pc=hote1:port,hote2:port&k=jeton : connexion en un appui depuis l'appli web du PC. */
-    private void lireLien(Intent i) {
+    /**
+     * lbksms://config?pc=hote1:port,hote2:port&k=jeton : connexion en un appui depuis l'appli web du PC.
+     * N'importe quelle page web peut ouvrir ce lien : adresses du cabinet seulement, et une appli déjà reliée demande avant de changer de PC.
+     * scanne : QR code lu dans l'appli, geste volontaire.
+     */
+    private void lireLien(Intent i, boolean scanne) {
         Uri u = i == null ? null : i.getData();
         if (u == null || !"lbksms".equals(u.getScheme())) return;
-        String pc = u.getQueryParameter("pc"), k = u.getQueryParameter("k"), code = u.getQueryParameter("code");
-        if (pc != null && !pc.isEmpty() && code != null && code.length() == 5) { associerAvec(pc, code); return; }
-        if (pc == null || pc.isEmpty() || k == null || k.isEmpty()) { toast("Lien de connexion incomplet."); return; }
+        i.setData(null); // écran recréé (rotation…) : le lien ne sert qu'une fois
+        final String recu = u.getQueryParameter("pc"), pc = Config.adressesLocales(recu), k = u.getQueryParameter("k"), code = u.getQueryParameter("code");
+        boolean parCode = code != null && code.matches("\\d{5}");
+        if (recu == null || recu.isEmpty() || !parCode && (k == null || k.isEmpty())) { toast("Lien de connexion incomplet."); return; }
+        if (pc.isEmpty()) { Config.journal(this, "Lien refusé : adresse extérieure au cabinet (" + (recu.length() > 80 ? recu.substring(0, 80) : recu) + ")"); toast("Lien refusé : ce n'est pas un PC du cabinet."); return; }
+        final Runnable relier = () -> { if (parCode) associerAvec(pc, code); else connecter(pc, k); };
+        if (scanne || !Config.pret(this)) { relier.run(); return; }
+        new android.app.AlertDialog.Builder(this).setTitle("Changer de PC ?")
+                .setMessage("Un lien demande de relier cette appli à :\n" + pc.replace(",", "\n") + "\n\nCe PC décidera des SMS envoyés par ce téléphone. Acceptez seulement si vous venez de le demander.")
+                .setPositiveButton("Relier", (d, w) -> relier.run())
+                .setNegativeButton("Refuser", (d, w) -> Config.journal(this, "Lien refusé (" + pc + ")"))
+                .setCancelable(false).show();
+    }
+
+    private void connecter(String pc, String k) {
         Config.setAdresses(this, pc);
         Config.setToken(this, k);
         Config.setActif(this, true);
@@ -251,7 +267,9 @@ public class MainActivity extends Activity {
         final String pc = champPc.getText().toString().trim().replace("http://", "").replaceAll("/+$", "");
         final String code = champCode.getText().toString().trim();
         if (pc.isEmpty() || code.length() != 5) { toast("Indiquez l'adresse du PC et le code à 5 chiffres."); return; }
-        associerAvec(pc, code);
+        final String bons = Config.adressesLocales(pc);
+        if (bons.isEmpty()) { toast("Cette adresse n'est pas celle d'un PC du cabinet."); return; }
+        associerAvec(bons, code);
     }
 
     /** Association avec le code (saisi ou lu dans le QR code) : essaie chaque adresse du PC jusqu'à ce que l'une réponde. */
@@ -292,7 +310,7 @@ public class MainActivity extends Activity {
             s.startScan()
                 .addOnSuccessListener(b -> {
                     String v = b.getRawValue();
-                    if (v != null && v.startsWith("lbksms:")) lireLien(new Intent(Intent.ACTION_VIEW, Uri.parse(v)));
+                    if (v != null && v.startsWith("lbksms:")) lireLien(new Intent(Intent.ACTION_VIEW, Uri.parse(v)), true);
                     else toast("Ce QR code n'est pas celui de l'appli SMS (Agenda → Rappels sur le PC).");
                 })
                 .addOnFailureListener(e -> toast("Lecture impossible : " + e.getMessage() + ". Visez le QR code avec l'appareil photo du téléphone."));

@@ -10,12 +10,12 @@ AG.envois=[{id:'e1',type:'sms',patientId:'p1',rdvId:'b1',tel:'0639980701',texte:
 await persist();await agEnregistrer();AGV.onglet='patients';AGV.recherche='';go('agenda')})()`); await sleep(1000);
 
 // Signalés
-await ok("hoSuspects().map(x=>x.p.id+x.niveau).join()==='p12,m11,s10'||hoSuspects().map(x=>x.p.id+x.niveau).join()", 'signalés : plusieurs kinés, même jour ; ni Luc C. ni une fiche complète');
+await ok("hoSuspects().map(x=>x.p.id+x.niveau).join()==='m11,p12,s10'||hoSuspects().map(x=>x.p.id+x.niveau).join()", 'signalés : plusieurs kinés, même jour ; ni Luc C. ni une fiche complète');
 await ok("/3 kinés/.test(hoSuspect(agPatient('p1')).raisons.join())&&/même heure/.test(hoSuspect(agPatient('p1')).raisons.join())&&/même jour/.test(hoSuspect(agPatient('m1')).raisons.join())", 'raisons');
 await ok("$$('.ho-tag').length===3&&$('[data-doublons] .nav-nb').textContent==='3'", 'liste des patients : signalés, comptés sur le bouton'); await shot('01-liste');
 await ev("ouvrirPatient(agPatient('p1'))"); await sleep(500); await ok("!!$('[data-hosuspect]')", 'fiche : avertissement'); await shot('02-fiche'); await fermerTout();
 await clic('[data-doublons]'); await sleep(500); await ok("$$('#hoListe .fu-l').length===3", 'onglet « Homonymes possibles » ouvert, faute de doublon'); await shot('03-homonymes'); await sansDebord();
-await clic('[data-hom="1"]'); await sleep(500); await ok("hoSuspects().map(x=>x.p.id).join()==='p1,s1'", '« Même patient » : plus signalé');
+await clic('[data-hom="0"]'); await sleep(500); await ok("hoSuspects().map(x=>x.p.id).join()==='p1,s1'", '« Même patient » : plus signalé');
 
 // Répartir entre trois patients
 await clic('[data-hoo="0"]'); await sleep(500); await ok("$$('[data-hor]').length===5&&$$('[data-hok]').length===3&&!!$('[data-hoidee=\"dup\"]')", 'tous les rendez-vous, par kiné ; MODELE Alice proposé'); await shot('04-repartir');

@@ -3068,7 +3068,7 @@ async function agendaMobile(d) {
   if (!AG) throw new Error('Agenda pas encore chargé sur le PC : réessayez dans un instant.');
   const rg = agReglages();
   const qui = telQui(d);
-  const praticiens = agPraticiens().map((t) => ({ id: t.id, nom: nomCourt(t), court: nomCourt(t), couleur: couleurTitulaire(t.id) }));
+  const praticiens = agPraticiens().map((t) => ({ id: t.id, nom: nomCourt(t), court: nomCourt(t), complet: agNomPratLong(t.id), couleur: couleurTitulaire(t.id) }));
   switch (d.action) {
     case 'jour': {
       const date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || '') ? d.date : D.today();

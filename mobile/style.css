@@ -400,3 +400,19 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 .ag-hr > div { display: flex; gap: 8px; margin: 3px 0 10px; }
 .ag-hr select.champ { flex: 1; margin: 0; text-align: center; text-align-last: center; font-weight: 700; font-size: 18px; }
 .ag-hr button { flex: none; width: 64px; min-height: 46px; border: 1px solid #8b939a; border-radius: 12px; background: #fff; color: var(--accent, #17555a); font: inherit; font-size: 26px; font-weight: 700; line-height: 1; }
+/* Trouver un créneau : le kiné d'abord */
+.cr-kn.gros { font-size: 17px; font-weight: 700; }
+.cr-jr { margin: 8px 0 4px; font-weight: 600; }
+.cr-sol { display: block; width: 100%; margin-bottom: 8px; padding: 10px 12px; border: 1px solid #8b939a; border-radius: 10px; background: #fff; text-align: left; font-size: 16px; line-height: 1.5; color: inherit; }
+.cr-sol .l { display: block; }
+.cr-sol .cr-kn { margin-top: 0; }
+.cr-sol.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cr-sol.on .cr-kn { color: #fff; }
+
+/* Journée en PDF */
+.pdf-j { display: grid; gap: 12px; }
+.pdf-j label { display: grid; font-weight: 600; }
+.pdf-j .champ { margin-bottom: 0; }
+.pdf-j .pdf-n { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.pdf-j .pdf-n input { width: 22px; height: 22px; margin: 0; }
+.cr-vue { margin: 0 0 10px; }

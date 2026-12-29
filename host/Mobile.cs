@@ -173,7 +173,17 @@ namespace LesBauxKines
             return s == "GET " || s == "POST" || s == "HEAD" || s == "OPTI";
         }
 
-        public async Task Serve(Stream s, byte[] debut, string remote)
+        // delai(secondes) : temps laissé avant de couper (0 : sans limite) ; liberer : appareil reconnu, ne compte plus parmi les inconnus
+        const int CorpsAssociation = 4096, CorpsIgnore = 1024 * 1024;
+        MobilePhone Reconnaitre(Dictionary<string, string> hdr)
+        {
+            string tok;
+            if (!hdr.TryGetValue("X-LBK-Token", out tok) || string.IsNullOrEmpty(tok)) return null;
+            string h = Hash(tok);
+            lock (gate) return phones.FirstOrDefault(p => p.TokenHash == h);
+        }
+
+        public async Task Serve(Stream s, byte[] debut, string remote, Action<int> delai, Action liberer)
         {
             // En-têtes : jusqu'à la ligne vide (16 Ko au plus)
             var head = new MemoryStream();
@@ -195,14 +205,24 @@ namespace LesBauxKines
             foreach (var l in lignes.Skip(1)) { int i = l.IndexOf(':'); if (i > 0) hdr[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); }
             string chemin = Uri.UnescapeDataString(cible.Split('?')[0]);
 
+            // Le jeton est vérifié avant de lire le contenu : un inconnu ne peut rien faire garder en mémoire
+            MobilePhone tel = Reconnaitre(hdr);
+            if (tel != null) { liberer(); delai(600); }
             byte[] corps = new byte[0];
             string cl;
             if (hdr.TryGetValue("Content-Length", out cl))
             {
                 long len;
                 if (!long.TryParse(cl, out len) || len < 0 || len > 120L * 1024 * 1024) { await Repondre(s, 413, "application/json", Err("Envoi trop volumineux.")); return; }
-                corps = await LireExact(s, (int)len);
+                if (tel != null) corps = await LireExact(s, (int)len);
+                else if (chemin == "/api/pair")
+                {
+                    if (len > CorpsAssociation) { await Repondre(s, 413, "application/json", Err("Envoi trop volumineux.")); return; }
+                    corps = await LireExact(s, (int)len);
+                }
+                else await Ignorer(s, Math.Min(len, CorpsIgnore)); // lu sans être gardé, pour que la réponse arrive
             }
+            delai(tel != null ? 0 : 300);
 
             string erreur;
             try
@@ -239,10 +259,6 @@ namespace LesBauxKines
                 }
 
                 // Toutes les autres requêtes : téléphone associé
-                string tok;
-                hdr.TryGetValue("X-LBK-Token", out tok);
-                MobilePhone tel;
-                lock (gate) tel = string.IsNullOrEmpty(tok) ? null : phones.FirstOrDefault(p => p.TokenHash == Hash(tok));
                 if (tel == null)
                 {
                     await Repondre(s, 401, "application/json", Json(new Dictionary<string, object> {
@@ -351,6 +367,12 @@ namespace LesBauxKines
             await s.WriteAsync(h, 0, h.Length);
             if (body.Length > 0) await s.WriteAsync(body, 0, body.Length);
             await s.FlushAsync();
+        }
+
+        static async Task Ignorer(Stream s, long n)
+        {
+            var buf = new byte[16384];
+            while (n > 0) { int r = await s.ReadAsync(buf, 0, (int)Math.Min(buf.Length, n)); if (r <= 0) return; n -= r; }
         }
 
         static async Task<byte[]> LireExact(Stream s, int n)

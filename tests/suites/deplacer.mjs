@@ -18,7 +18,7 @@ await ev(`fenHaut().close()`); await sleep(300);
 // Un horaire dans chacun des n premiers jours proposés, puis « Ajouter »
 const choisirJours = async (n) => { for (let i = 0; i < n; i++) { await ev(`document.querySelectorAll('#clRes .cr-jour')[${i}].querySelector('.cr-h').click()`); await sleep(200); } await clic('[data-crok]'); await sleep(500); };
 // Cumul
-await ev(`ouvrirCreneauLibre()`); await sleep(700); await ok(`document.querySelector('#rdvPris').hidden`, 'rien de choisi au départ');
+await ev(`crVue('jour')`); await ev(`ouvrirCreneauLibre()`); await sleep(700); await ok(`document.querySelector('#rdvPris').hidden`, 'rien de choisi au départ');
 await met('#clDe', '2027-02-02'); const c = async (q) => { await sleep(400); await clic(q); await sleep(400); };
 await c('[data-cl="2027-02-02|k-hebrard|08:15"]'); await ok(`z_l()==='02/02 08:15'||z_l()`, 'premier créneau');
 await met('#rdvDuree', '45'); await clic('[data-opt="cher"]'); await sleep(500); await ok(`!document.querySelector('#rdvPris').hidden&&document.querySelectorAll('[data-prisx]').length===1&&document.querySelector('#clDuree').value==='45'`, 'rappel du créneau choisi, durée reprise');

@@ -1270,6 +1270,7 @@ async function ecranAgenda(direct = false) {
   $$('[data-note]').forEach((b) => b.onclick = () => noter(b.dataset.note, b.dataset.nid));
   $('#jPlus').onclick = () => feuilleMenu(j.titre, [
     ...(crPossible() ? [['Trouver un créneau', () => aller(ecranCreneaux, { praticienId: A_.prat, de: A_.date }), 'jCren']] : []),
+    ['Journée en PDF, à partager', () => aller(ecranPdf, j.date, j.praticienId), 'jPdf'],
     ['Note pour ' + (k ? k.court : 'ce kiné'), () => noter(j.praticienId, '')],
     ['Note pour tout le cabinet', () => noter('', '')],
     ['Absence imprévue : annuler les soins', () => { AB_.f = null; aller(ecranAbsence); }, 'jAbsence']]);
@@ -1520,6 +1521,101 @@ function carteRdv(r, k, j, pos = {}) {
   }
   if (perso) return `<div class="ag-l perso ${cl}" ${st}><button class="corps" data-r="${esc(r.id)}"><span class="h">${esc(r.heure)}</span><span class="n">${esc(r.libelle || 'Personnel')}</span><span class="du">→ ${esc(r.fin)}</span></button></div>`;
   return `<div class="ag-l st-${ETATS_COURTS[r.statut] ? r.statut : 'prevu'} ${cl}" ${st}><button class="corps" data-r="${esc(r.id)}"><span class="h">${esc(r.heure)}</span><span class="n">${esc(p.nom || 'Patient supprimé')}</span>${r.domicile ? IC.maison : ''}${du ? `<span class="du">${esc(du)}</span>` : ''}${r.materiels.map((m) => `<span class="mt">${esc(m)}</span>`).join('')}${ETATS_COURTS[r.statut] ? `<span class="et" title="${esc(r.prevenu || '')}">${ETATS_COURTS[r.statut]}${/reçu|envoyé|prévenu/i.test(r.prevenu || '') && !/non|pas|appeler/i.test(r.prevenu) ? IC.smsok : ''}</span>` : ''}</button></div>`;
+}
+
+// ---------------- Une journée en PDF, à partager (WhatsApp, e-mail…) ----------------
+// PDF écrit par le téléphone à partir de la journée reçue du PC : A4, Helvetica, texte seul. Jamais le motif.
+const PDF_W = { ' ': 278, '!': 278, '"': 355, '%': 889, '&': 667, "'": 191, '(': 333, ')': 333, '*': 389, '+': 584, ',': 278, '-': 333, '.': 278, '/': 278, ':': 278, ';': 278, '@': 1015, '’': 222, '…': 1000, '·': 278,
+  A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722, I: 278, J: 500, K: 667, L: 556, M: 833, N: 722, O: 778, P: 667, Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667, Y: 667, Z: 611,
+  c: 500, f: 278, i: 222, j: 222, k: 500, l: 222, m: 833, r: 333, s: 500, t: 278, v: 500, w: 722, x: 500, y: 500, z: 500 };
+const PDF_SPE = { '€': 128, '‚': 130, '…': 133, 'Œ': 140, '‘': 145, '’': 146, '“': 147, '”': 148, '•': 149, '–': 150, '—': 151, 'œ': 156, 'Ÿ': 159 };
+const sansAccent = (c) => c.normalize('NFD').charAt(0);
+const pdfLargeur = (t, taille, gras) => [...t].reduce((s, c) => s + (PDF_W[c] || PDF_W[sansAccent(c)] || 556), 0) * taille / 1000 * (gras ? 1.08 : 1);
+function pdfTexte(t) {
+  return [...String(t).replace(/[\u00a0\u202f\u2009]/g, ' ').normalize('NFC')].map((c) => {
+    const n = c.codePointAt(0), o = PDF_SPE[c] || (n < 127 || (n > 160 && n < 256) ? n : sansAccent(c).charCodeAt(0));
+    return o < 32 ? ' ' : o > 255 || (o > 126 && o < 161 && !PDF_SPE[c]) ? '?' : o === 40 || o === 41 || o === 92 ? '\\' + String.fromCharCode(o) : String.fromCharCode(o);
+  }).join('');
+}
+function pdfLignes(t, large, taille, gras) {
+  const out = [];
+  let l = '';
+  for (let m of String(t).split(/\s+/).filter(Boolean)) {
+    if (l && pdfLargeur(l + ' ' + m, taille, gras) <= large) { l += ' ' + m; continue; }
+    if (l) out.push(l);
+    while (m.length > 1 && pdfLargeur(m, taille, gras) > large) { let n = m.length - 1; while (n > 1 && pdfLargeur(m.slice(0, n), taille, gras) > large) n--; out.push(m.slice(0, n)); m = m.slice(n); }
+    l = m;
+  }
+  if (l) out.push(l);
+  return out;
+}
+// pages : [contenu PDF] → Blob
+function pdfFichier(pages, titre) {
+  const obj = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [' + pages.map((_, i) => 6 + 2 * i + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>',
+    ...['Helvetica', 'Helvetica-Bold'].map((f) => '<< /Type /Font /Subtype /Type1 /BaseFont /' + f + ' /Encoding /WinAnsiEncoding >>'), '<< /Title (' + pdfTexte(titre) + ') >>'];
+  pages.forEach((c, i) => obj.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (7 + 2 * i) + ' 0 R >>', '<< /Length ' + c.length + ' >>\nstream\n' + c + '\nendstream'));
+  let s = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
+  const pos = obj.map((o, i) => { const p = s.length; s += i + 1 + ' 0 obj\n' + o + '\nendobj\n'; return p; }), x = s.length;
+  s += 'xref\n0 ' + (obj.length + 1) + '\n0000000000 65535 f \n' + pos.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (obj.length + 1) + ' /Root 1 0 R /Info 5 0 R >>\nstartxref\n' + x + '\n%%EOF';
+  return new Blob([Uint8Array.from(s, (c) => c.charCodeAt(0))], { type: 'application/pdf' });
+}
+const nomComplet = (j) => { const k = j.praticiens.find((t) => t.id === j.praticienId) || {}; return k.complet || k.nom || ''; };
+const venus = (j) => j.rdv.filter((r) => r.type !== 'perso' && r.statut !== 'excuse' && r.statut !== 'absent');
+function pdfJournee(j, notes) {
+  const G = 40, D = 555, X = [G, 118, 322, 420], pages = [], kine = nomComplet(j);
+  let c = '', y = 0;
+  const ecrire = (t, x, yy, taille = 10.5, gras = false, gris = 0) => { c += 'BT /F' + (gras ? 2 : 1) + ' ' + taille + ' Tf ' + gris + ' g ' + x.toFixed(1) + ' ' + yy.toFixed(1) + ' Td (' + pdfTexte(t) + ') Tj ET\n'; };
+  const trait = (yy, ep, gris) => { c += ep + ' w ' + gris + ' G ' + G + ' ' + yy.toFixed(1) + ' m ' + D + ' ' + yy.toFixed(1) + ' l S\n'; };
+  const page = () => {
+    if (c) pages.push(c);
+    c = ''; y = 790;
+    ecrire(j.titre, G, y, 17, true); ecrire(kine, G, y - 20, 12.5, true, 0.25);
+    const n = venus(j).length, d = n + ' rendez-vous';
+    ecrire(d, D - pdfLargeur(d, 11), y - 20, 11, false, 0.25);
+    y -= 30; trait(y, 1.2, 0.2); y -= 6;
+  };
+  const place = (h) => { if (y - h < 50) page(); };
+  page();
+  const avis = [j.ferie ? 'Férié : ' + j.ferie : '', j.absence ? j.absence.texte : '', ...(notes ? [...(j.notesCabinet || []), ...(j.notesKine || [])].map((n) => n.texte) : [])].filter(Boolean);
+  for (const a of avis) for (const l of pdfLignes(a, D - G, 10.5)) { place(15); ecrire(l, G, y - 11); y -= 15; }
+  if (avis.length) { y -= 4; trait(y, 0.6, 0.6); }
+  if (!j.rdv.length) ecrire('Aucun rendez-vous', G, y - 20, 11, false, 0.3);
+  for (const r of j.rdv) {
+    const p = r.patient || {}, perso = r.type === 'perso', hors = r.statut === 'excuse' || r.statut === 'absent', gris = hors ? 0.5 : 0;
+    const nom = pdfLignes(perso ? r.libelle || 'Personnel' : (p.nom || 'Patient supprimé') + (hors ? ' (' + ETATS_COURTS[r.statut].toLowerCase() + ')' : ''), X[2] - X[1] - 8, 11, !perso);
+    const tel = perso ? [] : [p.tel, p.tel2].filter(Boolean), info = pdfLignes([r.domicile ? 'À domicile' : '', ...(r.materiels || [])].filter(Boolean).join(' · '), D - X[3], 10);
+    const note = notes && r.note ? pdfLignes(r.note, D - X[1], 9.5) : [], n = Math.max(nom.length, tel.length, info.length, 1), h = n * 14 + note.length * 12 + 8;
+    place(h);
+    ecrire(r.heure + ' – ' + r.fin, X[0], y - 14, 11, true, gris);
+    nom.forEach((t, i) => ecrire(t, X[1], y - 14 - 14 * i, 11, !perso, gris));
+    tel.forEach((t, i) => ecrire(t, X[2], y - 14 - 14 * i, 10.5, false, gris));
+    info.forEach((t, i) => ecrire(t, X[3], y - 14 - 14 * i, 10, false, gris));
+    note.forEach((t, i) => ecrire(t, X[1], y - 13 - 14 * n - 12 * i, 9.5, false, 0.3));
+    y -= h; trait(y, 0.4, 0.75);
+  }
+  pages.push(c);
+  return pdfFichier(pages.map((x, i) => { c = ''; const t = i + 1 + ' / ' + pages.length; if (pages.length > 1) ecrire(t, D - pdfLargeur(t, 9), 28, 9, false, 0.4); return x + c; }), j.titre + ', ' + kine);
+}
+// La journée est chargée avant le geste : le partage s'ouvre dès l'appui (le téléphone le refuse après une attente)
+async function ecranPdf(date, prat, notes = false) {
+  entete('Journée en PDF', '', true, false);
+  $('#ecran').innerHTML = '<div class="centre muted">Chargement…</div>';
+  let j;
+  try { j = await agApi({ action: 'jour', date, praticienId: prat }); } catch (e) { if (S.pile[S.pile.length - 1][0] === ecranPdf) $('#ecran').innerHTML = '<div class="notice err">' + esc(e.message) + '</div>'; return; }
+  const haut = S.pile[S.pile.length - 1];
+  if (haut[0] !== ecranPdf) return;
+  haut[1] = [j.date, j.praticienId, notes];
+  const l = venus(j), n = l.length;
+  $('#ecran').innerHTML = '<div class="carte pdf-j"><label>Jour<input class="champ" type="date" id="pdfDate" value="' + esc(j.date) + '"></label><label>Kiné<select class="champ" id="pdfKine">' + j.praticiens.map((t) => '<option value="' + esc(t.id) + '"' + (t.id === j.praticienId ? ' selected' : '') + '>' + esc(t.nom) + '</option>').join('') + '</select></label>'
+    + '<label class="pdf-n"><input type="checkbox" id="pdfNotes"' + (notes ? ' checked' : '') + '> Avec les notes</label></div>'
+    + '<div class="carte"><b>' + esc(j.titre) + '</b><div>' + (n ? n + ' rendez-vous, de ' + esc(l[0].heure) + ' à ' + esc(l.map((r) => r.fin).sort().pop()) : 'Aucun rendez-vous') + '</div></div>'
+    + '<div class="actions"><button class="btn primary large" id="pdfPartager">Partager…</button><button class="btn large" id="pdfGarder">Enregistrer</button></div>';
+  const changer = () => { if ($('#pdfDate').value) ecranPdf($('#pdfDate').value, $('#pdfKine').value, $('#pdfNotes').checked); };
+  for (const id of ['#pdfDate', '#pdfKine', '#pdfNotes']) $(id).onchange = changer;
+  const f = new File([pdfJournee(j, notes)], ('Planning ' + j.date + ' ' + nomComplet(j)).replace(/[\\/:*?"<>|]/g, ' ').trim() + '.pdf', { type: 'application/pdf' });
+  if (!(navigator.canShare && navigator.canShare({ files: [f] }))) { $('#pdfPartager').remove(); $('#pdfGarder').classList.add('primary'); }
+  else $('#pdfPartager').onclick = async () => { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible : utilisez « Enregistrer ».', 3500); } };
+  $('#pdfGarder').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 }
 
 async function ecranRdv(id) {
@@ -1777,11 +1873,17 @@ async function ecranCreneaux(pre) {
       ${dep ? '' : `<label>Séances / sem.<select class="champ" id="cNb">${opt([1, 2, 3, 4, 5, 6].filter((n) => n <= g.jours.length).map((n) => [n, n]), c.nb)}</select></label>
       <label>Pendant<select class="champ" id="cSem">${opt([1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => [n, n + ' sem.']), c.semaines)}</select></label>`}
       <label>À partir du<input class="champ" type="date" id="cDe" min="${esc(g.today)}" value="${esc(c.de)}"></label></div>
+    ${g.vues ? '<div class="seg-m cr-vue"><button data-v2="kine">Par kiné</button><button data-v2="jour">Par jour</button></div>' : ''}
     <div id="cRes" aria-live="polite"></div><div class="pied" id="cPied" hidden></div>`;
+
+  // Par kiné : créneaux réguliers avec le moins de kinés possible ; par jour : tous les kinés libres ce jour-là
+  if (!c.vue) { c.vue = 'kine'; try { if (localStorage.getItem('lbk-cr-vue') === 'jour') c.vue = 'jour'; } catch {} }
+  const vues = () => $$('[data-v2]').forEach((b) => { const on = b.dataset.v2 === c.vue; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $$('[data-v2]').forEach((b) => b.onclick = () => { c.vue = b.dataset.v2; try { localStorage.setItem('lbk-cr-vue', c.vue); } catch {} vues(); relancer(); });
 
   // --- Résultats
   let tour = 0, att = 0, res = null, choix = new Map(), ouverts = new Set();
-  const criteres = () => ({ patientId: e.patient ? e.patient.id : '', prats: c.prat ? [c.prat] : [], dispos: [{ jours: c.jours, type: c.type, a: c.a, b: c.b }], nb: c.nb, semaines: c.semaines, duree: c.duree, de: c.de, ...(dep ? { sauf: dep.id } : {}) });
+  const criteres = () => ({ patientId: e.patient ? e.patient.id : '', prats: c.prat ? [c.prat] : [], dispos: [{ jours: c.jours, type: c.type, a: c.a, b: c.b }], nb: c.nb, semaines: c.semaines, duree: c.duree, de: c.de, vue: c.vue, ...(dep ? { sauf: dep.id } : {}) });
   const relancer = () => { clearTimeout(att); att = setTimeout(chercher, 250); choix = new Map(); pied(); $('#cRes').classList.add('attend'); };
   const chercher = async () => {
     const n = ++tour;
@@ -1798,16 +1900,23 @@ async function ecranCreneaux(pre) {
     const box = $('#cRes'), puce = (cle, x, t) => `<button data-x="${cle}" style="--c:${esc(kine(x.prat).couleur)}" class="${x.n < x.t ? 'partiel' : ''}"><i></i>${esc(x.h)}${t ? ` <span>${esc(t)}</span>` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}${x.rempl ? ' <small>rempl.</small>' : ''}</button>`;
     const bloc = (nom) => res[nom].map((j, a) => `<div class="cr-j"><b>${esc(j.titre)}</b>${j.des ? ` <span class="muted small">dès le ${esc(j.des)}</span>` : ''}${j.kines.map((k, b) => { const o = ouverts.has(`${nom}|${a}|${b}`), l = k.l.map((x, i) => [x, i]).filter(([x]) => o || x.k);
       return `${nomK(k.prat) || k.tags.length ? `<div class="cr-kn" style="--c:${esc(kine(k.prat).couleur)}"><i></i>${esc(kine(k.prat).nom)}${tags(k.tags)}</div>` : ''}<div class="choix cr-h">${l.map(([x, i]) => puce(`${nom}|${a}|${b}|${i}`, x)).join('')}${l.length < k.l.length ? `<button class="cr-tous" data-tous="${nom}|${a}|${b}">Tous les horaires</button>` : ''}</div>`; }).join('')}</div>`).join('');
+    // PC à partir de la 2.31.0 : le kiné d'abord. Solutions complètes (un kiné, puis deux, puis trois) ; une séance par semaine : les jours de chaque kiné
+    const teteK = (id) => (nomK(id) ? `<div class="cr-kn gros" style="--c:${esc(kine(id).couleur)}"><i></i>${esc(kine(id).nom)}</div>` : '');
+    const solutions = (res.solutions || []).map((s, g) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${s.l.map((p, i) => `<button class="cr-sol" data-sol="${g}|${i}">${s.nb === 1 ? teteK(p[0].prat) : ''}${p.map((x) => `<span class="l"><b>${esc(x.titre)} ${esc(heureTxt(x.h))}</b>${s.nb > 1 ? ` ${esc(kine(x.prat).nom)}` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}</span>`).join('')}</button>`).join('')}`).join('');
+    const blocKine = (nom) => { const l = res[nom].flatMap((j, a) => j.kines.map((k, b) => ({ j, k, a, b }))), ids = [...new Set([...l].sort((x, y) => (x.k.r || 0) - (y.k.r || 0)).map((x) => x.k.prat))];
+      return ids.map((id) => `<div class="cr-j">${teteK(id)}${l.filter((x) => x.k.prat === id).map(({ j, k, a, b }) => { const o = ouverts.has(`${nom}|${a}|${b}`), v = k.l.map((x, i) => [x, i]).filter(([x]) => o || x.k); return `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${v.map(([x, i]) => puce(`${nom}|${a}|${b}|${i}`, x)).join('')}${v.length < k.l.length ? `<button class="cr-tous" data-tous="${nom}|${a}|${b}">Tous les horaires</button>` : ''}</div>`; }).join('')}</div>`).join(''); };
+    const simpleKine = () => [...new Set(res.jours.map((j) => j.prat))].map((id) => `<div class="cr-j">${teteK(id)}${res.jours.map((j, a) => (j.prat === id ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${j.l.map((x, i) => puce(`s|${a}|${i}`, x)).join('')}</div>` : '')).join('')}</div>`).join('');
     box.classList.remove('attend');
     const suite = `<button class="btn large" id="cSuiv">Une semaine plus tard</button>`;
-    if (res.simple) box.innerHTML = `<h2>${res.jours.length ? 'Créneaux libres' : 'Aucun créneau exact'}</h2>${res.jours.map((j, a) => `<div class="cr-j"><b>${esc(j.titre)}</b>${[...new Set(j.l.map((x) => x.prat))].map((k) => `${nomK(k) ? `<div class="cr-kn" style="--c:${esc(kine(k).couleur)}"><i></i>${esc(kine(k).nom)}</div>` : ''}<div class="choix cr-h">${j.l.map((x, i) => (x.prat === k ? puce(`s|${a}|${i}`, x) : '')).join('')}</div>`).join('')}</div>`).join('')}
+    if (res.simple) box.innerHTML = `<h2>${res.jours.length ? 'Créneaux libres' : 'Aucun créneau exact'}</h2>${res.parKine ? simpleKine() : res.jours.map((j, a) => `<div class="cr-j"><b>${esc(j.titre)}</b>${[...new Set(j.l.map((x) => x.prat))].map((k) => `${nomK(k) ? `<div class="cr-kn" style="--c:${esc(kine(k).couleur)}"><i></i>${esc(kine(k).nom)}</div>` : ''}<div class="choix cr-h">${j.l.map((x, i) => (x.prat === k ? puce(`s|${a}|${i}`, x) : '')).join('')}</div>`).join('')}</div>`).join('')}
       ${res.proche.length ? `<h2>Solutions approchantes</h2>${res.proche.map((x, i) => `<div class="cr-j"><b>${esc(x.titre)}</b>${tags(x.tags)}<div class="choix cr-h">${puce(`p|${i}`, x, kine(x.prat).nom)}</div></div>`).join('')}` : ''}${suite}`;
-    else box.innerHTML = `<h2>${res.jours.length ? 'Horaires libres' : 'Aucun créneau exact'}</h2>${bloc('jours')}${res.autres.length ? `<h2>Autres possibilités</h2>${bloc('autres')}` : ''}${suite}`;
+    else box.innerHTML = `${solutions || `<h2>${!res.jours.length ? 'Aucun créneau exact' : res.parKine && c.nb > 1 ? 'Aucun créneau régulier complet : jour par jour' : 'Horaires libres'}</h2>${c.nb === 1 && res.parKine ? blocKine('jours') : bloc('jours')}${res.autres.length ? `<h2>Autres possibilités</h2>${bloc('autres')}` : ''}`}${suite}`;
     $$('[data-x]', box).forEach((b) => b.onclick = () => {
       const x = lire(b.dataset.x), i = res.simple ? 0 : x.i, avant = choix.get(i);
       if (avant && avant.cle === b.dataset.x) choix.delete(i); else choix.set(i, { cle: b.dataset.x, x });
       pied();
     });
+    $$('[data-sol]', box).forEach((b) => b.onclick = () => { const [g, i] = b.dataset.sol.split('|'), deja = b.classList.contains('on'); choix = new Map(deja ? [] : res.solutions[g].l[i].map((x) => [x.i, { cle: '', sol: b.dataset.sol, x }])); pied(); });
     $$('[data-tous]', box).forEach((b) => b.onclick = () => { ouverts.add(b.dataset.tous); dessiner(); });
     $('#cSuiv').onclick = () => { $('#cDe').value = isoPlus(c.de, 7); $('#cDe').onchange(); };
     pied();
@@ -1815,6 +1924,7 @@ async function ecranCreneaux(pre) {
   const pied = () => {
     const l = [...choix.values()], cles = l.map((y) => y.cle), p = $('#cPied');
     $$('#cRes [data-x]').forEach((b) => { const on = cles.includes(b.dataset.x); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    $$('#cRes [data-sol]').forEach((b) => { const on = l.length > 0 && l.every((y) => y.sol === b.dataset.sol) && l.length === c.nb; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     p.hidden = !l.length;
     if (!l.length) return;
     const partiels = l.filter(({ x }) => x.n < x.t), reste = c.nb - l.length;
@@ -1860,7 +1970,7 @@ async function ecranCreneaux(pre) {
     $('#cSem').onchange = (ev) => { c.semaines = Number(ev.target.value); relancer(); };
   }
   $('#cDe').onchange = () => { const v = $('#cDe').value; c.de = v > g.today ? v : g.today; $('#cDe').value = c.de; relancer(); };
-  jours(); horaire(); chercher();
+  vues(); jours(); horaire(); chercher();
 }
 
 // Nouveau rendez-vous ou modification (pre : valeurs de départ)

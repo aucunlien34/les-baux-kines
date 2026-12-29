@@ -40,7 +40,7 @@ final class Api {
         java.util.LinkedHashSet<String> l = new java.util.LinkedHashSet<>();
         String tete = Config.adresses(c).split(",")[0].trim();
         if (!tete.isEmpty()) l.add(tete);
-        for (String h : liste.split(",")) if (h.trim().matches("[A-Za-z0-9.-]+:\\d{2,5}") && l.size() < 12) l.add(h.trim());
+        for (String h : liste.split(",")) if (h.contains(":") && Config.adresseLocale(h) && l.size() < 12) l.add(h.trim());
         String v = String.join(",", l);
         if (!v.equals(Config.adresses(c))) Config.setAdresses(c, v);
     }

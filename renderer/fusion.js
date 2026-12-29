@@ -69,7 +69,7 @@ function fuComparer(a, b) {
   if (naiss && domCle(a.prenom) === domCle(b.prenom)) { r[0] = 'même prénom'; return dire(tel || mail ? 2 : 1); }
   return null;
 }
-// [{ a, b, force, raisons }], les plus sûrs d'abord
+// [{ a, b, force, raisons }], par ordre alphabétique du nom ; dans une paire aussi
 function fuDoublons() {
   if (AGX.doublons) return AGX.doublons;
   const l = AG.patients.filter((p) => p.nom && !fuInitiale(p)), groupes = new Map(), vus = new Set(), out = [];
@@ -87,9 +87,9 @@ function fuDoublons() {
     if (a === b || vus.has(k)) continue;
     vus.add(k);
     const c = fuDistincts(a, b) ? null : fuComparer(a, b);
-    if (c) out.push({ a, b, ...c });
+    if (c) out.push({ ...(agParNom(a, b) <= 0 ? { a, b } : { a: b, b: a }), ...c });
   }
-  return (AGX.doublons = out.sort((x, y) => y.force - x.force || agParNom(x.a, y.a)));
+  return (AGX.doublons = out.sort((x, y) => agParNom(x.a, y.a) || agParNom(x.b, y.b) || y.force - x.force));
 }
 
 // ---------------- Ce que devient la fiche ----------------
@@ -240,7 +240,7 @@ function fuCandidats(p) {
 }
 function ouvrirDoublons(onglet = '', premier = null) {
   if (!onglet) onglet = !fuDoublons().length && hoSuspects().length ? 'homonymes' : 'doublons';
-  const deux = [premier ? premier.id : '', ''], aRapprocher = () => AG.patients.filter(fuInitiale).sort((a, b) => norm(a.prenom).localeCompare(norm(b.prenom)));
+  const deux = [premier ? premier.id : '', ''], aRapprocher = () => AG.patients.filter(fuInitiale).sort(agParNom);
   let courant = onglet;
   const m = modal({
     title: 'Doublons de patients', wide: 'xl', lieu: (o) => ouvrirDoublons(o || courant),
@@ -252,8 +252,8 @@ function ouvrirDoublons(onglet = '', premier = null) {
   const suite = () => { if (!el.isConnected) return; dessiner(courant); $('[data-rgnb="doublons"]', el).textContent = fuDoublons().length || ''; $('[data-rgnb="homonymes"]', el).textContent = hoSuspects().length || ''; };
   const dessiner = (id) => {
     if (id === 'doublons') {
-      const l = fuDoublons(), vus = l.slice(0, 100);
-      $('#fuListe', el).innerHTML = l.length ? vus.map((d, i) => `<div class="fu-l">${fiche(d.a)}${fiche(d.b)}<div class="fu-r"><span class="fu-tag f${d.force}">${['', 'À vérifier', 'Probable', 'Presque sûr'][d.force]}</span><span class="muted small">${esc(d.raisons.join(', '))}</span></div><div class="fu-b"><button type="button" class="btn sm primary" data-fuo="${i}">Fusionner…</button><button type="button" class="btn sm" data-fun="${i}">Pas un doublon</button></div></div>`).join('') + (l.length > 100 ? `<p class="muted small">${l.length - 100} autres ensuite.</p>` : '') : '<div class="empty-state">Aucun doublon trouvé.</div>';
+      const l = fuDoublons(), vus = l.slice(0, 300);
+      $('#fuListe', el).innerHTML = l.length ? vus.map((d, i) => `<div class="fu-l">${fiche(d.a)}${fiche(d.b)}<div class="fu-r"><span class="fu-tag f${d.force}">${['', 'À vérifier', 'Probable', 'Presque sûr'][d.force]}</span><span class="muted small">${esc(d.raisons.join(', '))}</span></div><div class="fu-b"><button type="button" class="btn sm primary" data-fuo="${i}">Fusionner…</button><button type="button" class="btn sm" data-fun="${i}">Pas un doublon</button></div></div>`).join('') + (l.length > 300 ? `<p class="muted small">${l.length - 300} autres ensuite.</p>` : '') : '<div class="empty-state">Aucun doublon trouvé.</div>';
       $$('[data-fuo]', el).forEach((b) => b.onclick = () => { const d = vus[Number(b.dataset.fuo)]; fuOuvrir(d.a, d.b, suite); });
       $$('[data-fun]', el).forEach((b) => b.onclick = async () => { const d = vus[Number(b.dataset.fun)], p = agPatient(d.a.id); p.distincts = [...(p.distincts || []), d.b.id]; p.maj = agNow(); await agEnregistrer(); suite(); });
     } else if (id === 'homonymes') {

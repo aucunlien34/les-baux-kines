@@ -11,7 +11,7 @@ $vcs = Join-Path $base 'Version.cs'
 $refs = 'System', 'System.Core', 'System.Drawing', 'System.Windows.Forms', 'System.Web.Extensions', 'System.Security', 'System.IO.Compression', 'System.IO.Compression.FileSystem' | ForEach-Object { "/r:$_.dll" }
 # icon.ico est créée par host/build.ps1 : absente d'un dépôt fraîchement cloné
 $icone = if (Test-Path "$h\icon.ico") { "/win32icon:$h\icon.ico" } else { @() }
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" $icone "/win32manifest:$h\app.manifest" $refs "/r:$lib\Microsoft.Web.WebView2.Core.dll" "/r:$lib\Microsoft.Web.WebView2.WinForms.dll" "$h\Program.cs" "$h\Reseau.cs" "$h\Mobile.cs" "$h\Mdns.cs" $vcs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /define:ESSAI /target:winexe /platform:x64 /optimize+ /codepage:65001 "/out:$exe" $icone "/win32manifest:$h\app.manifest" $refs "/r:$lib\Microsoft.Web.WebView2.Core.dll" "/r:$lib\Microsoft.Web.WebView2.WinForms.dll" "$h\Program.cs" "$h\Reseau.cs" "$h\Mobile.cs" "$h\Mdns.cs" $vcs
 if ($LASTEXITCODE -ne 0) { throw 'compilation' }
 Copy-Item "$h\App.config" "$exe.config"
 Copy-Item "$lib\Microsoft.Web.WebView2.Core.dll", "$lib\Microsoft.Web.WebView2.WinForms.dll", "$lib\WebView2Loader.dll" $out

@@ -17,7 +17,7 @@ await ok("[...document.querySelectorAll('table.list th')].map(t=>t.textContent).
 await ok("[...document.querySelectorAll('tr.sans-contact')].map(t=>t.dataset.pat).sort().join()==='d1,d2,f1'", 'sans aucun contact : ligne rouge pâle');
 await ok("fuDoublons().map(d=>[d.a.id,d.b.id].sort().join('+')+d.force).sort().join()==='a1+a22,b1+b22,d1+d21'||fuDoublons().map(d=>d.a.id+d.b.id+d.force).join()", 'doublons : même nom et téléphone proche, frères et sœurs écartés');
 await ok("$('[data-doublons] .nav-nb').textContent==='3'", 'nombre sur le bouton « Doublons »');
-await clic('[data-doublons]'); await sleep(500); await shot('02-doublons'); await ok("$$('#fuListe .fu-l').length===3", 'fenêtre : trois paires'); await sansDebord();
+await clic('[data-doublons]'); await sleep(500); await shot('02-doublons'); await ok("$$('#fuListe .fu-l').length===3", 'fenêtre : trois paires'); await ok("fuDoublons().map(d=>d.a.nom+'/'+d.b.nom).join()==='DUVAL/DUVAL,MARTINES/MARTINEZ,PETIT/PETIT'||fuDoublons().map(d=>d.a.nom+'/'+d.b.nom).join()", 'par ordre alphabétique du nom'); await sansDebord();
 await ev("$$('#fuListe .fu-l').find(l=>/PETIT/.test(l.innerText)).querySelector('[data-fun]').click()"); await sleep(500); await ok("$$('#fuListe .fu-l').length===2&&fuDoublons().length===2", '« Pas un doublon » : ne revient pas');
 await ev("$$('#fuListe .fu-l').find(l=>/DUVAL/.test(l.innerText)).querySelector('[data-fuo]').click()"); await sleep(500); await shot('03-fusion');
 await ok("/SMS reçu/.test($('[data-fuc=\"tel\"]').selectedOptions[0].text)&&/39 98 01 02/.test($('[data-fuc=\"tel\"]').selectedOptions[0].text)", 'téléphone proposé : le dernier SMS reçu');

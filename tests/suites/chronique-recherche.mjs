@@ -2,6 +2,7 @@ const { ev, shot, v, sleep, clic, bilan } = await import('../harnais.mjs');
 const ok = async (e, t) => { const x = await ev(e); v(x === true || JSON.stringify(x), t); };
 // Un horaire dans chacun des n premiers jours proposés, puis « Ajouter »
 const choisirJours = async (n) => { for (let i = 0; i < n; i++) { await ev(`document.querySelectorAll('#clRes .cr-jour')[${i}].querySelector('.cr-h').click()`); await sleep(200); } await clic('[data-crok]'); await sleep(500); };
+await ev("crVue('jour')"); // cet essai lit l'affichage jour par jour
 await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.absences=[];const [A,B]=AG.patients;AG.rdv.push({id:'c1',praticienId:'k-hebrard',patientId:B.id,date:'2027-02-16',heure:'10:00',duree:30,materiels:[],motif:'',note:'',type:'',statut:'',maj:agNow()});agIndex();await agEnregistrer();go('agenda');AGV.onglet='agenda';AGV.vue='cabinet';AGV.date='2027-02-02';render();ouvrirRdv({praticienId:'k-hebrard',date:'2027-02-02',heure:'10:00',patientId:A.id})})()`); await sleep(600);
 await ev(`(()=>{const e=document.querySelector('#rdvSem');e.value='3';e.dispatchEvent(new Event('change'))})()`); await sleep(300);
 await clic('[data-placer="2027-02-16"]'); await sleep(600);

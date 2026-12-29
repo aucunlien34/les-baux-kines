@@ -2328,7 +2328,7 @@ async function checkForUpdate(manual) {
   }
   S.update = r;
   if (!r.available) {
-    if (manual) toast(`Vous avez la dernière version (${r.current}).`, 'ok');
+    if (manual) toast(r.enAttente ? `La version ${r.latest} est en cours de publication : réessayez dans quelques minutes.` : `Vous avez la dernière version (${r.current}).`, 'ok');
     $('#updateBar').innerHTML = '';
     return r;
   }

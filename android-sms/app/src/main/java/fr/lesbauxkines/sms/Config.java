@@ -18,6 +18,19 @@ final class Config {
     /** Adresses du PC (« hôte:port »), séparées par des virgules ; la dernière qui a répondu en premier. */
     static String adresses(Context c) { return prefs(c).getString("pc", ""); }
     static void setAdresses(Context c, String v) { prefs(c).edit().putString("pc", v == null ? "" : v.trim()).apply(); }
+    /** Adresse d'un PC du cabinet : réseau local, Tailscale, ou nom sans domaine Internet. Jamais un serveur d'Internet. */
+    static boolean adresseLocale(String h) {
+        String x = h == null ? "" : h.trim();
+        return x.matches("(10\\.\\d{1,3}|192\\.168|172\\.(1[6-9]|2\\d|3[01])|100\\.(6[4-9]|[7-9]\\d|1[01]\\d|12[0-7]))\\.\\d{1,3}\\.\\d{1,3}(:\\d{2,5})?")
+                || x.matches("(?i)(?=[a-z0-9-]*[a-z])[a-z0-9-]+(\\.local)?(:\\d{2,5})?") && !x.toLowerCase(java.util.Locale.ROOT).startsWith("localhost");
+    }
+    /** Seulement les adresses acceptées, port compris. */
+    static String adressesLocales(String liste) {
+        StringBuilder b = new StringBuilder();
+        for (String h : (liste == null ? "" : liste).split(",")) if (adresseLocale(h)) b.append(b.length() > 0 ? "," : "").append(h.trim()).append(h.contains(":") ? "" : ":47812");
+        return b.toString();
+    }
+
     static String token(Context c) { return prefs(c).getString("token", ""); }
     static void setToken(Context c, String v) { prefs(c).edit().putString("token", v == null ? "" : v).apply(); }
     static boolean actif(Context c) { return prefs(c).getBoolean("actif", true); }

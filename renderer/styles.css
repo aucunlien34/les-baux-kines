@@ -1223,6 +1223,7 @@ body.sombre .rdv-fiche-ok { color: #7fd6a6; }
 .cr-jour { display: grid; grid-template-columns: 104px 1fr; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .cr-jour + .cr-jour { margin-top: 8px; }
 .cr-jour + h3 { margin-top: 18px; }
+.cr-par-kine { border-left: 5px solid var(--c); }
 .cr-jour-t { display: flex; flex-direction: column; padding-top: 4px; }
 .cr-jour-k { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cr-k { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: flex-start; }
@@ -1520,3 +1521,43 @@ table.list.fu-table { min-width: 0; margin-bottom: 12px; }
 .ho-r { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 280px); gap: 12px; align-items: center; padding: 5px 12px 5px 8px; border-left: 6px solid var(--h); border-top: 1px solid var(--line); }
 .ho-r.annule > span:first-child { text-decoration: line-through; opacity: .7; }
 .ho-k select, .ho-r select { width: 100%; }
+
+/* ---------- 2.31.0 : planning plus contrasté. Fond teinté, rendez-vous clairs (dans les deux thèmes), case entière à la couleur du matériel ---------- */
+.ag-col { background: #e7e0d3; }
+.ag-l.q0 { border-top-color: #9c8f7b; }
+.ag-l.q2 { border-top-color: #b9ac98; }
+.ag-l.q1, .ag-l.q3 { border-top-color: #c9bda9; }
+.ag-off { background: repeating-linear-gradient(-45deg, #bdb2a1, #bdb2a1 7px, #b1a593 7px, #b1a593 14px); }
+.ag-ev { background: #fff; border-color: #8f8371; border-left-color: var(--c); }
+.ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 48%, #fff); border-color: color-mix(in srgb, var(--m) 80%, #000); border-left-color: var(--c); border-right-color: var(--m); color: #1b1815; }
+.ag-ev.avec-mat .ag-ev-h, .ag-ev.avec-mat .ag-ev-m { color: #1b1815; }
+.ag-ev.st-absent, .ag-ev.avec-mat.st-absent { background: #f8d9d5; }
+.ag-ev.st-excuse, .ag-ev.avec-mat.st-excuse { background: #efeae1; color: #6b645b; }
+.ag-ev.st-perso { background: repeating-linear-gradient(-45deg, #f4f1ec, #f4f1ec 5px, #e2dbd0 5px, #e2dbd0 10px); border-color: #a89d8c; }
+.ag-grp { background: color-mix(in srgb, var(--m) 30%, #fff); }
+body.sombre .ag-col { background: #53636a; }
+body.sombre .ag-col.absent { background: repeating-linear-gradient(-45deg, #5c3a36, #5c3a36 6px, #45383a 6px, #45383a 12px); }
+body.sombre .ag-off { background: repeating-linear-gradient(-45deg, #22292c, #22292c 7px, #2b3336 7px, #2b3336 14px); }
+body.sombre .ag-l.q0 { border-top-color: #98a7ad; }
+body.sombre .ag-l.q2 { border-top-color: #7b8b92; }
+body.sombre .ag-l.q1, body.sombre .ag-l.q3 { border-top-color: #6c7c83; }
+body.sombre .ag-ev { background: #dbe3e5; border-color: #f4f7f8; border-left-color: var(--c); color: #14191b; }
+body.sombre .ag-ev-h { color: color-mix(in srgb, var(--c) 45%, #000); }
+body.sombre .ag-ev-m { color: #3b4448; }
+body.sombre .ag-ev .ag-chro { color: #1c4d50; }
+body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 58%, #fff); border-color: color-mix(in srgb, var(--m) 30%, #fff); border-left-color: var(--c); border-right-color: var(--m); color: #0d0f10; }
+body.sombre .ag-ev.avec-mat .ag-ev-h, body.sombre .ag-ev.avec-mat .ag-ev-m, body.sombre .ag-ev.avec-mat .ag-chro { color: #0d0f10; }
+body.sombre .ag-ev.st-absent, body.sombre .ag-ev.avec-mat.st-absent { background: #f0bcb4; color: #4b1009; }
+body.sombre .ag-ev.st-excuse, body.sombre .ag-ev.avec-mat.st-excuse { background: #a3afb3; color: #333c40; }
+body.sombre .ag-ev.st-perso { background: repeating-linear-gradient(-45deg, #aab5b9, #aab5b9 5px, #9ba7ab 5px, #9ba7ab 10px); border-color: #c9d2d5; color: #14191b; }
+body.sombre .ag-ev.st-perso .ag-ev-h { color: #14191b; }
+body.sombre .ag-grp { background: color-mix(in srgb, var(--m) 45%, #2b3437); }
+body.sombre .ag-prevu { background: rgba(16, 66, 120, .88); }
+/* Mises en évidence : mêmes teintes claires dans les deux thèmes, au-dessus du matériel */
+.ag-ev.du-patient, body.sombre .ag-ev.du-patient { background: #ffd08a; border-color: #e07b00; color: #4a2600; }
+.ag-ev.du-patient .ag-ev-h, .ag-ev.du-patient .ag-ev-m, body.sombre .ag-ev.du-patient .ag-ev-h, body.sombre .ag-ev.du-patient .ag-ev-m { color: #6b3a00; }
+.ag-ev.surligne, body.sombre .ag-ev.surligne { background: #b9dbff; border-color: #1673d1; color: #0c2c50; }
+.ag-ev.surligne .ag-ev-h, .ag-ev.surligne .ag-ev-m, body.sombre .ag-ev.surligne .ag-ev-h, body.sombre .ag-ev.surligne .ag-ev-m { color: #0c2c50; }
+.ag-ev.doublon, body.sombre .ag-ev.doublon { background: #ffc4bc; border-color: #cf2a1b; color: #5c0f07; }
+.ag-ev.doublon .ag-ev-h, .ag-ev.doublon .ag-ev-m, body.sombre .ag-ev.doublon .ag-ev-h, body.sombre .ag-ev.doublon .ag-ev-m { color: #7d170c; }
+.cr-vue { margin-top: 14px; }

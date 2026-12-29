@@ -2,6 +2,7 @@ const { ev, shot, v, sleep, clic, bilan } = await import('../harnais.mjs');
 const ok = async (e, t) => { const x = await ev(e); v(x === true || JSON.stringify(x), t); };
 const met = async (s, x) => { await ev("(()=>{const e=document.querySelector(" + JSON.stringify(s) + ");e.value=" + JSON.stringify(x) + ";e.dispatchEvent(new Event('change',{bubbles:true}))})()"); await sleep(700); };
 // 3 kinés : K0 rempli à plus de 100 % (piscine), K1 à moitié, K2 presque vide ; rendez-vous au-delà de 14 jours ignorés
+await ev("crVue('jour')"); // cet essai lit l'affichage jour par jour
 await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.absences=[];S.data.contrats=[];window.K=agPraticiens().map(t=>t.id);let n=0;const aj=(t,d,h,o)=>AG.rdv.push({id:'x'+(n++),praticienId:t,patientId:AG.patients[5+n%100].id,date:d,heure:h,duree:30,statut:'',materiels:[],motif:'',...o});
 for(let i=0;i<14;i++){const d=D.addDays(D.today(),i);if(!agOuvert(d))continue;for(const [a,b] of agPlages(K[0],d))for(let m=a;m+30<=b;m+=30){if(m<17*60)for(let j=0;j<2;j++)aj(K[0],d,agHm(m));if(m<13*60)aj(K[1],d,agHm(m))}aj(K[2],d,'09:00');aj(K[2],d,'08:00',{statut:'annule'})}
 for(let i=20;i<60;i++){const d=D.addDays(D.today(),i);if(agOuvert(d))aj(K[2],d,'08:00')}
@@ -17,7 +18,7 @@ await ev("[...document.querySelectorAll('[data-clp].on')].filter(b=>b.dataset.cl
 await met('#clNb', '2'); await met('#clSem', '4');
 await ok("(()=>{const l=[...document.querySelectorAll('#clRes .cr-jour')].map(j=>[...j.querySelectorAll('.cr-k-n')].map(x=>x.innerText.trim()));const o=[2,1,0].map(i=>nomCourt(P.get(K[i])));return l.length>0&&l.every(x=>{const n=x.map(y=>o.findIndex(z=>y.startsWith(z)));return n.every((y,i)=>!i||y>n[i-1])})&&l.some(x=>x.length===3)||JSON.stringify(l)})()", 'jour par jour : du moins au plus rempli');
 await ok("!/%|rempli/i.test(document.querySelector('#clRes').innerText)", 'taux jamais affiché'); await ev("document.querySelector('#clRes').scrollIntoView()"); await shot('01-taux');
-await met('#clNb', '1'); await met('#clSem', '1'); await ok("(()=>{const j=document.querySelector('.ag-cl-jour');const l=[...new Set([...j.querySelectorAll('[data-cl]')].map(b=>b.dataset.cl.split('|')[1]))];return l.join()===[K[2],K[1],K[0]].join()||l.join()})()", 'une séance : même ordre'); await shot('02-une-seance');
+await met('#clNb', '1'); await met('#clSem', '1'); await ok("(()=>{const l=[...new Set([...document.querySelectorAll('#clRes [data-cl]')].map(b=>b.dataset.cl.split('|')[1]))];return l.join()===[K[2],K[1],K[0]].join()||l.join()})()", 'une séance : même ordre'); await shot('02-une-seance');
 await ok("(()=>{const b=[...document.querySelectorAll('[data-clp]')].slice(1).map(e=>norm(e.innerText));return b.join()===[...b].sort((a,c)=>a.localeCompare(c)).join()})()", 'boutons : toujours alphabétiques');
 await ok("(()=>{const r=crChercher({...crCriteres({patientId:AG.patients[0].id}),prats:K.slice(0,3),nb:2,semaines:4,de:D.addDays(D.today(),30)});return r.exact.length>0&&r.exact[0].l.every(x=>x.prat===K[2])})()", 'solutions combinées : le moins rempli d’abord');
 // le taux passe en dernier : début des soins, puis disponibilité

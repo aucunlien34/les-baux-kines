@@ -33,7 +33,7 @@ const hoVerifie = (p) => { const e = hoEtat(p); p.icalOk = { kines: e.kines, niv
 // [{ p, raisons, niveau }], les plus douteux d'abord
 function hoSuspects() {
   if (AGX.homonymes) return AGX.homonymes;
-  return (AGX.homonymes = AG.patients.filter(hoSuivie).map((p) => ({ p, ...hoEtat(p) })).filter((x) => x.raisons.length).sort((a, b) => b.niveau - a.niveau || b.kines.length - a.kines.length || agParNom(a.p, b.p)));
+  return (AGX.homonymes = AG.patients.filter(hoSuivie).map((p) => ({ p, ...hoEtat(p) })).filter((x) => x.raisons.length).sort((a, b) => agParNom(a.p, b.p) || b.niveau - a.niveau));
 }
 const hoSuspect = (p) => hoSuspects().find((x) => x.p === p) || null;
 // Fiche d'un nouveau rendez-vous du calendrier ; null : nom encore inconnu

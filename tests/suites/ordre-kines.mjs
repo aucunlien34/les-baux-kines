@@ -2,6 +2,7 @@ const { ev, shot, v, sleep, bilan } = await import('../harnais.mjs');
 const ok = async (e, t) => { const x = await ev(e); v(x === true || JSON.stringify(x), t); };
 const met = async (s, x) => { await ev("(()=>{const e=document.querySelector(" + JSON.stringify(s) + ");e.value=" + JSON.stringify(x) + ";e.dispatchEvent(new Event('change',{bubbles:true}))})()"); await sleep(700); };
 // K0 le plus rempli … K3 vide. Patient 0 : a vu K1 il y a 60 jours, K0 il y a 10 jours ; K2 annulé hier ; K3 jamais.
+await ev("crVue('jour')"); // cet essai lit l'affichage jour par jour
 await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.absences=[];S.data.contrats=[];window.K=agPraticiens().map(t=>t.id);window.PA=AG.patients[0].id;let n=0;
 window.aj=(t,d,h,o)=>AG.rdv.push({id:'x'+(n++),praticienId:t,patientId:AG.patients[5+n%100].id,date:d,heure:h,duree:30,statut:'',materiels:[],motif:'',...o});
 for(let i=0;i<14;i++){const d=D.addDays(D.today(),i);if(!agOuvert(d))continue;[6,4,2].forEach((q,k)=>{for(let j=0;j<q;j++)aj(K[k],d,agHm(480+30*j))})}
