@@ -285,7 +285,7 @@ function crJours(c) {
 }
 
 // Le moins de kinés possible (2.32.0) : kinés qui, à k, ont assez de jours libres pour toutes les séances de la semaine.
-// jours : ceux de crJours ; → [{ nb: k, l: [[id des kinés]] }], du plus petit k possible à 3. Les horaires se choisissent ensuite, jour par jour
+// jours : ceux de crJours ; → [{ nb: k, l: [[id des kinés]], plus: [les associations suivantes] }], du plus petit k possible à 3. Les horaires se choisissent ensuite, jour par jour
 const CR_KINES = 3;
 // Horaire bloqué quelques semaines seulement (au plus une sur trois) : ces dates se déplacent ensuite sur le planning
 const crTient = (x) => crNbSem(x) - crNbLibre(x) <= Math.floor(crNbSem(x) / 3);
@@ -298,12 +298,12 @@ function crGroupes(jours, nb) {
   const ids = [...K.keys()].sort((a, b) => K.get(a).rang - K.get(b).rang);
   const cout = (g) => { const m = new Map(); for (const t of g) for (const [i, n] of K.get(t).j) m.set(i, Math.min(m.has(i) ? m.get(i) : Infinity, n)); return m.size < nb ? Infinity : [...m.values()].sort((a, b) => a - b).slice(0, nb).reduce((s, n) => s + n, 0); };
   const groupes = (k, de = 0) => (k ? ids.slice(de).flatMap((t, i) => groupes(k - 1, de + i + 1).map((g) => [t, ...g])) : [[]]);
-  // Un kiné de trop dans le groupe (les autres suffisent) : après les groupes où chacun est nécessaire
-  const trop = (g) => (g.length > 1 && g.some((t) => cout(g.filter((y) => y !== t)) < Infinity) ? 1 : 0), rangs = (g) => g.reduce((s, t) => s + K.get(t).rang, 0);
+  // D'abord les groupes libres toutes les semaines ; à égalité, ceux où chacun est nécessaire, puis ceux où chacun a le plus de jours libres toutes les semaines
+  const trop = (g) => (g.length > 1 && g.some((t) => cout(g.filter((y) => y !== t)) < Infinity) ? 1 : 0), rangs = (g) => g.reduce((s, t) => s + K.get(t).rang, 0), pleins = (g) => Math.min(...g.map((t) => [...K.get(t).j.values()].filter((n) => !n).length));
   for (let k = 1; k <= Math.min(CR_KINES, nb, ids.length); k++) {
-    const l = groupes(k).map((g) => ({ g, n: cout(g) })).filter((x) => x.n < Infinity).map((x) => ({ ...x, t: trop(x.g), r: rangs(x.g) })).sort((a, b) => a.t - b.t || a.n - b.n || a.r - b.r);
+    const l = groupes(k).map((g) => ({ g, n: cout(g) })).filter((x) => x.n < Infinity).map((x) => { const t = trop(x.g); return { ...x, t, u: t ? pleins(x.g) : 0, r: rangs(x.g) }; }).sort((a, b) => a.n - b.n || a.t - b.t || b.u - a.u || a.r - b.r);
     // ideal : les premiers de la liste, quand un seul kiné assure toutes les séances toutes les semaines
-    if (l.length) res.push({ nb: k, l: (k === 1 ? l : l.slice(0, 5)).map((x) => x.g), ideal: k === 1 ? l.filter((x) => !x.n).length : 0 });
+    if (l.length) res.push({ nb: k, l: (k === 1 ? l : l.slice(0, 5)).map((x) => x.g), plus: k === 1 ? [] : l.slice(5).map((x) => x.g), ideal: k === 1 ? l.filter((x) => !x.n).length : 0 });
   }
   return res;
 }
@@ -469,7 +469,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
   };
   const prendre = (slots) => choisir(slots.sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)));
   // --- Horaires jour par jour : un horaire par jour, chacun choisi séparément
-  let choix = new Map(), deplies = new Set(), groupe = '', niveau = 1; // choix : n° du jour → créneau ; groupe : carte (kinés) où l'on choisit ; niveau : rubriques montrées (1 kiné, puis 2…)
+  let choix = new Map(), deplies = new Set(), groupe = '', niveau = 1, enPlus = {}; // enPlus : associations montrées au-delà des premières ; choix : n° du jour → créneau ; groupe : carte (kinés) où l'on choisit ; niveau : rubriques montrées (1 kiné, puis 2…)
   const nbLibre = crNbLibre, nbSem = crNbSem, detail = (x) => x.bloque.map((y) => `${jourMois(y.date)} : ${y.raison}`).join(' ; ');
   const puce = (x, cle, g = '') => { const n = nbLibre(x), t = nbSem(x); return `<button type="button" class="chip cr-h ${n < t ? 'partiel' : t > 1 ? 'plein' : ''}" data-crh="${cle}" data-crg="${g}" aria-pressed="false" title="${esc(n < t ? `Libre ${n} semaine${n > 1 ? 's' : ''} sur ${t}. ${detail(x)}` : t > 1 ? 'Libre toutes les semaines' : 'Libre')}">${esc(hTxt(agHm(x.m)))}${n < t ? ` <small>${n}/${t} sem.</small>` : ''}</button>`; };
   const blocJours = (l, g) => l.map((j, a) => `<div class="cr-jour"><div class="cr-jour-t"><b>${esc(capitaliser(c.semaines === 1 ? D.dayShort(j.date) : JOURS[j.dow]))}</b>${c.semaines > 1 ? `<span class="muted small">dès le ${esc(jourMois(j.kines.flatMap((k) => k.tous.map((x) => x.dates[0])).sort()[0]))}</span>` : ''}</div>
@@ -484,7 +484,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
     return `<div class="cr-jour cr-par-kine ${ideal ? 'ideal' : ''}" data-crcarte="${g}" style="--c:${couleurTitulaire(ids[0])}"><div class="cr-jour-t"><b>${ids.map((t) => esc(nomCourt(P.get(t)))).join(' + ')}</b>${ideal ? `<span class="cr-ideal" title="${c.semaines > 1 ? 'Toutes les séances, toutes les semaines' : 'Toutes les séances'}">✓ Solution idéale</span>` : ''}</div><div class="cr-jour-k">${ids.map((t) => (ids.length > 1 ? `<div class="cr-g-k"><i class="pl-dot" style="--c:${couleurTitulaire(t)}"></i>${esc(nomCourt(P.get(t)))}</div>` : '') + lignes(t)).join('')}</div></div>`; };
   let reste0 = 1;
   const blocGroupes = (res) => { const l = res.groupes.slice(0, niveau), suite = res.groupes[niveau];
-    return l.map((s) => `<h3>${crTitreNb(s.nb)}</h3>${s.l.map((ids, i) => blocGroupe(res.jours, ids, `${s.nb}-${i}`, i < s.ideal)).join('')}`).join('') + (suite ? `<button type="button" class="link-btn" data-crplus>Voir aussi avec ${suite.nb} kinés</button>` : ''); };
+    return l.map((s) => `<h3>${crTitreNb(s.nb)}</h3>${[...s.l, ...s.plus.slice(0, enPlus[s.nb] || 0)].map((ids, i) => blocGroupe(res.jours, ids, `${s.nb}-${i}`, i < s.ideal)).join('')}${s.plus.length > (enPlus[s.nb] || 0) ? `<button type="button" class="link-btn" data-crautres="${s.nb}">Voir les autres associations (${s.plus.length - (enPlus[s.nb] || 0)})</button>` : ''}`).join('') + (suite ? `<button type="button" class="link-btn" data-crplus>Voir aussi avec ${suite.nb} kinés</button>` : ''); };
   const dessinerJours = (box, res, reste) => {
     const lire = (cle) => { const [g, a, b, n] = cle.split('|'); return res[g][Number(a)].kines[Number(b)].tous[Number(n)]; };
     // Par kiné : ceux qui suffisent, avec leurs jours et leurs heures ; à défaut, les jours un par un
@@ -505,6 +505,7 @@ function crPanneau(el, c, { dep = null, choisir }) {
       $$('[data-crx]', barre).forEach((b) => b.onclick = () => { choix.delete(Number(b.dataset.crx)); maj(); });
       $('[data-crok]', barre).onclick = () => prendre(l.flatMap((x) => crSeances(x, true)));
     };
+    $$('[data-crautres]', box).forEach((b) => b.onclick = () => { enPlus[b.dataset.crautres] = (enPlus[b.dataset.crautres] || 0) + 10; dessinerJours(box, res, reste); });
     if ($('[data-crplus]', box)) $('[data-crplus]', box).onclick = () => { niveau++; dessinerJours(box, res, reste); };
     $$('[data-crh]', box).forEach((b) => b.onclick = () => { const x = lire(b.dataset.crh); if (b.dataset.crg !== groupe) { choix = new Map(); groupe = b.dataset.crg; } if (choix.get(x.i) === x) choix.delete(x.i); else choix.set(x.i, x); maj(); });
     $$('[data-crtous]', box).forEach((b) => b.onclick = () => { deplies.add(b.dataset.crtous); dessinerJours(box, res, reste); });

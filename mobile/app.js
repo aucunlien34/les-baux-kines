@@ -1882,7 +1882,7 @@ async function ecranCreneaux(pre) {
   $$('[data-v2]').forEach((b) => b.onclick = () => { c.vue = b.dataset.v2; try { localStorage.setItem('lbk-cr-vue', c.vue); } catch {} vues(); relancer(); });
 
   // --- Résultats
-  let tour = 0, att = 0, res = null, choix = new Map(), ouverts = new Set(), groupe = '', niveau = 1;
+  let tour = 0, att = 0, res = null, choix = new Map(), ouverts = new Set(), groupe = '', niveau = 1, enPlus = {};
   const criteres = () => ({ patientId: e.patient ? e.patient.id : '', prats: c.prat ? [c.prat] : [], dispos: [{ jours: c.jours, type: c.type, a: c.a, b: c.b }], nb: c.nb, semaines: c.semaines, duree: c.duree, de: c.de, vue: c.vue, ...(dep ? { sauf: dep.id } : {}) });
   const relancer = () => { clearTimeout(att); att = setTimeout(chercher, 250); choix = new Map(); pied(); $('#cRes').classList.add('attend'); };
   const chercher = async () => {
@@ -1890,7 +1890,7 @@ async function ecranCreneaux(pre) {
     let r;
     try { r = await agApi({ action: 'creneaux', c: criteres() }); } catch (err) { if (n === tour && ici()) { $('#cRes').classList.remove('attend'); $('#cRes').innerHTML = `<div class="notice err">${esc(err.message)}</div><button class="btn large" id="cRe">Réessayer</button>`; $('#cRe').onclick = relancer; } return; }
     if (n !== tour || !ici() || !$('#cRes')) return;
-    res = r; choix = new Map(); ouverts = new Set(); groupe = ''; niveau = 1;
+    res = r; choix = new Map(); ouverts = new Set(); groupe = ''; niveau = 1; enPlus = {};
     dessiner();
   };
   const nomK = (id) => (id === c.prat ? '' : kine(id).nom);
@@ -1904,7 +1904,7 @@ async function ecranCreneaux(pre) {
     const teteK = (id) => (nomK(id) ? `<div class="cr-kn gros" style="--c:${esc(kine(id).couleur)}"><i></i>${esc(kine(id).nom)}</div>` : '');
     const tient = (x) => x.t - x.n <= Math.floor(x.t / 3);
     const carteG = (ids, g, ideal) => `<div class="cr-j ${ideal ? 'ideal' : ''}">${ideal ? '<div class="cr-ideal">✓ Solution idéale</div>' : ''}${ids.map((id) => teteK(id) + res.jours.map((j, a) => j.kines.map((k, b) => { if (k.prat !== id) return ''; const cle = `jours|${a}|${b}`, o = ouverts.has(cle + g), tous = k.l.map((x, i) => [x, i]).filter(([x]) => c.nb === 1 || tient(x)), v = tous.filter(([x]) => o || x.k); return v.length ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${v.map(([x, i]) => puce(`${cle}|${i}`, x, '', g)).join('')}${v.length < tous.length ? `<button class="cr-tous" data-tous="${cle + g}">Tous les horaires</button>` : ''}</div>` : ''; }).join('')).join('')).join('')}</div>`;
-    const G = res.groupes || [], suiteG = G[niveau], solutions = G.slice(0, niveau).map((s) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${s.l.map((ids, i) => carteG(ids, `${s.nb}-${i}`, i < (s.ideal || 0))).join('')}`).join('') + (suiteG ? `<button class="btn large" id="cPlus">Voir aussi avec ${suiteG.nb} kinés</button>` : '');
+    const G = res.groupes || [], suiteG = G[niveau], solutions = G.slice(0, niveau).map((s) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${[...s.l, ...(s.plus || []).slice(0, enPlus[s.nb] || 0)].map((ids, i) => carteG(ids, `${s.nb}-${i}`, i < (s.ideal || 0))).join('')}${(s.plus || []).length > (enPlus[s.nb] || 0) ? `<button class="btn large" data-autres="${s.nb}">Autres associations (${s.plus.length - (enPlus[s.nb] || 0)})</button>` : ''}`).join('') + (suiteG ? `<button class="btn large" id="cPlus">Voir aussi avec ${suiteG.nb} kinés</button>` : '');
     const simpleKine = () => [...new Set(res.jours.map((j) => j.prat))].map((id) => `<div class="cr-j">${teteK(id)}${res.jours.map((j, a) => (j.prat === id ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${j.l.map((x, i) => puce(`s|${a}|${i}`, x)).join('')}</div>` : '')).join('')}</div>`).join('');
     box.classList.remove('attend');
     const suite = `<button class="btn large" id="cSuiv">Une semaine plus tard</button>`;
@@ -1917,6 +1917,7 @@ async function ecranCreneaux(pre) {
       if (avant && avant.cle === b.dataset.x) choix.delete(i); else choix.set(i, { cle: b.dataset.x, x });
       pied();
     });
+    $$('[data-autres]', box).forEach((b) => b.onclick = () => { enPlus[b.dataset.autres] = (enPlus[b.dataset.autres] || 0) + 10; dessiner(); });
     if ($('#cPlus')) $('#cPlus').onclick = () => { niveau++; dessiner(); };
     $$('[data-tous]', box).forEach((b) => b.onclick = () => { ouverts.add(b.dataset.tous); dessiner(); });
     $('#cSuiv').onclick = () => { $('#cDe').value = isoPlus(c.de, 7); $('#cDe').onchange(); };

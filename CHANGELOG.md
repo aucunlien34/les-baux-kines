@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 2.33.1
+
+**Trouver un créneau › Avec 2 kinés** (PC et appli mobile)
+- Les associations **libres toutes les semaines passent en premier**, même si l’un des deux kinés suffirait seul.
+- **« Voir les autres associations »** : plus aucune n’est cachée.
+
 ## 2.33.0
 
 **Partage entre les deux PC** (les deux PC doivent être en 2.33.0)
