@@ -223,7 +223,7 @@ async function ouvrirImportAgenda() {
       AG.rdv.push({ id: 'rv' + uid(), ...champs, patientId: pid, creePar: 'Import', creeLe: now, maj: now, importe: origine, ...(x.statut === 'annule' ? { annuleLe: now } : {}) });
       nR++;
     }
-    await agEnregistrer();
+    await agEnregistrer({ auto: true });
     m.close();
     toast(`Import terminé : ${nP} nouveau${nP > 1 ? 'x' : ''} patient${nP > 1 ? 's' : ''}, ${nR} rendez-vous.`, 'ok', fuDoublons().length ? [['Voir les doublons possibles', () => ouvrirDoublons()]] : [], 15000);
     if (S.view === 'agenda') render(); else go('agenda');

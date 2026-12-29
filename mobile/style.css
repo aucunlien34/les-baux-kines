@@ -412,3 +412,7 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 .pdf-j .pdf-n { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .pdf-j .pdf-n input { width: 22px; height: 22px; margin: 0; }
 .cr-vue { margin: 0 0 10px; }
+/* Solution idéale : un seul kiné, toutes les séances, toutes les semaines */
+.cr-j.ideal { border: 2px solid #1b6b34; }
+.cr-ideal { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border-radius: 99px; background: #1b6b34; color: #fff; font-size: 14px; font-weight: 700; }
+.cr-h button.plein { border: 2px solid #1b6b34; }

@@ -56,13 +56,15 @@ function resumeWhatsApp(liste) {
 
 // À qui est ce téléphone : kiné ou secrétariat, choisi sur le téléphone ou dans Paramètres › Téléphones.
 // t.moi : absent = jamais choisi, '' = retiré sur le PC.
+const TEL_SMS = 'Tel SMS'; // nom du téléphone qui envoie les SMS, reconnu à son appli
+const telNomFiche = (t) => (t.smsVersion ? TEL_SMS : t.name);
 const telFiche = (id) => (S.data.telephones || []).find((t) => t.id === id);
 const telMoi = (t) => (t && t.moi && msgParticipants().find((p) => p.id === t.moi)) || null;
 // Expéditeur d'un document : le kiné à qui est le téléphone, sinon le nom du téléphone
-const telNom = (d) => { const p = telMoi(telFiche(d.telephoneId)); return p ? p.nom : d.telephone || ''; };
+const telNom = (d) => { const t = telFiche(d.telephoneId), p = telMoi(t); return t && t.smsVersion ? TEL_SMS : p ? p.nom : d.telephone || ''; };
 function telQui(d) {
-  const p = telMoi(telFiche(d.telephoneId));
-  return p ? (p.id === 'secretariat' ? 'Secrétariat' : p.court) + ' (téléphone)' : d.telephone ? d.telephone + ' (téléphone)' : 'Téléphone';
+  const t = telFiche(d.telephoneId), p = telMoi(t);
+  return t && t.smsVersion ? TEL_SMS + ' (téléphone)' : p ? (p.id === 'secretariat' ? 'Secrétariat' : p.court) + ' (téléphone)' : d.telephone ? d.telephone + ' (téléphone)' : 'Téléphone';
 }
 async function telDefinirMoi(id, moi) {
   const t = telFiche(id);
@@ -80,7 +82,7 @@ async function telSeRetirer(d) {
   S.data.telephones = S.data.telephones.filter((x) => x.id !== t.id);
   await persist();
   if (S.view === 'parametres') renderTelephones();
-  toast(`Téléphone « ${t.name} » retiré : ${d.raison === 'oubli' ? 'code de verrouillage oublié' : '5 codes de verrouillage faux'}.`, 'err');
+  toast(`Téléphone « ${telNomFiche(t)} » retiré : ${d.raison === 'oubli' ? 'code de verrouillage oublié' : '5 codes de verrouillage faux'}.`, 'err');
   return { ok: true };
 }
 
@@ -175,6 +177,9 @@ window.addEventListener('lbk:mobile:request', async (e) => {
     if (!S.data) throw new Error('L’application du PC démarre : réessayez dans un instant.');
     const d = JSON.parse(data || '{}');
     let r;
+    const attend = d.action === 'attendre'; // attente longue : ne change rien
+    if (!attend) AN.tel++;
+    try {
     if (route === 'etat') r = await etatMobile(d);
     else if (route === 'scan') r = await recevoirScan(d);
     else if (route === 'agenda' && d.action === 'telRetirer') r = await telSeRetirer(d);
@@ -183,6 +188,7 @@ window.addEventListener('lbk:mobile:request', async (e) => {
     else if (route === 'agenda' && d.action === 'attendre') r = await jmAttendre(d);
     else if (route === 'agenda') r = await agendaMobile(d);
     else throw new Error('Requête inconnue.');
+    } finally { if (!attend) AN.tel--; }
     // Version du PC : une appli mobile restée ouverte se recharge après une mise à jour
     if (route === 'agenda' && r && typeof r === 'object' && !Array.isArray(r)) r = { ...r, versionPc: (S.info && S.info.version) || '' };
     await api.lanReply(req, JSON.stringify(r));
@@ -253,8 +259,8 @@ function telephoneSectionHTML() {
       <details class="pm-plus aide"><summary>Comment ça marche ?</summary>
         <p>Le téléphone doit être sur le <b>Wi-Fi du cabinet</b> ou, partout ailleurs, connecté par <b>Tailscale</b> (ci-dessous). Aucun PDF n’est conservé sur le téléphone, et son application se met à jour toute seule avec celle du PC.</p></details>
     </section>
-    <section class="card"><h3>Appli SMS du cabinet <span class="tag grey">Android</span></h3>
-      <p class="muted small pm-intro">Sur le téléphone qui envoie les rappels SMS.</p>
+    <section class="card"><h3>Tel SMS <span class="tag grey">Android</span></h3>
+      <p class="muted small pm-intro">Le téléphone qui envoie les SMS, avec son appli.</p>
       <div class="ts-qr" style="margin-top:0">
         <div class="tel-sms"><button class="btn primary" data-tel-qrsms>Installer ou connecter l’appli SMS…</button>
           <span class="muted small">Version ${esc((S.info && S.info.smsAppli) || '')}</span></div>
@@ -280,8 +286,8 @@ async function renderTelephones() {
   const quand = (s) => (s ? `${D.fr(s.slice(0, 10))} à ${s.slice(11, 16)}` : '');
   const liste = [...(S.data.telephones || [])].sort((a, b) => (b.pairedAt || '').localeCompare(a.pairedAt || ''));
   box.innerHTML = liste.length ? `<div class="table-wrap"><table class="list" style="min-width:0"><tbody>
-      ${liste.map((t) => `<tr><td><span class="tel-moi"><select data-tel-moi="${esc(t.id)}" aria-label="Utilisateur du téléphone ${esc(t.name)}"><option value="">Non identifié</option>${msgParticipants().map((p) => `<option value="${esc(p.id)}" ${(telMoi(t) || {}).id === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></span></td>
-        <td><b>${esc(t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}${t.smsVersion ? `<br>Appli SMS ${esc(t.smsVersion)}${smsAppliEnRetard(t.smsVersion) ? ` : <b style="color:var(--danger)">version ${esc(S.info.smsAppli)} à installer</b>` : ' : à jour'}${t.smsSims ? ' · ' + esc(t.smsSims) : ''}` : ''}</div></td>
+      ${liste.map((t) => `<tr><td>${t.smsVersion ? `<b>${TEL_SMS}</b>` : `<span class="tel-moi"><select data-tel-moi="${esc(t.id)}" aria-label="Utilisateur du téléphone ${esc(telNomFiche(t))}"><option value="">Non identifié</option>${msgParticipants().map((p) => `<option value="${esc(p.id)}" ${(telMoi(t) || {}).id === p.id ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></span>`}</td>
+        <td><b>${esc(t.smsVersion ? 'Envoie les SMS' : t.name)}</b><div class="small muted">Associé le ${esc(quand(t.pairedAt) || '—')}${vu[t.id] ? ' · dernière connexion à ce PC le ' + esc(quand(vu[t.id])) : ''}${t.smsVersion ? `<br>Appli SMS ${esc(t.smsVersion)}${smsAppliEnRetard(t.smsVersion) ? ` : <b style="color:var(--danger)">version ${esc(S.info.smsAppli)} à installer</b>` : ' : à jour'}${t.smsSims ? ' · ' + esc(t.smsSims) : ''}` : ''}</div></td>
         <td style="text-align:right"><button class="btn sm danger" data-tel-del="${esc(t.id)}">Retirer</button></td></tr>`).join('')}
     </tbody></table></div>
     <p class="hint">Ces téléphones sont acceptés par tous les PC associés du cabinet.</p>` : '<div class="muted small">Aucun téléphone associé.</div>';

@@ -13,18 +13,68 @@ const SYNC = {
   COLL: ['personnes', 'contrats', 'absences', 'domiciles', 'contratsArchives', 'telephones'],
   PARTAGES: ['retro', 'rayon', 'faitA', 'departement', 'agenda', 'rappels'], // valeurs par défaut communes au cabinet (et réglages de l'agenda)
   hashes: new Map(),
-  settingsHash: '',
+  plat: new Map(),
   busy: false, again: false, timer: null, lastFocus: 0,
 };
 
 const syncSansMaj = (x) => { const { maj, ...r } = x; return JSON.stringify(r); };
+// Réglages communs, un par un : { chemin: valeur }. Les horaires sont rangés kiné par kiné, les créneaux un à un : changer un réglage
+// sur un PC n'efface jamais ce que l'autre PC vient de changer ailleurs. S.data.settingsMajs : { chemin: date } (gardée aussi pour un réglage retiré)
+const SYNC_LISTES = ['creneaux', 'multiples'];
+const syncTrier = (x) => (Array.isArray(x) ? x.map(syncTrier) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, syncTrier(x[k])])) : x);
+const syncTexte = (x) => JSON.stringify(syncTrier(x));
+function syncPlat(partage) {
+  const o = {};
+  for (const k of SYNC.PARTAGES) {
+    const v = partage && partage[k];
+    if (k !== 'agenda' && k !== 'rappels') { o[k] = v ?? ''; continue; }
+    if (!v || typeof v !== 'object') continue;
+    for (const [a, b] of Object.entries(v)) {
+      if (b === undefined) continue;
+      if (k === 'agenda' && a === 'horaires') for (const [t, h] of Object.entries(b || {})) o['agenda/horaires/' + t] = h;
+      else if (k === 'agenda' && SYNC_LISTES.includes(a) && Array.isArray(b)) for (const x of b) o[`agenda/${a}/${x.id || syncTexte(x)}`] = x;
+      else o[k + '/' + a] = b;
+    }
+  }
+  return o;
+}
+function syncRanger(plat) {
+  const o = {};
+  for (const [p, v] of Object.entries(plat)) {
+    const [k, a, ...r] = p.split('/');
+    if (a === undefined) { o[k] = v; continue; }
+    o[k] = o[k] || {};
+    if (k === 'agenda' && a === 'horaires') (o[k].horaires = o[k].horaires || {})[r.join('/')] = v;
+    else if (k === 'agenda' && SYNC_LISTES.includes(a)) (o[k][a] = o[k][a] || []).push(v);
+    else o[k][a] = v;
+  }
+  return o;
+}
+// Dates de chaque réglage ; données d'avant la 2.33.0 : la date commune, sauf pour les réglages vides
+const syncMajs = (part, plat) => part.settingsMajs || Object.fromEntries(Object.entries(plat).map(([p, v]) => [p, v === '' ? '' : part.settingsMaj || '']));
+function syncReglages(L, R) {
+  const a = syncPlat(L.partage), b = syncPlat(R.partage), ma = syncMajs(L, a), mb = syncMajs(R, b), plat = {}, majs = {};
+  for (const p of new Set([...Object.keys(a), ...Object.keys(ma), ...Object.keys(b), ...Object.keys(mb)])) {
+    const ta = ma[p] || '', tb = mb[p] || '', x = a[p], y = b[p];
+    // À date égale : un réglage présent l'emporte sur un réglage absent, puis choix identique sur les deux PC
+    const distant = tb > ta || (tb === ta && y !== undefined && (x === undefined || syncTexte(y) > syncTexte(x)));
+    const v = distant ? y : x;
+    if (v !== undefined) plat[p] = v;
+    majs[p] = tb > ta ? tb : ta;
+  }
+  return { plat, majs };
+}
+
 const syncPartage = (st) => Object.fromEntries(SYNC.PARTAGES.map((k) => [k, (st && st[k]) ?? '']));
 
 // État de référence (après chargement ou synchronisation) : sert à repérer ce qui change ensuite
 function syncSnapshot() {
   SYNC.hashes = new Map();
   for (const c of SYNC.COLL) for (const x of S.data[c] || []) SYNC.hashes.set(c + ':' + x.id, syncSansMaj(x));
-  SYNC.settingsHash = JSON.stringify(syncPartage(S.data.settings));
+  const plat = syncPlat(syncPartage(S.data.settings));
+  if (!S.data.settingsMajs) S.data.settingsMajs = syncMajs({ settingsMaj: S.data.settingsMaj }, plat);
+  SYNC.plat = new Map(Object.entries(plat).map(([p, v]) => [p, syncTexte(v)]));
+  if (typeof anPrendreAbsences === 'function') anPrendreAbsences();
 }
 
 // Avant chaque enregistrement : horodate les fiches modifiées, note les fiches supprimées
@@ -39,8 +89,14 @@ function syncStamp() {
   for (const k of [...SYNC.hashes.keys()]) {
     if (!vus.has(k)) { S.data.supprimes[k.slice(k.indexOf(':') + 1)] = now; SYNC.hashes.delete(k); }
   }
-  const sh = JSON.stringify(syncPartage(S.data.settings));
-  if (sh !== SYNC.settingsHash) { S.data.settingsMaj = now; SYNC.settingsHash = sh; }
+  const plat = syncPlat(syncPartage(S.data.settings));
+  S.data.settingsMajs = S.data.settingsMajs || {};
+  for (const p of new Set([...Object.keys(plat), ...SYNC.plat.keys()])) {
+    const t = p in plat ? syncTexte(plat[p]) : undefined;
+    if (t === SYNC.plat.get(p)) continue;
+    S.data.settingsMajs[p] = S.data.settingsMaj = now;
+    if (t === undefined) SYNC.plat.delete(p); else SYNC.plat.set(p, t);
+  }
 }
 
 // Partie partagée d'un jeu de données (local : réglages communs tirés des paramètres)
@@ -51,6 +107,8 @@ function syncPart(o) {
   r.supprimes = o.supprimes || {};
   r.partage = o.partage || syncPartage(o.settings || {});
   r.settingsMaj = o.settingsMaj || '';
+  if (o.settingsMajs) r.settingsMajs = o.settingsMajs;
+  r.fusionnes = o.fusionnes || {}; // fiches réunies : { ancien identifiant: fiche gardée }
   return r;
 }
 
@@ -58,7 +116,7 @@ function syncPart(o) {
 function syncCanon(part) {
   const r = { ...part };
   for (const c of SYNC.COLL) r[c] = [...part[c]].sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  return JSON.stringify(r);
+  return syncTexte(r);
 }
 
 function syncMerge(local, remote) {
@@ -68,10 +126,10 @@ function syncMerge(local, remote) {
   const out = { ...local, supprimes: supp };
   for (const c of SYNC.COLL) {
     const m = new Map();
-    // Le local passe après le distant : à date égale, il l'emporte
+    // À date égale avec un contenu différent : même choix sur les deux PC, sinon ils resteraient différents
     for (const x of [...R[c], ...L[c]]) {
-      const cur = m.get(x.id);
-      if (!cur || (x.maj || '') >= (cur.maj || '')) m.set(x.id, x);
+      const cur = m.get(x.id), a = x.maj || '', b = (cur && cur.maj) || '';
+      if (!cur || a > b || (a === b && syncTexte(x) >= syncTexte(cur))) m.set(x.id, x);
     }
     // Supprimé sur un PC : retiré, sauf si la fiche a été modifiée après la suppression
     out[c] = [...m.values()].filter((x) => !(supp[x.id] && supp[x.id] >= (x.maj || '')));
@@ -82,7 +140,11 @@ function syncMerge(local, remote) {
     if (!r || (v.savedAt || '') >= (r.savedAt || '')) out.memo[k] = v;
   }
   out.settings = { ...local.settings };
-  if (R.settingsMaj > L.settingsMaj) { Object.assign(out.settings, R.partage); out.settingsMaj = R.settingsMaj; }
+  const { plat, majs } = syncReglages(L, R);
+  Object.assign(out.settings, syncRanger(plat));
+  out.settingsMajs = majs;
+  out.settingsMaj = R.settingsMaj > L.settingsMaj ? R.settingsMaj : L.settingsMaj;
+  out.fusionnes = { ...R.fusionnes, ...L.fusionnes };
   return out;
 }
 
@@ -96,6 +158,31 @@ function syncMerge(local, remote) {
 // Les fiches et contrats retirés sont notés comme supprimés pour disparaître aussi sur l'autre PC.
 // Renvoie le nombre de doublons fusionnés.
 // --------------------------------------------------------------------
+// Réglages de l'agenda d'un kiné dont les deux fiches ont été réunies : horaires, créneaux, séances, calendrier
+function syncReattacher(data) {
+  const al = data.fusionnes || {}, st = data.settings || {}, re = (id) => { for (let i = 0; al[id] && i < 9; i++) id = al[id]; return id; };
+  if (!Object.keys(al).length) return;
+  if (st.moi) st.moi = re(st.moi);
+  if (st.messagerieMoi) st.messagerieMoi = re(st.messagerieMoi);
+  for (const t of data.telephones || []) if (t.moi && re(t.moi) !== t.moi) { t.moi = re(t.moi); t.maj = new Date().toISOString(); }
+  const a = st.agenda;
+  if (!a || typeof a !== 'object') return;
+  const avant = syncPlat(syncPartage(st)), majs = data.settingsMajs || (data.settingsMajs = syncMajs({ settingsMaj: data.settingsMaj }, avant)), n = { ...a };
+  if (a.horaires) {
+    n.horaires = {};
+    const le = {};
+    for (const [t, h] of Object.entries(a.horaires)) { const k = re(t), d = majs['agenda/horaires/' + t] || ''; if (!(k in n.horaires) || d > le[k] || (d === le[k] && t === k)) { n.horaires[k] = h; le[k] = d; } }
+  }
+  if (a.masques) n.masques = a.masques.filter((t) => !al[t]);
+  for (const l of SYNC_LISTES) if (a[l]) n[l] = a[l].map((x) => (x.prat && re(x.prat) !== x.prat ? { ...x, prat: re(x.prat) } : x));
+  if (a.materiels) n.materiels = a.materiels.map((m) => (m.seances ? { ...m, seances: m.seances.map((x) => (x.prat ? { ...x, prat: re(x.prat) } : x)) } : m));
+  if (a.ical && a.ical.liens) n.ical = { ...a.ical, liens: a.ical.liens.map((x) => (x.kine ? { ...x, kine: re(x.kine) } : x)) };
+  const apres = syncPlat(syncPartage({ ...st, agenda: n })), now = new Date().toISOString();
+  let change = false;
+  for (const p of new Set([...Object.keys(avant), ...Object.keys(apres)])) if (syncTexte(avant[p]) !== syncTexte(apres[p])) { majs[p] = now; change = true; }
+  if (change) { st.agenda = n; data.settingsMaj = now; }
+}
+
 function dedoublonner(data) {
   const now = new Date().toISOString();
   const nk = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -143,8 +230,9 @@ function dedoublonner(data) {
       if (!memo[k2] || (v.savedAt || '') > (memo[k2].savedAt || '')) memo[k2] = v;
     }
     data.memo = memo;
-    if (data.settings && remap[data.settings.moi]) data.settings.moi = re(data.settings.moi);
+    data.fusionnes = { ...(data.fusionnes || {}), ...remap };
   }
+  syncReattacher(data);
   // 2) Contrats
   const parCle = new Map();
   for (const c of data.contrats || []) {
@@ -174,9 +262,9 @@ async function fusionner(remote) {
   S.data = merged;
   syncSnapshot();
   await api.saveData(S.data);
+  if (typeof agReattacher === 'function') await agReattacher();
   pousserTelephones();
-  // Affichage mis à jour, sauf si une fenêtre de saisie est ouverte
-  if (!document.querySelector('.overlay:not([hidden])')) render();
+  rendreSansSaut(); // fenêtre de saisie ouverte : à sa fermeture
   return true;
 }
 
@@ -257,7 +345,7 @@ async function syncPC(peer) {
   part.pc = pcMoi();
   const rep = JSON.parse(await api.lanSync(peer.id, JSON.stringify(part)));
   pcNoter(rep.pc);
-  const agRecu = rep.agenda ? agendaRecevoir(peer.id, rep.agenda) : false;
+  const agRecu = rep.agenda ? agendaRecevoir(peer.id, rep.agenda, true) : false;
   return (await fusionner(rep)) || agRecu;
 }
 

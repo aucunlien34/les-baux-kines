@@ -34,7 +34,7 @@ await ok("$$('.ag-ev.trouve').map(e=>e.dataset.rdv).sort().join()==='a0,a1,a2,a3
 await touche('ArrowRight'); await ok("$$('.ag-ev.trouve').map(e=>e.dataset.rdv).join()==='b0'", 'semaine suivante : la recherche reste'); await touche('ArrowLeft'); await sleep(1700);
 await frapper('mar'); await ok("AGX.frappe==='mar'&&$$('.ag-ev.trouve').length===0", 'après un temps d’arrêt : nouvelle recherche'); await touche('Escape'); await ok("!$('#agTrouve')&&!$('.ag-ev.trouve')&&!$('.ag-grille.cherche')&&!AGX.frappe", 'Échap : tout est effacé');
 await frapper('dupuis'); await ok("$$('.ag-ev.trouve').map(e=>e.dataset.rdv).join()==='a1,b1'", 'nom entier'); await touche('Escape'); await touche(' '); await ok("AGV.date===D.today()&&!AGX.frappe", 'Espace seul : toujours aujourd’hui');
-await clic('#agCherche'); await taper('dup'); await ok("!AGX.frappe", 'dans un champ : rien'); await ev("AGV.recherche='';render()");
+await clic('#agCherche'); await taper('dup'); await ok("$('#agCherche').value==='dup'&&AGX.frappe==='dup'&&!!$('#agTrouve')||[AGX.frappe,!!$('#agTrouve')].join()", 'dans la barre : ressort aussi sur le planning'); await ev("AGV.recherche='';render()");
 
 // 4. Rappels
 await ev("(async()=>{await aiAnnulerRdvs([AG.rdv.find(r=>r.id==='d1')],{genre:'annulation',moyens:{[ZP[1].id]:[]}},'x');await aiAnnulerRdvs([AG.rdv.find(r=>r.id==='b1')],{genre:'annulation',moyens:{[ZP[1].id]:['sms']}},'x');render();ouvrirRappels('liste')})()"); await sleep(1000);

@@ -1,0 +1,46 @@
+// 2.33.0 : recherche qui ressort sur le planning, barre de l'agenda, cadres et solution idéale, secrétariat dans l'annuaire, Tel SMS, écran qui ne saute pas
+process.env.BAC = process.env.BAC || 'ecran-stable';
+const { ev, shot, ok, v, sleep, clic, clicXY, taper, touche, bilan } = await import('../harnais.mjs');
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];S.data.absences=[];const rg=S.data.settings.agenda=S.data.settings.agenda||{};rg.jours=[1,2,3,4,5];rg.horaires={};rg.creneaux=[];window.K=agPraticiens().map(t=>t.id);window.D0='2027-02-08';
+ for(const t of K)rg.horaires[t]=[1,2,3,4,5].reduce((o,j)=>(o[j]=[['08:00','12:00']],o),{});for(const t of K.slice(2))rg.horaires[t]={};
+ const p=(id,nom,prenom)=>AG.patients.push({id,nom,prenom,tel:'0600000099',maj:agNow()});p('q1','Zarembo','Alix');p('q2','Zarembo','Noa');p('q3','Quinault','Lou');
+ [['q1','09:00'],['q2','10:00'],['q3','11:00']].forEach(([x,h],i)=>AG.rdv.push({id:'r'+i,praticienId:K[0],patientId:x,type:'',date:D0,heure:h,duree:30,statut:'',materiels:[],motif:'',note:'',maj:agNow()}));
+ agIndex();await agEnregistrer({auto:true});await persist();AGV.vue='semaine';AGV.prat=K[0];AGV.date=D0;AGV.onglet='agenda';go('agenda');window.q=(s)=>document.querySelector(s);window.trouves=()=>[...document.querySelectorAll('.ag-ev.trouve')].map(x=>x.dataset.pid).sort().join()})()`); await sleep(700);
+// ---------- Barre ----------
+await ok("(()=>{const r=s=>q(s).getBoundingClientRect(),d=r('[data-dec]'),t=r('.ag-titre'),i=r('[data-inc]'),a=r('[data-auj]');return d.right<=t.left&&t.right<=i.left&&i.right<=a.left&&/Semaine du 8 février 2027/.test(q('.ag-titre').textContent)&&parseFloat(getComputedStyle(q('.ag-titre')).fontSize)>=20})()", 'date en gros entre les flèches, « Aujourd’hui » ensuite');
+await ok("(()=>{const s=q('#agPrat'),c=getComputedStyle(s);return c.backgroundColor!=='rgb(255, 255, 255)'&&parseFloat(c.fontSize)>=17&&s.offsetHeight<=34&&q('.ag-nav').offsetHeight===q('.ag-nav .tabs').offsetHeight||[c.backgroundColor,c.fontSize,s.offsetHeight,q('.ag-nav').offsetHeight].join()})()", 'kiné affiché à sa couleur, sans prendre de hauteur'); await shot('01-semaine');
+await ok("(()=>{const x=()=>q('[data-inc]').getBoundingClientRect().left,a=x();q('[data-inc]').click();const b=x();q('[data-inc]').click();const c=x();q('[data-dec]').click();q('[data-dec]').click();return a===b&&b===c})()", 'flèche immobile d’une semaine à l’autre');
+await clic('[data-choixdate]'); await sleep(300); await ok("!!q('.choix-date')", 'clic sur la date : calendrier'); await touche('Escape'); await sleep(200);
+await clic('[data-auj]'); await sleep(300); await ok('AGV.date===D.today()', 'Aujourd’hui'); await ev("AGV.date=D0;render()"); await sleep(300);
+await ok("(()=>{const m=getComputedStyle(q('.ag-col')).backgroundColor.match(/\\d+/g).map(Number);return Math.max(...m)-Math.min(...m)<=6&&m[0]>210&&m[0]<235})()", 'fond du planning gris');
+// ---------- Recherche ----------
+await clic('#agCherche'); await taper('zarem'); await ok("trouves()==='q1,q2'&&!q('#agResultats').hidden", 'nom tapé dans la barre : liste, et rendez-vous en évidence'); await shot('02-recherche');
+await taper('bo noa'); await ok("trouves()==='q2'", 'la suite affine'); await ev("(()=>{const i=q('#agCherche');i.value='';i.dispatchEvent(new Event('input'))})()"); await sleep(200); await ok("trouves()===''&&!q('.ag-grille.cherche')", 'barre vidée : plus rien en évidence');
+await ok("document.activeElement===q('#agCherche')", 'curseur encore dans la barre'); await sleep(5400); await ok("document.activeElement!==q('#agCherche')", 'vide pendant 5 secondes : le curseur en sort');
+await ev("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'q',bubbles:true,cancelable:true}))"); await sleep(200); await ok("trouves()==='q3'", 'frappe directe sur le planning'); await ev('agOublierFrappe()');
+await clic('#agCherche'); await taper('quin'); await sleep(5400); await ok("document.activeElement===q('#agCherche')&&q('#agCherche').value==='quin'", 'nom en cours : rien n’est effacé'); await ev("agOublierFrappe();document.activeElement.blur()"); await ok("q('#agCherche').value===''", 'effacé avec sa mise en évidence');
+// ---------- Trouver un créneau ----------
+await ev("(async()=>{for(const d of ['2027-02-15'])AG.rdv.push({id:'b'+d,praticienId:K[1],patientId:'q3',type:'',date:d,heure:'08:00',duree:240,statut:'',materiels:[],maj:agNow()});agIndex();crVue('kine');ouvrirRdv({date:D0,patientId:'q1'},{option:'cher'})})()"); await sleep(900); await ev("(()=>{const b=q('[data-clp=\"\"]');if(!b.classList.contains('on'))b.click()})()");
+const met = async (s, x) => { await ev(`(()=>{const e=q(${JSON.stringify(s)});e.value=${JSON.stringify(x)};e.dispatchEvent(new Event('change',{bubbles:true}))})()`); await sleep(600); };
+await met('#clNb', '5'); await met('#clSem', '4');
+await ok("[...document.querySelectorAll('.fen-x, .modal .bloc > .bloc-t')].filter(x=>x.offsetParent).map(x=>x.innerText.trim()).join()==='Patient,Kinés,Disponibilités du patient,Séances'||[...document.querySelectorAll('.modal .bloc > .bloc-t')].filter(x=>x.offsetParent).map(x=>x.innerText.trim()).join()==='Patient,Kinés,Disponibilités du patient,Séances,Matériel'", 'un cadre titré par rubrique'); await shot('03-cadres');
+await ok("(()=>{const c=[...document.querySelectorAll('[data-crcarte]')];return c.length>=2&&c[0].classList.contains('ideal')&&/Solution idéale/.test(c[0].innerText)&&!c[1].classList.contains('ideal')&&!/idéale/.test(c[1].innerText)||c.map(x=>x.className).join()})()", 'solution idéale en premier, et seulement elle');
+await ok("(()=>{const p=q('.cr-h.plein'),t=q('.cr-h.partiel');return !!p&&!!t&&parseFloat(getComputedStyle(p).borderTopWidth)===2&&getComputedStyle(t).borderTopStyle==='dashed'&&parseFloat(getComputedStyle(t).borderTopWidth)===1})()", 'libre toutes les semaines : entouré ; le reste inchangé'); await ev("q('#clRes').scrollIntoView()"); await shot('04-ideale'); await ev('fenHaut().fen=0;while(fenHaut())fenHaut().close()');
+// ---------- Écran immobile : supprimer toutes les dates au même endroit ----------
+await ev("ouvrirRdv({date:D0,patientId:'q1'})"); await sleep(700); await ev("(()=>{const b=q('[data-opt=dates]');if(b)b.click()})()"); await met('#rdvSem', '10');
+await ev("(()=>{document.querySelector('[data-dow=\"4\"]').click();document.querySelector('[data-dow=\"2\"]').click()})()"); await sleep(500);
+await ev("q('#rdvDates').scrollIntoView({block:'end'})"); await sleep(300); await shot('05-dates');
+const n0 = await ev("document.querySelectorAll('#rdvDates [data-rm]').length"), p = JSON.parse(await ev("(()=>{const r=document.querySelectorAll('#rdvDates [data-rm]')[1].getBoundingClientRect();return JSON.stringify({x:r.left+r.width/2,y:r.top+r.height/2})})()"));
+let rates = 0, bouge = 0;
+for (let i = 0; i < n0 - 1; i++) { const [a, y] = JSON.parse(await ev("JSON.stringify([document.querySelectorAll('#rdvDates [data-rm]').length,q('#rdvDates').getBoundingClientRect().top])")); await clicXY(p.x, p.y); await sleep(260); const [b, z] = JSON.parse(await ev("JSON.stringify([document.querySelectorAll('#rdvDates [data-rm]').length,q('#rdvDates').getBoundingClientRect().top])")); if (b !== a - 1) rates++; if (Math.abs(z - y) > 1) bouge++; }
+v(n0 > 10 && rates === 0 && bouge === 0 || JSON.stringify({ n0, rates, bouge }), `${n0 - 1} dates supprimées en cliquant toujours au même endroit, sans saut`); await shot('06-apres');
+await ev('fenHaut().fen=0;while(fenHaut())fenHaut().close()');
+// Arrivée de données de l'autre PC pendant une frappe : rien ne bouge
+await clic('#agCherche'); await taper('zar'); await ok("(()=>{q('#agCorps').scrollTop=60;const s=q('#agCorps').scrollTop;rendreSansSaut();return document.activeElement===q('#agCherche')&&q('#agCherche').value==='zar'&&q('#agCorps').scrollTop===s&&trouves()==='q1,q2'})()", 'données reçues : recherche, curseur et défilement gardés'); await ev('agOublierFrappe();document.activeElement.blur()');
+// ---------- Secrétariat et Tel SMS ----------
+await ev("go('annuaire',{tab:'secretariat'})"); await sleep(400); await met('#seNom', '  Maison   Médicale '); await met('#seTel', '0400000000'); await shot('07-secretariat');
+await ok("agSecretariat()==='Maison Médicale'&&S.data.settings.agenda.secretariatTel.replace(/\\D/g,'')==='0400000000'&&document.querySelectorAll('[data-tab]').length===3&&msgParticipants()[0].nom==='Maison Médicale'", 'secrétariat dans l’annuaire : nom et téléphone');
+await ev("ouvrirReglagesAgenda('cabinet')"); await sleep(400); await ok("!q('#rgSecretariat')", 'plus dans les réglages de l’agenda'); await clic('.overlay:not([hidden]) footer [data-ok]'); await sleep(500); await ok("agSecretariat()==='Maison Médicale'", 'réglages enregistrés : nom gardé');
+await ev("(async()=>{S.data.telephones=[{id:'t1',name:'Redmi',tokenHash:'a',pairedAt:'2027-01-01T10:00',smsVersion:'1.14'},{id:'t2',name:'iPhone',tokenHash:'b',pairedAt:'2027-01-01T09:00'}];go('parametres',{cat:'telephones'})})()"); await sleep(900); await shot('08-telephones');
+await ok("telNom({telephoneId:'t1',telephone:'Redmi'})==='Tel SMS'&&telQui({telephoneId:'t2',telephone:'iPhone'})==='iPhone (téléphone)'&&(!q('#telBox')||/Tel SMS/.test(q('#telBox').innerText)&&!/Redmi/.test(q('#telBox').innerText)&&/iPhone/.test(q('#telBox').innerText))", 'téléphone des SMS : « Tel SMS »');
+bilan();

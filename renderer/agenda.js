@@ -168,6 +168,8 @@ async function agCharger() {
   try { AG = agNormaliser(s ? JSON.parse(s) : null); } catch { AG = agNormaliser(null); }
   agIndex();
   hiPrendre();
+  anPrendre();
+  setTimeout(() => agReattacher().catch(() => {}), 0);
   jmReprendre();
   setTimeout(() => { domLierTous().catch(() => {}); }, 0);
   agPurgerSupprimes();
@@ -197,8 +199,10 @@ function agPurgerSupprimes() {
   const limite = new Date(Date.now() - 548 * 86400000).toISOString();
   for (const [id, t] of Object.entries(AG.supprimes)) if (t < limite) delete AG.supprimes[id];
 }
-function agEnregistrer({ sync = true } = {}) {
+// auto : fait par l'application (report, calendrier partagé…), pas par un geste : rien à annuler
+function agEnregistrer({ sync = true, auto = false } = {}) {
   if (sync) hiNoter(); else hiPrendre(); // historique des rendez-vous ; reçu d'un autre PC : déjà noté là-bas
+  anNoter(!sync || auto);
   agIndex();
   jmChange();
   if (sync) jmPrevoir();
@@ -385,7 +389,7 @@ function editerNote(date, pratId, idNote) {
 }
 // Qui utilise ce PC (messagerie, notes) : la secrétaire par défaut
 const agMoi = () => (S.data && S.data.settings.messagerieMoi) || 'secretariat';
-// Noté « Secrétariat » dans les données ; affiché sous le nom choisi (Réglages de l'agenda › Cabinet), anciens rendez-vous compris
+// Noté « Secrétariat » dans les données ; affiché sous le nom choisi (Annuaire › Secrétariat), anciens rendez-vous compris
 const agMoiNom = () => (agMoi() === 'secretariat' ? 'Secrétariat' : agNomPrat(agMoi()));
 const agSecretariat = () => agReglages().secretariat || 'Secrétariat';
 const agQui = (n) => String(n || '').replace(/^Secrétariat(?= \(téléphone\)$|$)/, () => agSecretariat());
@@ -397,23 +401,54 @@ const AG_MARQUES = 'lbk-agenda-marques';
 function agMarques() { try { return JSON.parse(localStorage.getItem(AG_MARQUES) || '{}'); } catch { return {}; } }
 function agSetMarques(m) { try { localStorage.setItem(AG_MARQUES, JSON.stringify(m)); } catch {} }
 
+// Fiches de kinés réunies (sync.js) : les rendez-vous, notes, chroniques et messages suivent la fiche gardée
+async function agReattacher() {
+  const al = S.data.fusionnes || {}, re = (id) => { for (let i = 0; al[id] && i < 9; i++) id = al[id]; return id; }, now = agNow();
+  if (!AG || !Object.keys(al).length) return 0;
+  let n = 0;
+  const champ = (l, k) => { for (const x of l) if (al[x[k]]) { x[k] = re(x[k]); x.maj = now; n++; } };
+  champ(AG.rdv, 'praticienId'); champ(AG.chroniques, 'praticienId'); champ(AG.patients, 'kineId'); champ(AG.messages, 'de');
+  for (const r of AG.rdv) if ((r.histo || []).some((h) => (h.de && al[h.de[2]]) || (h.a && al[h.a[2]]))) { r.histo = r.histo.map((h) => ({ ...h, ...(Array.isArray(h.de) ? { de: h.de.map((v, i) => (i === 2 ? re(v) : v)) } : {}), ...(Array.isArray(h.a) ? { a: h.a.map((v, i) => (i === 2 ? re(v) : v)) } : {}) })); r.maj = now; n++; }
+  for (const x of AG.notes.filter((y) => al[y.praticienId])) {
+    const p = re(x.praticienId), base = agNoteId(x.date, p);
+    AG.supprimes[x.id] = now; delete AG.supprimes[base];
+    Object.assign(x, { id: AG.notes.some((y) => y.id === base) ? base + '|' + uid() : base, praticienId: p, maj: now }); n++;
+  }
+  const conv = (c) => (String(c).includes('~') ? String(c).split('~').map(re).sort().join('~') : c);
+  for (const x of AG.messages) if (conv(x.conv) !== x.conv) { x.conv = conv(x.conv); x.maj = now; n++; }
+  for (const x of AG.lus.filter((y) => conv(y.conv) !== y.conv || al[y.qui])) {
+    AG.supprimes[x.id] = now; AG.lus = AG.lus.filter((y) => y !== x); n++;
+    const c = conv(x.conv), q = re(x.qui), id = c + '|' + q, d = AG.lus.find((y) => y.id === id);
+    if (!d) AG.lus.push({ id, conv: c, qui: q, le: x.le, maj: now }); else if (x.le > d.le) Object.assign(d, { le: x.le, maj: now });
+  }
+  if (n) { hiPrendre(); await agEnregistrer({ auto: true }); }
+  return n;
+}
+// Empreinte de chaque liste (identifiants et dates de modification) : si l'autre PC n'a pas la même, tout est renvoyé une fois
+function agEmpreinte() {
+  const limite = agLimiteArchive(), h = (t) => { let v = 2166136261; for (let i = 0; i < t.length; i++) v = Math.imul(v ^ t.charCodeAt(i), 16777619); return v >>> 0; };
+  return Object.fromEntries(AG_COLL.map((c) => { let n = 0, s = 0; for (const x of AG[c]) { if ((c === 'rdv' && x.date < limite) || (c === 'messages' && (x.le || '') < limite) || c === 'lus') continue; n++; s = (s + h(x.id + '|' + (x.maj || ''))) >>> 0; } return [c, n + '.' + s]; }));
+}
+
 // Changements à envoyer au PC « peerId » (tout, s'il n'a encore rien confirmé)
 function agendaPaquet(peerId) {
   if (!AG || !peerId) return null;
-  const mq = agMarques(), ack = (mq.ack || {})[peerId] || '';
+  const mq = agMarques(), ack = AGX.toutEnvoyer && AGX.toutEnvoyer.has(peerId) ? '' : (mq.ack || {})[peerId] || '';
   const vide = !AG.patients.length && !AG.rdv.length && !AG.messages.length;
   // Marge de 10 minutes : renvoyer deux fois une fiche est sans effet, en oublier une ne l'est pas
   const depuis = ack ? new Date(Date.parse(ack) - 600000).toISOString() : '';
   const pris = (x) => !depuis || (x.maj || '') >= depuis;
   const supprimes = {};
   for (const [id, t] of Object.entries(AG.supprimes)) if (!depuis || t >= depuis) supprimes[id] = t;
-  const pq = { de: (S.lan && S.lan.id) || '', now: agNow(), ack: vide ? '' : (mq.recu || {})[peerId] || '', supprimes };
+  const pq = { de: (S.lan && S.lan.id) || '', now: agNow(), ack: vide ? '' : (mq.recu || {})[peerId] || '', supprimes, empreinte: agEmpreinte(), ...(depuis ? {} : { complet: true }) };
   for (const c of AG_COLL) pq[c] = AG[c].filter(pris);
+  if (AGX.toutEnvoyer) AGX.toutEnvoyer.delete(peerId);
   return pq;
 }
 
 // Changements reçus du PC « peerId » ; renvoie true si l'agenda a changé
-function agendaRecevoir(peerId, p) {
+// reponse : l'autre PC a déjà reçu nos changements ; les deux agendas doivent alors être identiques
+function agendaRecevoir(peerId, p, reponse = false) {
   if (!AG || !p || !peerId) return false;
   if (JM.t) jmVerifier().catch(() => {}); // changements faits ici, avant ceux de l'autre PC (qui prévient lui-même)
   let change = false;
@@ -436,10 +471,18 @@ function agendaRecevoir(peerId, p) {
   mq.recu = { ...(mq.recu || {}), [peerId]: p.now || '' };
   if (p.ack) mq.ack = { ...(mq.ack || {}), [peerId]: p.ack };
   agSetMarques(mq);
+  AGX.toutEnvoyer = AGX.toutEnvoyer || new Set();
+  if (p.complet && !reponse) AGX.toutEnvoyer.add(peerId); // échange complet demandé : on répond de même
+  // Agendas différents malgré l'échange (sauvegarde restaurée sur un PC…) : tout est renvoyé, trois fois au plus
+  if (reponse && p.empreinte && !p.complet) {
+    const moi = agEmpreinte(), n = (AGX.complets || (AGX.complets = {}))[peerId] || 0;
+    if (n < 3 && AG_COLL.some((c) => moi[c] !== p.empreinte[c])) { AGX.complets[peerId] = n + 1; AGX.toutEnvoyer.add(peerId); setTimeout(planSync, 0); }
+  }
   if (change) {
     agEnregistrer({ sync: false });
     jmReprendre();
-    if ((S.view === 'agenda' || S.view === 'messages') && !document.querySelector('.overlay:not([hidden])')) render();
+    agReattacher().catch(() => {});
+    if (S.view === 'agenda' || S.view === 'messages') rendreSansSaut();
     if (typeof majBadgeMessages === 'function') majBadgeMessages(true);
   }
   return change;
@@ -751,7 +794,7 @@ function renderAgenda(main) {
         </div>
         <button class="btn primary" data-nouveau title="Chercher un créneau libre et prendre rendez-vous">${ICONS.plus.replace(/22/g, '16')} Rendez-vous</button>
         ${(() => { const n = rpAPrevenir(); return `<button class="btn ${n ? 'brille' : ''}" data-rappels title="${n ? n + ' patient' + (n > 1 ? 's' : '') + ' à appeler' : 'Rappels de rendez-vous par SMS et e-mail'}">Rappels${n ? ` <span class="nav-nb">${n}</span>` : ''}</button>`; })()}
-        <button class="btn" data-absence title="Annuler une journée ou une période (maladie…) et prévenir les patients">Annulation</button>
+        <span class="ag-defaire"><button type="button" class="icon-btn" data-defaire disabled>${ico('defaire', 18)}</button><button type="button" class="icon-btn" data-refaire disabled>${ico('refaire', 18)}</button></span>
         <button class="icon-btn" data-reglages title="Réglages de l’agenda et import des données">⚙</button>
         ${agBtnSombre()}
         ${AGV.onglet === 'agenda' ? `<button class="icon-btn ag-ico" data-plein title="Plein écran : toute la journée du cabinet" aria-label="Plein écran">${ico('agrandir', 18)}</button>` : ''}
@@ -763,7 +806,9 @@ function renderAgenda(main) {
   if ($('[data-plein]', main)) $('[data-plein]', main).onclick = () => agPleinEcran(true);
   $('[data-reglages]', main).onclick = () => ouvrirReglagesAgenda();
   $('[data-rappels]', main).onclick = () => ouvrirRappels('liste');
-  $('[data-absence]', main).onclick = () => ouvrirAbsenceImprevue();
+  $('[data-defaire]', main).onclick = () => anAppliquer('av');
+  $('[data-refaire]', main).onclick = () => anAppliquer('ap');
+  anBoutons();
   // Onglet Patients : la liste du dessous se réduit à chaque frappe, sans suggestions
   if (AGV.onglet === 'patients') {
     const inp = $('#agCherche', main);
@@ -784,7 +829,7 @@ const agNouveauPatient = (txt) => ouvrirPatient({ ...devinerNouveau(txt), id: un
 function bindRecherchePatient(inp, box, choisir, { nouveau } = {}) {
   let liste = [], sel = 0;
   const maj = () => {
-    AGV.recherche = inp === $('#agCherche') ? inp.value : AGV.recherche;
+    if (inp === $('#agCherche')) { AGV.recherche = inp.value; if (AGV.onglet === 'agenda') { agFrappeBarre(inp.value); agBarreVide(); } }
     liste = agChercher(inp.value, 12);
     sel = 0;
     if (!inp.value.trim()) { box.hidden = true; box.innerHTML = ''; return; }
@@ -804,7 +849,7 @@ function bindRecherchePatient(inp, box, choisir, { nouveau } = {}) {
   const fermer = () => { if (!box.hidden) agSurvolPatient(''); box.hidden = true; };
   if (nouveau) agPlusPatient(inp, () => { fermer(); nouveau(inp.value); });
   inp.oninput = maj;
-  inp.onfocus = () => { if (inp.value.trim()) maj(); };
+  inp.onfocus = () => { if (inp.value.trim()) maj(); else if (inp.id === 'agCherche') agBarreVide(); };
   inp.onblur = () => setTimeout(fermer, 150);
   inp.onkeydown = (e) => {
     const bs = $$('.ag-res', box);
@@ -820,6 +865,7 @@ function bindRecherchePatient(inp, box, choisir, { nouveau } = {}) {
       fermer();
       if (b.dataset.nv !== undefined) nouveau(inp.value); else choisir(liste[Number(b.dataset.i)]);
     } else if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); fermer(); }
+    else if (e.key === 'Escape' && inp.id === 'agCherche') { e.preventDefault(); if (AGX.frappeIds) agOublierFrappe(); inp.blur(); }
   };
 }
 
@@ -891,12 +937,13 @@ function renderGrille(box) {
   box.innerHTML = `
     <div class="ag-nav">
       <button class="icon-btn" data-dec title="${semaine ? 'Semaine précédente' : 'Jour précédent'}">‹</button>
-      <button class="btn sm" data-auj>Aujourd’hui</button>
+      <button type="button" class="ag-date" data-choixdate title="Choisir une date"><h2 class="ag-titre" ${semaine ? '' : jourTete({ date: AGV.date, prat: vue === 'jour' ? AGV.prat : '' })}>${esc(titre)}</h2></button>
       <button class="icon-btn" data-inc title="${semaine ? 'Semaine suivante' : 'Jour suivant'}">›</button>
       <span class="ag-cal">${ico('calendar', 18)}<input type="date" id="agDate" value="${esc(AGV.date)}" title="Choisir une date" aria-label="Choisir une date"></span>
-      <h2 class="ag-titre" ${semaine ? '' : jourTete({ date: AGV.date, prat: vue === 'jour' ? AGV.prat : '' })}>${esc(titre)}${semaine ? '' : ' ' + pastille(nb)}${ferie ? ` <span class="tag terre">${esc(ferie)}</span>` : ''}</h2>
+      <button class="btn sm" data-auj>Aujourd’hui</button>
+      ${semaine ? '' : pastille(nb)}${ferie ? `<span class="tag terre">${esc(ferie)}</span>` : ''}
       ${semaine ? '' : agPlusNote(AGV.date, '')}
-      ${vue !== 'cabinet' ? `<select id="agPrat" class="ag-prat" style="width:auto;--c:${couleurTitulaire(AGV.prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === AGV.prat ? 'selected' : ''}>${esc(nomCourt(t))}${nbLibres(t.id)}</option>`).join('')}</select>` : ''}
+      ${vue !== 'cabinet' ? `<select id="agPrat" class="ag-prat" aria-label="Kiné affiché" title="Kiné affiché" style="width:auto;--c:${couleurTitulaire(AGV.prat)};--e:${agEncre(couleurTitulaire(AGV.prat))}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === AGV.prat ? 'selected' : ''}>${esc(nomCourt(t))}${nbLibres(t.id)}</option>`).join('')}</select>` : ''}
       ${plein ? vues : agOngletsHTML()}
       ${plein ? '<span id="fenPlein"></span>' + agBtnSombre() + `<button class="btn ag-quitter" data-plein-non title="Quitter le plein écran (Échap)">${ico('reduire', 16)} Quitter le plein écran</button>` : ''}
     </div>
@@ -968,6 +1015,7 @@ function renderGrille(box) {
   $('[data-dec]', box).onclick = () => dec(-1);
   $('[data-inc]', box).onclick = () => dec(1);
   $('[data-auj]', box).onclick = () => { AGV.date = D.today(); renderGrille(box); };
+  $('[data-choixdate]', box).onclick = () => { const i = $('#agDate', box); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'F4', bubbles: true })); };
   $('#agDate', box).onchange = (e) => { if (e.target.value) { AGV.date = e.target.value; renderGrille(box); } };
   [...$$('[data-vue]', box), ...$$('#agVues [data-vue]')].forEach((b) => b.onclick = () => { AGV.vue = b.dataset.vue; renderGrille(box); });
   agLierOnglets(box);
@@ -1186,14 +1234,30 @@ function agTrouver(montrer = false) {
   const g = $('.ag-grille'), t = AGX.frappe || '';
   let b = $('#agTrouve');
   if (!g || !t) { if (b) b.remove(); if (g) { g.classList.remove('cherche'); $$('.ag-ev.trouve', g).forEach((x) => x.classList.remove('trouve')); } if (!g) AGX.frappe = ''; return; }
-  const q = norm(t), l = $$('.ag-ev', g).filter((ev) => { const p = agPatient(ev.dataset.pid), oui = !!p && [`${p.nom} ${p.prenom}`, `${p.prenom} ${p.nom}`].some((x) => norm(x).includes(q)); ev.classList.toggle('trouve', oui); return oui; });
+  const q = norm(t), l = $$('.ag-ev', g).filter((ev) => { const p = agPatient(ev.dataset.pid), oui = !!p && (AGX.frappeIds ? AGX.frappeIds.has(p.id) : [`${p.nom} ${p.prenom}`, `${p.prenom} ${p.nom}`].some((x) => norm(x).includes(q))); ev.classList.toggle('trouve', oui); return oui; });
   g.classList.add('cherche');
   if (!b) { b = document.createElement('div'); b.id = 'agTrouve'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
   b.innerHTML = `${ico('loupe', 16)}<b>${esc(t.toUpperCase())}</b><span>${l.length ? `${l.length} rendez-vous` : 'aucun rendez-vous ici'}</span><button type="button" title="Effacer (Échap)" aria-label="Effacer">×</button>`;
   $('button', b).onclick = agOublierFrappe;
   if (montrer && l.length) { const c = $('#agCorps').getBoundingClientRect(), vu = (x) => { const r = x.getBoundingClientRect(); return r.bottom > c.top + 20 && r.top < c.bottom - 20; }; if (!l.some(vu)) l[0].scrollIntoView({ block: 'center' }); }
 }
-function agOublierFrappe() { AGX.frappe = ''; AGX.frappeLe = 0; agTrouver(); }
+function agOublierFrappe() { if (AGX.frappeIds) agViderCherche(); AGX.frappe = ''; AGX.frappeLe = 0; AGX.frappeIds = null; agTrouver(); }
+// Barre de recherche : les mêmes patients que dans la liste ressortent sur le planning
+function agViderCherche() { AGV.recherche = ''; const i = $('#agCherche'), b = $('#agResultats'); if (i) i.value = ''; if (b) { b.hidden = true; b.innerHTML = ''; } }
+function agFrappeBarre(txt) {
+  const t = String(txt || '').trim();
+  if (!t) { if (AGX.frappeIds) { AGX.frappe = ''; AGX.frappeIds = null; agTrouver(); } return; }
+  AGX.frappe = t; AGX.frappeLe = 0;
+  AGX.frappeIds = new Set(agChercher(t, Infinity).map((p) => p.id));
+  agTrouver(true);
+}
+// Barre vide et oubliée : au bout de 5 secondes le curseur en sort, on peut taper directement sur le planning
+const AG_BARRE_VIDE = 5000;
+let agBarreT = 0;
+function agBarreVide() {
+  clearTimeout(agBarreT);
+  agBarreT = setTimeout(() => { const i = $('#agCherche'); if (i && document.activeElement === i && !i.value.trim() && AGV.onglet === 'agenda') i.blur(); }, AG_BARRE_VIDE);
+}
 const agClavierLibre = (e) => !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing && S.view === 'agenda' && AGV.onglet === 'agenda' && !$('.overlay:not([hidden])') && !$('.menu-tel') && !(e.target.matches && e.target.matches('input, textarea, select, [contenteditable]'));
 document.addEventListener('keydown', (e) => {
   if (!agClavierLibre(e)) return;
@@ -1203,6 +1267,7 @@ document.addEventListener('keydown', (e) => {
   else if (/^[\p{L}'’-]$/u.test(e.key) || (e.key === ' ' && suite)) AGX.frappe = ((suite ? AGX.frappe : '') + e.key).slice(0, 30);
   else return;
   e.preventDefault();
+  if (AGX.frappeIds) { AGX.frappeIds = null; agViderCherche(); }
   AGX.frappeLe = Date.now();
   agTrouver(true);
 });
@@ -1810,7 +1875,7 @@ ${agMenuHTML(cats, `
       <section data-rg-cat="rdv">
       <div class="rdv-haut"><div class="seg" id="rdvType"><button type="button" data-type="patient" class="${type === 'patient' ? 'on' : ''}">Rendez-vous</button><button type="button" data-type="perso" class="${type === 'perso' ? 'on' : ''}">Personnel</button></div>
       ${existe ? '' : `<div class="rdv-opts" id="rdvOpts"><button type="button" data-opt="dates">${ico('calendar', 18)}<b>Dates et heures</b></button><button type="button" data-opt="cher">${ico('loupe', 18)}<b>Trouver un créneau</b></button><button type="button" data-manuel title="Ouvre le planning : cliquez les rendez-vous un par un, puis Valider">${ico('calplus', 18)}<b>Pointer sur le planning</b></button></div>`}</div>
-      <div class="field" id="rdvBlocPatient" ${type === 'perso' ? 'hidden' : ''}><span>Patient</span><div id="rdvPatient"></div></div>
+      <div class="field bloc" id="rdvBlocPatient" ${type === 'perso' ? 'hidden' : ''}><span class="bloc-t">${ico('patient', 16)}Patient</span><div id="rdvPatient"></div></div>
       <label class="field" id="rdvBlocPerso" ${type === 'perso' ? '' : 'hidden'}><span>Libellé</span><input type="text" id="rdvLibelle" list="rdvLibelles" value="${esc(r.libelle || '')}" placeholder="Réunion, pause déjeuner, formation, personnel…">
         <datalist id="rdvLibelles">${['Réunion', 'Pause déjeuner', 'Formation', 'Personnel', 'Administratif', 'Visites à domicile'].map((x) => `<option value="${x}">`).join('')}</datalist></label>
       ${existe ? '' : `<div id="rdvOptCher" data-auto hidden><div id="rdvPris" class="field rdv-pris" hidden></div><div id="rdvPan"></div></div>`}
@@ -1875,7 +1940,7 @@ ${agMenuHTML(cats, `
       $$('[data-pva]', box).forEach((x) => { x.disabled = true; });
       const n = await aiAnnoncer(actuel(), k, agMoiNom());
       delete box.dataset.vu; dessinerHisto(); rpCompteurs();
-      toast(n ? (k === 'sms' ? 'SMS confié au téléphone du cabinet.' : 'E-mail en cours d’envoi.') : 'Message non envoyé.', n ? 'ok' : 'err');
+      toast(n ? (k === 'sms' ? 'SMS confié au Tel SMS.' : 'E-mail en cours d’envoi.') : 'Message non envoyé.', n ? 'ok' : 'err');
       if (n && k === 'sms') rpLimite();
     }));
     const ch = pvChangement(c), der = (c.histo || []).filter((x) => ['dep', 'ann', 'ret'].includes(x.q)).pop(), genre = ch.quoi === 'annule' ? 'annulation' : ch.quoi === 'deplace' && hiAncien(c) ? 'deplacement' : 'ce';
@@ -2924,7 +2989,6 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
       <div class="field" style="margin-top:10px"><span>Jours d’ouverture</span>
         <div class="ag-jours">${JOURS7.map((j) => `<label><input type="checkbox" data-jo="${j}" ${rg.jours.includes(j) ? 'checked' : ''}> ${capitaliser(JOURS[j])}</label>`).join('')}</div></div>
       <label class="field" style="margin-top:10px;max-width:260px"><span>Prise de rendez-vous</span><select id="rgPas">${[5, 10, 15, 20, 30].map((p) => `<option value="${p}" ${p === rg.pas ? 'selected' : ''}>par ${p === 15 ? '¼ d’heure' : p === 30 ? '½ heure' : p + ' minutes'}</option>`).join('')}</select></label>
-      <label class="field" style="margin-top:10px;max-width:260px"><span>Nom du secrétariat</span><input type="text" id="rgSecretariat" maxlength="40" value="${esc(agSecretariat())}" placeholder="Secrétariat"></label>
 
       </section><section data-rg-cat="kines"><h4 class="ag-rg-t">Horaires de travail des kinés</h4>
       <p class="hint" style="margin-top:-4px">Sans horaires propres, le kiné travaille aux heures d’ouverture du cabinet.</p>
@@ -3037,21 +3101,32 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
   // « Envoi des rappels » : sa fenêtre s'ouvre directement
   $('[data-rg="rappels"]', el).onclick = async () => { if (await enregistrer()) ouvrirRappels('reglages'); };
   $('[data-ok]', el).onclick = async () => { if (await enregistrer()) toast('Réglages de l’agenda enregistrés.', 'ok'); };
-  const enregistrer = async () => {
-    const plages = agLirePlages($('#rgHoraires', el).value);
-    if (!plages || !plages.length) { montrer('cabinet'); $('#rgHoraires', el).focus(); toast('Horaires d’ouverture illisibles : écrivez par exemple 8h-13h 16h30-20h.', 'err'); return false; }
-    plages.sort((x, y) => agMin(x[0]) - agMin(y[0]));
+  const lireRg = (plages, jours) => {
     const debut = plages[0][0], fin = plages[plages.length - 1][1];
-    const jours = $$('[data-jo]', el).filter((c) => c.checked).map((c) => Number(c.dataset.jo));
-    if (!jours.length) { montrer('cabinet'); toast('Cochez au moins un jour d’ouverture.', 'err'); return false; }
     const horaires = {};
     for (const [id, h] of Object.entries(hor)) {
       if (h.jours) horaires[id] = Object.fromEntries(jours.map((j) => [j, deJour(h.jours[j])]).filter(([, l]) => l.length));
     }
     const mats = materiels.map((x, i) => ({ id: x.id, nom: String(x.nom || '').trim(), quantite: Math.max(1, Number(x.quantite) || 1), duree: agDureeMat(x), couleur: agCouleurMat(x, i), ...(x.favori ? { favori: true } : {}), ...(x.groupe ? { groupe: true } : {}), ...(x.groupe || (x.seances || []).length ? { seances: (x.seances || []).filter((se) => (se.jours || []).length && agLirePlages(se.horaires || '')).map((se) => ({ prat: se.prat || '', jours: [...se.jours].sort(), horaires: agTextePlages(agLirePlages(se.horaires)), ...(x.groupe && Number(se.places) && Number(se.places) !== agPlacesMat(x) ? { places: Number(se.places) } : {}) })) } : {}) })).filter((x) => x.nom);
-    const liensAvant = JSON.stringify(icReglages().liens);
-    S.data.settings.agenda = { ...(S.data.settings.agenda || {}), ical: ical.lire(), secretariat: $('#rgSecretariat', el).value.trim().replace(/\s+/g, ' '), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats, motif: $('#rgMotif', el).checked, remplissage: $('#rgRempli', el).checked,
+    return { ical: ical.lire(), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats, motif: $('#rgMotif', el).checked, remplissage: $('#rgRempli', el).checked,
       masques: Object.keys(hor).filter((id) => !hor[id].affiche) };
+  };
+  // État à l'ouverture : à l'enregistrement, ce qui n'a pas été touché ici garde la valeur reçue entre-temps de l'autre PC
+  const depart = (() => { const p = agLirePlages($('#rgHoraires', el).value) || []; return p.length ? lireRg(p.sort((x, y) => agMin(x[0]) - agMin(y[0])), $$('[data-jo]', el).filter((c) => c.checked).map((c) => Number(c.dataset.jo))) : {}; })();
+  const enregistrer = async () => {
+    const plages = agLirePlages($('#rgHoraires', el).value);
+    if (!plages || !plages.length) { montrer('cabinet'); $('#rgHoraires', el).focus(); toast('Horaires d’ouverture illisibles : écrivez par exemple 8h-13h 16h30-20h.', 'err'); return false; }
+    plages.sort((x, y) => agMin(x[0]) - agMin(y[0]));
+    const jours = $$('[data-jo]', el).filter((c) => c.checked).map((c) => Number(c.dataset.jo));
+    if (!jours.length) { montrer('cabinet'); toast('Cochez au moins un jour d’ouverture.', 'err'); return false; }
+    const cur = S.data.settings.agenda || {}, t = (x) => syncTexte(x === undefined ? null : x), lu = lireRg(plages, jours);
+    for (const k of Object.keys(lu)) if (k !== 'horaires' && k in cur && t(lu[k]) === t(depart[k])) lu[k] = cur[k];
+    for (const id of new Set([...Object.keys(cur.horaires || {}), ...Object.keys(lu.horaires)])) {
+      if (t(lu.horaires[id]) !== t((depart.horaires || {})[id])) continue;
+      if ((cur.horaires || {})[id]) lu.horaires[id] = cur.horaires[id]; else delete lu.horaires[id];
+    }
+    const liensAvant = JSON.stringify(icReglages().liens);
+    S.data.settings.agenda = { ...cur, ...lu };
     { const l = msgs.lire(); if (Object.keys(l).length) S.data.settings.rappels = { ...rpReglages(), ...l }; }
     await persist();
     if (JSON.stringify(icReglages().liens) !== liensAvant) icSync().catch(() => {});

@@ -129,7 +129,7 @@ async function rpEnvoyerTaches(l0, canal) {
   for (const x of mails) { if (x.type === 'envoi' && x.cat === 'mail') { aiFile([x.e.id]); aiEnvoyerMails().catch(() => {}); nMail++; } else await ecrire(x, 'mail', x.cat === 'sms'); }
   const nSms = file.length + neufs.length + sms.filter((x) => x.type === 'annul').length;
   if (err) toast(err, 'err');
-  else if (nSms || nMail) toast([nSms ? `${rpPl(nSms, 'SMS')} confié${nSms > 1 ? 's' : ''} au téléphone du cabinet` : '', nMail ? `${rpPl(nMail, 'e-mail')} envoyé${nMail > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') + '.', 'ok');
+  else if (nSms || nMail) toast([nSms ? `${rpPl(nSms, 'SMS')} confié${nSms > 1 ? 's' : ''} au Tel SMS` : '', nMail ? `${rpPl(nMail, 'e-mail')} envoyé${nMail > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') + '.', 'ok');
   if (neufs.length || sms.some((x) => x.type === 'annul')) rpLimite();
   return true;
 }

@@ -12,7 +12,7 @@ const r=(id,p,d,h,x={})=>AG.rdv.push({id,praticienId:'${T}',patientId:p,type:'',
 r('a1','zsms','${L}','09:00');r('a2','zsms','${M}','10:00');r('a3','zsms','2027-01-14','11:00');r('b1','zmail','${L}','09:30');r('c1','zfixe','${L}','10:00');r('d1','zrefus','${L}','10:30');r('e1','zchro','${M}','15:00',{});r('v1','zfixe','${M}','16:00',{statut:'excuse'});r('w1','zsms','${W}','09:00');
 S.data.settings.rappelsMail={host:'127.0.0.1',port:48761,ssl:false,from:'cab@example.com',user:''};S.data.settings.rappels={...(S.data.settings.rappels||{}),tel:'04 67 00 11 22',cabinet:'Les Baux Kinés'};agIndex();}`);
 await ev(`AGV.vue='semaine';AGV.prat='${T}';AGV.date='${L}';AGV.onglet='agenda';document.querySelector('[data-nav=agenda]').click()`); await sleep(700); await shot('00-agenda');
-v(await ev("!!document.querySelector('[data-absence]')&&!document.querySelector('[data-absence] .nav-nb')"),'bouton Absence dans la barre');
+v(await ev("!document.querySelector('[data-absence]')&&!!document.querySelector('.ag-barre [data-defaire]')"),'plus de bouton Annulation dans la barre (clic droit en tête de colonne)');
 await ev(`ouvrirAbsenceImprevue({praticienId:'${T}',date:'${L}'})`); await ch('#aiAu',M); await sleep(200); await shot('01-fenetre');
 v(await ev("[...document.querySelectorAll('[data-air]')].map(x=>x.dataset.air).sort().join()==='a1,a2,b1,c1,d1,e1'"),'rendez-vous touchés : période, sans excusé ni autres jours');
 v(await ev("JSON.stringify(Object.fromEntries([...document.querySelectorAll('[data-aic]')].map(s=>[s.dataset.aic,s.value])))")===J({zsms:'sms',zmail:'mail',zfixe:'appel',zrefus:'appel',zchro:'sms'}),'moyens de contact');

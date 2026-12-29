@@ -101,7 +101,7 @@ async function chProlonger() {
     if (!chEnCours(c) || (g && (g.jusqua >= seuil || (c.fin && g.jusqua >= c.fin)))) continue;
     n += chReporter(c) + 1;
   }
-  if (n) { await agEnregistrer(); if (S.view === 'agenda' && !$('.overlay:not([hidden])')) { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } }
+  if (n) { await agEnregistrer({ auto: true }); if (S.view === 'agenda' && !$('.overlay:not([hidden])')) { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } }
   return n;
 }
 // Séances de piscine (matériel en groupe) d'une heure prises avant la 2.2.0 : une demi-heure, comme les autres. Une seule fois.
@@ -113,7 +113,7 @@ async function chPiscine30() {
   const l = AG.rdv.filter((r) => r.type !== 'perso' && Number(r.duree) === 60 && (r.materiels || []).some((id) => groupes.has(id)));
   l.forEach((r) => { r.duree = 30; r.maj = agNow(); });
   S.data.settings.agenda = { ...a, piscine30: true };
-  if (l.length) await agEnregistrer();
+  if (l.length) await agEnregistrer({ auto: true });
   await persist();
   if (l.length) toast(`${l.length} rendez-vous de piscine d’une heure passés à 30 minutes.`, 'ok');
   return l.length;

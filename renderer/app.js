@@ -47,6 +47,8 @@ const ICONS = {
   eclair: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>',
   oeil: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   masquer: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 5.2-1.5M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+  defaire: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4L3.5 8.5L8 13"/><path d="M4 8.5h10a6 6 0 0 1 0 12H8"/></svg>',
+  refaire: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4l4.5 4.5L16 13"/><path d="M20 8.5H10a6 6 0 0 0 0 12h6"/></svg>',
   retour: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   agrandir: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
   reduire: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
@@ -90,6 +92,7 @@ const DEFAULT_DATA = () => ({
 const S = { data: null, info: null, view: 'home', draft: null, annuaireTab: 'titulaire', calendar: null };
 
 async function persist() {
+  anNoterAbsences();
   try { syncStamp(); await api.saveData(S.data); } catch (e) { toast('Erreur d’enregistrement : ' + e.message, 'err'); }
   planSync();
   pousserTelephones();
@@ -306,6 +309,7 @@ async function go(view, opts = {}) {
 }
 
 function render() {
+  S.aRendre = false;
   const v = VIEWS[S.view] || VIEWS.home;
   document.body.classList.toggle('sombre', agSombre());
   document.body.classList.toggle('aides', aidesVisibles());
@@ -631,6 +635,7 @@ function modal({ title, body, footer = '', wide = false, onClose, nav = null, bo
     const haut = fenHaut() === f;
     fenRetirer(f); fenMaj();
     if (haut && !boite) fenVerifier();
+    if (S.aRendre) setTimeout(() => { if (S.aRendre && !document.querySelector('.overlay:not([hidden])')) rendreSansSaut(); }, 0);
   };
   f.close = close;
   // À côté de la fenêtre : elle se ferme, avec une alerte si une saisie serait perdue. Seul le bouton « Masquer » la garde
@@ -1673,8 +1678,32 @@ async function archiverPersonne(p, archiver) {
   return true;
 }
 
+const annuaireOnglets = (role) => [['titulaire', `Titulaires (${P.list('titulaire').length})`], ['remplacant', `Remplaçants (${P.list('remplacant').length})`], ['secretariat', 'Secrétariat']].map(([k, t]) => `<button class="${role === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('');
+// Secrétariat : nom affiché partout (messagerie, téléphones, historique) et téléphone, facultatif. Commun aux PC, enregistré à la saisie
+function renderSecretariat(main) {
+  const a = S.data.settings.agenda || {};
+  main.innerHTML = `
+    <div class="page">
+      <div class="page-head"><h1>Annuaire</h1></div>
+      <div class="toolbar"><div class="tabs">${annuaireOnglets('secretariat')}</div></div>
+      <section class="card an-secr"><div class="grid2">
+        <label class="field"><span>Nom</span><input type="text" id="seNom" maxlength="40" value="${esc(a.secretariat || '')}" placeholder="Secrétariat"></label>
+        <label class="field"><span>Téléphone</span><input type="tel" id="seTel" maxlength="20" value="${esc(telFormat(a.secretariatTel || ''))}" placeholder="facultatif"></label>
+      </div></section>
+    </div>`;
+  $$('[data-tab]', main).forEach((b) => b.onclick = () => { S.annuaireTab = b.dataset.tab; S.annuaireArch = false; render(); });
+  const garder = async (k, v) => {
+    if (((S.data.settings.agenda || {})[k] || '') === v) return;
+    S.data.settings.agenda = { ...(S.data.settings.agenda || {}), [k]: v };
+    await persist();
+    toast('Secrétariat enregistré.', 'ok');
+  };
+  $('#seNom', main).onchange = (e) => { e.target.value = e.target.value.trim().replace(/\s+/g, ' '); garder('secretariat', e.target.value); };
+  $('#seTel', main).onchange = (e) => { e.target.value = telFormat(e.target.value.trim()); garder('secretariatTel', e.target.value); };
+}
 function renderAnnuaire(main) {
   const role = S.annuaireTab;
+  if (role === 'secretariat') return renderSecretariat(main);
   const voirArch = !!S.annuaireArch;
   const nbArch = P.archives(role).length;
   main.innerHTML = `
@@ -1683,8 +1712,7 @@ function renderAnnuaire(main) {
         <button class="btn primary" data-new>+ ${role === 'titulaire' ? 'Nouveau titulaire' : 'Nouveau remplaçant'}</button></div>
       <div class="toolbar">
         <div class="tabs">
-          <button class="${role === 'titulaire' ? 'on' : ''}" data-tab="titulaire">Titulaires (${P.list('titulaire').length})</button>
-          <button class="${role === 'remplacant' ? 'on' : ''}" data-tab="remplacant">Remplaçants (${P.list('remplacant').length})</button>
+          ${annuaireOnglets(role)}
         </div>
         <input type="search" id="q" placeholder="Rechercher…">
         ${nbArch || voirArch ? `<button class="btn sm ${voirArch ? 'primary' : ''}" data-arch>${voirArch ? '← Retour aux fiches actives' : `🗄 Archivés (${nbArch})`}</button>` : ''}
@@ -2404,7 +2432,7 @@ async function installUpdate(r) {
   // Barre du haut : icônes des tuiles (nom en info-bulle)
   const NAV_ICONES = {
     agenda: [ICONS.agenda, 'Agenda des rendez-vous'], patients: [ICONS.patient, 'Patients'], messages: [ICONS.message, 'Messagerie interne'],
-    annuaire: [ICONS.people, 'Annuaire (titulaires et remplaçants)'], historique: [ICONS.history, 'Contrats (historique)'],
+    annuaire: [ICONS.people, 'Annuaire (titulaires, remplaçants, secrétariat)'], historique: [ICONS.history, 'Contrats (historique)'],
     planning: [ICONS.calendar, 'Planning des absences'], domicile: [ICONS.house, 'Soins à domicile'], parametres: [ICONS.gear, 'Paramètres'],
     transfert: [ICONS.transfert, 'Passe-plat : envoyer des fichiers à un autre PC'],
   };

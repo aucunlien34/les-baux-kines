@@ -1,5 +1,28 @@
 # Nouveautés
 
+## 2.33.0
+
+**Partage entre les deux PC** (les deux PC doivent être en 2.33.0)
+- **Horaires des kinés** : ils pouvaient se perdre quand un autre réglage changeait sur l’autre PC. Chaque réglage est maintenant partagé séparément.
+- Deux fiches d’un même kiné réunies : ses horaires et ses créneaux suivent la fiche gardée.
+
+**Agenda**
+- **Annuler** et **Rétablir** la dernière action : deux boutons côte à côte, ou Ctrl+Z et Ctrl+Y. Annuler une journée : clic droit en tête de colonne.
+- La date ou la semaine est affichée en grand entre les flèches ; un clic ouvre le calendrier.
+- Kiné affiché plus visible, à sa couleur.
+- Un nom tapé dans la barre de recherche ressort aussi sur le planning. Barre vide pendant 5 secondes : on peut de nouveau taper directement sur le planning.
+- Thème clair : fond gris au lieu de marron.
+
+**Trouver un créneau**
+- **« Solution idéale »** : un seul kiné pour toutes les séances, toutes les semaines. Affichée en premier (PC et appli mobile).
+- Les horaires libres toutes les semaines sont entourés plus nettement.
+- Patient, Kinés, Disponibilités, Séances et Matériel : chacun dans son cadre.
+
+**Et aussi**
+- **Secrétariat** : nom et téléphone dans l’Annuaire.
+- Le téléphone qui envoie les SMS s’appelle **« Tel SMS »** partout.
+- Les fenêtres ne sautent plus quand on clique ou qu’on supprime une ligne.
+
 ## 2.32.0
 
 **Trouver un créneau › Par kiné** (PC et appli mobile)

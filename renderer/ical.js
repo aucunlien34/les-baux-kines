@@ -155,7 +155,7 @@ async function icSync(manuel = false) {
         let x = icAppliquer(l, evts);
         if (x.suspect && manuel && await ask({ title: 'Rendez-vous disparus du calendrier', message: `<b>${x.suspect}</b> rendez-vous à venir ne sont plus dans ce calendrier${l.kine ? ` (${esc(agNomPrat(l.kine))})` : ''}. Les annuler ici aussi ?`, ok: 'Les annuler', cancel: 'Les garder', danger: true })) { const y = icAppliquer(l, evts, true); x = { ...x, retires: y.retires, suspect: 0 }; }
         change += x.neufs + x.changes + x.retires;
-        if (x.neufs + x.changes + x.retires) await agEnregistrer();
+        if (x.neufs + x.changes + x.retires) await agEnregistrer({ auto: true });
         icNoter(l.id, { texte: icDire(x), alerte: x.suspect > 0 || x.sansKine > 0 });
       } catch (e) { icNoter(l.id, { texte: e.message, ko: true }); }
     }

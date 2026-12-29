@@ -290,7 +290,7 @@ function rpVagues(maintenant = new Date()) {
     const err = l.map((r) => (ok.includes(r) ? '' : r.rappelSmsErreur || '')).find(Boolean);
     const noms = l.filter((r) => !ok.includes(r)).map((r) => agNomPatient(agPatient(r.patientId)));
     out.push({ titre: `SMS remis : ${ok.length}/${l.length}${ok.length === l.length ? ' ✓' : ''}`, erreur: ok.length < l.length,
-      texte: (ok.length === l.length ? `Rappels de ${v.heure} remis.` : `${err ? 'Erreur : ' + err : tout && !ko.length ? 'Remise pas confirmée' : rpReliee() ? 'SMS non partis' : 'Le téléphone du cabinet ne répond pas'}. ${noms.slice(0, 3).join(', ')}${noms.length > 3 ? ` et ${noms.length - 3} autre${noms.length > 4 ? 's' : ''}` : ''}.`) + `\nReste ${reste} SMS à envoyer.` });
+      texte: (ok.length === l.length ? `Rappels de ${v.heure} remis.` : `${err ? 'Erreur : ' + err : tout && !ko.length ? 'Remise pas confirmée' : rpReliee() ? 'SMS non partis' : 'Le Tel SMS ne répond pas'}. ${noms.slice(0, 3).join(', ')}${noms.length > 3 ? ` et ${noms.length - 3} autre${noms.length > 4 ? 's' : ''}` : ''}.`) + `\nReste ${reste} SMS à envoyer.` });
   }
   localStorage.setItem(RP_VAGUES, JSON.stringify(st));
   return out;
@@ -364,7 +364,7 @@ async function ouvrirRappels(ongletInitial) {
 ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></section><section data-rg-cat="historique"><div id="rpHisto"></div></section>
       <section data-rg-cat="reglages"><h4 class="ag-rg-t">Envoi</h4>
         <label class="field" style="max-width:280px"><span>Rappeler</span><select id="rpDelai">${[1, 2, 3].map((d) => `<option value="${d}" ${Number(rg.delai) === d ? 'selected' : ''}>${d === 1 ? 'la veille du rendez-vous' : d + ' jours avant'}</option>`).join('')}</select></label>
-        <div class="rp-canal" id="rpBlocSms"><div class="rp-canal-t">${ico('sms', 20)}<label class="check"><input type="checkbox" id="rpSms" ${rg.sms ? 'checked' : ''}> <b>SMS</b></label><span class="muted small">par le téléphone du cabinet</span><span style="flex:1"></span><span id="rpEtatAppli"></span></div>
+        <div class="rp-canal" id="rpBlocSms"><div class="rp-canal-t">${ico('sms', 20)}<label class="check"><input type="checkbox" id="rpSms" ${rg.sms ? 'checked' : ''}> <b>SMS</b></label><span class="muted small">par le Tel SMS</span><span style="flex:1"></span><span id="rpEtatAppli"></span></div>
           <div class="row rp-canal-b">${rpBoutonsAppli(true)}<button type="button" class="btn sm" data-testsms>Envoyer un SMS de test…</button></div>
           <div class="grid2">
             <label class="field"><span>Début des envois</span><input type="time" id="rpSmsHeure" value="${esc(rg.smsHeure)}" step="900"></label>
@@ -528,8 +528,8 @@ function rappelsMobile(d) {
     // Android attend une confirmation sur le téléphone du cabinet
     if (Date.now() - RPX.alerte > 60000) {
       RPX.alerte = Date.now();
-      api.notifier('Action requise sur le téléphone du cabinet', 'Un SMS attend une confirmation d’Android : touchez « Envoyer » ou « Autoriser » sur le téléphone.', true).catch(() => {});
-      toast('Action requise sur le téléphone du cabinet : un SMS attend une confirmation.', 'alerte');
+      api.notifier('Action requise sur le Tel SMS', 'Un SMS attend une confirmation d’Android : touchez « Envoyer » ou « Autoriser » sur le téléphone.', true).catch(() => {});
+      toast('Action requise sur le Tel SMS : un SMS attend une confirmation.', 'alerte');
     }
     return { ok: true };
   }
@@ -587,7 +587,7 @@ const rmPourMobile = () => rmListe().map((x) => { const p = agPatient(x.patientI
 function rpReponse(r, ids) {
   ids.forEach((id) => RPX.limiteVue.add(id));
   const d = rpDepasse(ids);
-  return d && r.message ? { ...r, message: `SMS confié au téléphone du cabinet : départ à ${d.heure}.` } : r;
+  return d && r.message ? { ...r, message: `SMS confié au Tel SMS : départ à ${d.heure}.` } : r;
 }
 
 // Petite saisie (adresse de test)
@@ -816,7 +816,7 @@ async function rpEnvoyerListe(p, canal, texte, par, telChoisi, rdv, liste, { suj
     const id = 'en' + uid();
     AG.envois.push({ id, type: 'sms', patientId: p.id, patientNom: agNomPatient(p), tel, texte: texte.trim(), par, le: now, maj: now, ...lien });
     await agEnregistrer();
-    return { ok: true, id, message: `SMS confié au téléphone du cabinet : ${rpDelaiSms()}.` };
+    return { ok: true, id, message: `SMS confié au Tel SMS : ${rpDelaiSms()}.` };
   }
   if (canal === 'cabinetMail') {
     if (!rpMailOk(p.email)) throw new Error('Pas d’adresse e-mail pour ce patient.');
@@ -916,7 +916,7 @@ function ouvrirSmsLibre(p, tel0, pret = null) {
   const modele = pret ? pret.texte : rpTexteLibre(p);
   const m = modal({
     title: pret ? pret.titre : 'SMS à ' + agNomPatient(p),
-    body: `<p class="muted small" style="margin-top:0">Envoyé par le téléphone du cabinet au <b>${esc(agTel(tel))}</b>.${pret ? '' : ' Complétez le message :'}</p>
+    body: `<p class="muted small" style="margin-top:0">Envoyé par le Tel SMS au <b>${esc(agTel(tel))}</b>.${pret ? '' : ' Complétez le message :'}</p>
       <textarea id="slTxt" rows="7" style="width:100%"></textarea><div class="muted small" id="slNb"></div>`,
     footer: '<button class="btn" data-copie>📋 Copier</button><span style="flex:1"></span><button class="btn" data-c>Annuler</button><button class="btn primary" data-ok>Envoyer</button>',
   });
@@ -984,7 +984,7 @@ function rpMenuTel(a) {
 function rpTestSms() {
   const rg = rpReglages(), m = modal({
     title: 'SMS de test',
-    body: `<label class="field"><span>Numéro du téléphone du cabinet</span><input type="tel" id="tsNum" value="${esc(agTel(rpMobileNum(rg.telSms) || rpMobileNum(rg.tel)))}" placeholder="06 12 34 56 78"></label><div id="tsEtat" aria-live="polite"></div>`,
+    body: `<label class="field"><span>Numéro du Tel SMS</span><input type="tel" id="tsNum" value="${esc(agTel(rpMobileNum(rg.telSms) || rpMobileNum(rg.tel)))}" placeholder="06 12 34 56 78"></label><div id="tsEtat" aria-live="polite"></div>`,
     footer: '<button class="btn primary" data-ok>Envoyer</button>', onClose: () => clearInterval(suivi),
   });
   const el = m.el, ok = $('[data-ok]', el);
@@ -1002,7 +1002,7 @@ function rpTestSms() {
       : e.rappelSmsEtat === 'recu' ? ['ok-notice', '<b>✓ SMS reçu.</b> Le téléphone du cabinet fonctionne.']
       : e.rappelSmsEtat === 'envoye' ? ['info', '<b>SMS envoyé.</b> Attente de l’accusé de réception…']
       : e.rappelSms ? ['info', 'Pris en charge par le téléphone, envoi en cours…']
-      : s > 420 ? ['alerte', `<b>Le téléphone du cabinet ne répond pas.</b> ${vu ? 'Dernier contact : ' + esc(new Date(vu).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) + '.' : 'Aucun contact depuis l’ouverture du logiciel.'}`]
+      : s > 420 ? ['alerte', `<b>Le Tel SMS ne répond pas.</b> ${vu ? 'Dernier contact : ' + esc(new Date(vu).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })) + '.' : 'Aucun contact depuis l’ouverture du logiciel.'}`]
       : ['info', `En attente du téléphone (${s} s).${rpReliee() ? '' : ' Il n’est pas relié : ouvrez l’appli SMS.'}`];
     return { html: `<div class="notice ${cl}" style="margin-top:12px">${e.sim ? `<b>${esc(rpNomSim(e.sim))}</b> : ` : ''}${txt}</div>`, fini: echec || e.rappelSmsEtat === 'recu' };
   };

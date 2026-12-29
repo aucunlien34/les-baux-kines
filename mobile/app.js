@@ -219,7 +219,7 @@ function ecranVerrou() {
   if ((p.n || 0) >= ESSAIS) return retirerTelephone('essais');
   clavier('Tapez votre code', async (c) => { const m = await essayerPin(c); if (!m && lirePin()) ouvrirVerrou(); return m; }, [
     ...(p.cle && bioPossible() ? [['Empreinte', () => bioOuvrir()]] : []),
-    ['Code oublié', () => { if (confirm('Retirer ce téléphone du cabinet ?\n\nIl faudra l’associer à nouveau depuis le PC, puis choisir un nouveau code.')) retirerTelephone('oubli'); }]]);
+    ['Code oublié', () => { if (confirm('Retirer ce Tel SMS ?\n\nIl faudra l’associer à nouveau depuis le PC, puis choisir un nouveau code.')) retirerTelephone('oubli'); }]]);
   if (p.cle && bioPossible()) bioOuvrir(true);
 }
 function choisirPin(annuler) {
@@ -1177,12 +1177,12 @@ function proposerPrevenir(r) {
     try { const x = await agApi({ action: 'rappelDeplacement', id: r.id, ancien: r.prevenir.ancien, canal: c }); toast(x.canal === 'mail' ? 'E-mail en cours d’envoi' : 'SMS en cours d’envoi', 2500); limiteSms(x.limite); } catch (e) { toast(e.message, 3500); }
   }]));
 }
-// Limite glissante de SMS sur 30 minutes du téléphone du cabinet : attendre (rien à faire), ou envoyer maintenant
+// Limite glissante de SMS sur 30 minutes du Tel SMS : attendre (rien à faire), ou envoyer maintenant
 function limiteSms(l) {
   if (!l || !l.ids) return;
   feuilleMenu(`${l.pris} / ${l.max} SMS sur les 30 dernières minutes : ${l.n > 1 ? l.n + ' SMS en attente' : 'SMS en attente'}`, [
     ['Attendre ' + l.heure, () => {}],
-    ['Envoyer maintenant (à confirmer sur le téléphone du cabinet)', async () => { try { await agApi({ action: 'listeForcer', ids: l.ids }); toast('Envoi demandé : gardez le téléphone du cabinet à portée.', 4000); } catch (e) { toast(e.message, 4000); } }],
+    ['Envoyer maintenant (à confirmer sur le Tel SMS)', async () => { try { await agApi({ action: 'listeForcer', ids: l.ids }); toast('Envoi demandé : gardez le Tel SMS à portée.', 4000); } catch (e) { toast(e.message, 4000); } }],
   ]);
 }
 const heureMnt = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -1415,7 +1415,7 @@ async function ecranAbsenceSuivi(op) {
   if (d.fini) { $('#ecran').innerHTML = '<div class="vide">Les rendez-vous ont été rétablis.</div>'; return; }
   entete('Patients prévenus', d.titre, true, true);
   const ordre = { non: 0, echec: 0, cours: 1, envoye: 2, efface: 3 }, aSms = d.patients.filter((p) => p.sms);
-  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Une fois prévenu, indiquez-le à côté de « Secrétariat ».` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent par le téléphone du cabinet. S’il n’est pas disponible, envoyez-les depuis ce téléphone.' : 'Tous les patients ont été prévenus.'}</div>
+  $('#ecran').innerHTML = `<div class="notice ${d.appels ? 'warn' : ''}">${d.appels ? `<b>${d.appels} patient${d.appels > 1 ? 's' : ''} à appeler.</b> Une fois prévenu, indiquez-le à côté de « Secrétariat ».` : d.attente ? 'Personne à appeler pour l’instant. Les SMS partent par le Tel SMS. S’il n’est pas disponible, envoyez-les depuis ce téléphone.' : 'Tous les patients ont été prévenus.'}</div>
     ${d.patients.sort((a, b) => ordre[a.genre] - ordre[b.genre]).map((p) => `<div class="carte"><b>${esc(p.nom)}</b><div class="small muted">${esc(p.rdvs.join(', '))}</div>
       <div class="small ab-e ${p.genre}">${esc(p.etat)}${p.detail ? ` <span class="muted">${esc(p.detail)}</span>` : ''}</div>
       ${p.sms || p.parMain ? `<div class="actions" style="margin:8px 0 0">${p.sms ? `<button class="btn" data-smsp="${esc(p.id)}">SMS depuis ce téléphone</button>` : `<button class="btn" data-smsnon="${esc(p.id)}">Pas envoyé</button>`}</div>` : ''}
@@ -1701,7 +1701,7 @@ async function ecranSmsLibre(patientId, nom, num) {
   $('#ecran').innerHTML = `<p class="muted small">Au ${esc(num || tel)}. Complétez le message :</p>
     <textarea id="slTxt" rows="8" style="width:100%"></textarea><p class="muted small" id="slNb"></p>
     <a class="btn large primary" id="slMoi" href="#">Envoyer depuis mon téléphone</a>
-    <button class="btn large" id="slCab">Par le téléphone du cabinet</button>`;
+    <button class="btn large" id="slCab">Par le Tel SMS</button>`;
   const ta = $('#slTxt');
   ta.value = modele;
   const pos = modele.indexOf('\n\n') + 2;
@@ -1781,7 +1781,7 @@ async function ecranEnvoiListe(patientId, nom, num) {
       <div class="choix" id="evOpt"><button data-o="prat" class="${o.prat ? 'on' : ''}">Praticien</button><button data-o="mat" class="${o.mat ? 'on' : ''}">Matériel</button></div>
       <textarea id="evTxt" rows="8" style="width:100%;margin-top:10px">${esc(d.sms)}</textarea>
       <h2>SMS</h2>
-      ${d.tel ? `<a class="btn large" id="evSmsMoi" href="#">Depuis mon téléphone</a><button class="btn large" id="evSmsCab">Par le téléphone du cabinet</button>` : '<p class="muted small">Pas de numéro de portable.</p>'}
+      ${d.tel ? `<a class="btn large" id="evSmsMoi" href="#">Depuis mon téléphone</a><button class="btn large" id="evSmsCab">Par le Tel SMS</button>` : '<p class="muted small">Pas de numéro de portable.</p>'}
       <h2>E-mail</h2>
       ${d.email ? `<a class="btn large" id="evMailMoi" href="#">Depuis ma messagerie</a>${d.cabinetMail ? '<button class="btn large" id="evMailCab">Envoyé par le cabinet</button>' : ''}` : '<p class="muted small">Pas d’adresse e-mail.</p>'}`;
     $$('#evOpt [data-o]').forEach((b) => b.onclick = () => { o[b.dataset.o] = !o[b.dataset.o]; charger3(); });
@@ -1897,14 +1897,14 @@ async function ecranCreneaux(pre) {
   const tags = (l) => l.map((t) => ` <span class="tag postop">${esc(t)}</span>`).join('');
   const lire = (cle) => { const p = cle.split('|'); return p[0] === 's' ? { ...res.jours[p[1]].l[p[2]], date: res.jours[p[1]].date, titre: res.jours[p[1]].titre } : p[0] === 'p' ? res.proche[p[1]] : { ...res[p[0]][p[1]].kines[p[2]].l[p[3]], titre: res[p[0]][p[1]].titre }; };
   const dessiner = () => {
-    const box = $('#cRes'), puce = (cle, x, t, g = '') => `<button data-x="${cle}" data-g="${g}" style="--c:${esc(kine(x.prat).couleur)}" class="${x.n < x.t ? 'partiel' : ''}"><i></i>${esc(x.h)}${t ? ` <span>${esc(t)}</span>` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}${x.rempl ? ' <small>rempl.</small>' : ''}</button>`;
+    const box = $('#cRes'), puce = (cle, x, t, g = '') => `<button data-x="${cle}" data-g="${g}" style="--c:${esc(kine(x.prat).couleur)}" class="${x.n < x.t ? 'partiel' : x.t > 1 ? 'plein' : ''}"><i></i>${esc(x.h)}${t ? ` <span>${esc(t)}</span>` : ''}${x.n < x.t ? ` <small>${x.n}/${x.t} sem.</small>` : ''}${x.rempl ? ' <small>rempl.</small>' : ''}</button>`;
     const bloc = (nom) => res[nom].map((j, a) => `<div class="cr-j"><b>${esc(j.titre)}</b>${j.des ? ` <span class="muted small">dès le ${esc(j.des)}</span>` : ''}${j.kines.map((k, b) => { const o = ouverts.has(`${nom}|${a}|${b}`), l = k.l.map((x, i) => [x, i]).filter(([x]) => o || x.k);
       return `${nomK(k.prat) || k.tags.length ? `<div class="cr-kn" style="--c:${esc(kine(k.prat).couleur)}"><i></i>${esc(kine(k.prat).nom)}${tags(k.tags)}</div>` : ''}<div class="choix cr-h">${l.map(([x, i]) => puce(`${nom}|${a}|${b}|${i}`, x)).join('')}${l.length < k.l.length ? `<button class="cr-tous" data-tous="${nom}|${a}|${b}">Tous les horaires</button>` : ''}</div>`; }).join('')}</div>`).join('');
     // PC à partir de la 2.32.0 : le moins de kinés possible, chacun avec ses jours et ses heures
     const teteK = (id) => (nomK(id) ? `<div class="cr-kn gros" style="--c:${esc(kine(id).couleur)}"><i></i>${esc(kine(id).nom)}</div>` : '');
     const tient = (x) => x.t - x.n <= Math.floor(x.t / 3);
-    const carteG = (ids, g) => `<div class="cr-j">${ids.map((id) => teteK(id) + res.jours.map((j, a) => j.kines.map((k, b) => { if (k.prat !== id) return ''; const cle = `jours|${a}|${b}`, o = ouverts.has(cle + g), tous = k.l.map((x, i) => [x, i]).filter(([x]) => c.nb === 1 || tient(x)), v = tous.filter(([x]) => o || x.k); return v.length ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${v.map(([x, i]) => puce(`${cle}|${i}`, x, '', g)).join('')}${v.length < tous.length ? `<button class="cr-tous" data-tous="${cle + g}">Tous les horaires</button>` : ''}</div>` : ''; }).join('')).join('')).join('')}</div>`;
-    const G = res.groupes || [], suiteG = G[niveau], solutions = G.slice(0, niveau).map((s) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${s.l.map((ids, i) => carteG(ids, `${s.nb}-${i}`)).join('')}`).join('') + (suiteG ? `<button class="btn large" id="cPlus">Voir aussi avec ${suiteG.nb} kinés</button>` : '');
+    const carteG = (ids, g, ideal) => `<div class="cr-j ${ideal ? 'ideal' : ''}">${ideal ? '<div class="cr-ideal">✓ Solution idéale</div>' : ''}${ids.map((id) => teteK(id) + res.jours.map((j, a) => j.kines.map((k, b) => { if (k.prat !== id) return ''; const cle = `jours|${a}|${b}`, o = ouverts.has(cle + g), tous = k.l.map((x, i) => [x, i]).filter(([x]) => c.nb === 1 || tient(x)), v = tous.filter(([x]) => o || x.k); return v.length ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${v.map(([x, i]) => puce(`${cle}|${i}`, x, '', g)).join('')}${v.length < tous.length ? `<button class="cr-tous" data-tous="${cle + g}">Tous les horaires</button>` : ''}</div>` : ''; }).join('')).join('')).join('')}</div>`;
+    const G = res.groupes || [], suiteG = G[niveau], solutions = G.slice(0, niveau).map((s) => `<h2>${s.nb === 1 ? 'Avec un seul kiné' : `Avec ${s.nb} kinés`}</h2>${s.l.map((ids, i) => carteG(ids, `${s.nb}-${i}`, i < (s.ideal || 0))).join('')}`).join('') + (suiteG ? `<button class="btn large" id="cPlus">Voir aussi avec ${suiteG.nb} kinés</button>` : '');
     const simpleKine = () => [...new Set(res.jours.map((j) => j.prat))].map((id) => `<div class="cr-j">${teteK(id)}${res.jours.map((j, a) => (j.prat === id ? `<div class="cr-jr">${esc(j.titre)}</div><div class="choix cr-h">${j.l.map((x, i) => puce(`s|${a}|${i}`, x)).join('')}</div>` : '')).join('')}</div>`).join('');
     box.classList.remove('attend');
     const suite = `<button class="btn large" id="cSuiv">Une semaine plus tard</button>`;
@@ -2145,7 +2145,7 @@ async function majTuileMessages() {
   try { const d = await agApi({ action: 'msgListe', moi: M_.moi }); if ($('#tAgInfo') && d.rdvJour !== undefined) $('#tAgInfo').textContent = nbJour(d.rdvJour); if ($('#tMsgInfo')) $('#tMsgInfo').innerHTML = d.total ? `<b style="color:var(--danger)">${d.total} message${d.total > 1 ? 's' : ''} non lu${d.total > 1 ? 's' : ''}</b>` : ''; } catch {}
 }
 
-// ---------------- Rappels SMS (téléphone du cabinet) ----------------
+// ---------------- Rappels SMS (Tel SMS) ----------------
 // Les SMS sont préparés par le PC, premiers rendez-vous d'abord, libérés à heure fixe.
 // Chaque appui ouvre l'appli SMS du téléphone avec le message prêt : il reste à appuyer sur « Envoyer ».
 const SMS_ = { vue: 'attente' };
