@@ -1,0 +1,43 @@
+// 2.34.0 : SIM utilisée, montrée par un petit numéro encadré dans les rappels ; compteur par SIM dans le haut de la fenêtre
+process.env.LBK_HEURE = 'reelle';
+const { ev, ok, shot, sleep, bilan, clic, sansDebord } = await import('../harnais.mjs');
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];S.data.absences=[];S.data.contrats=[];S.data.settings.agenda={...S.data.settings.agenda,horaires:{},creneaux:[],jours:[0,1,2,3,4,5,6]};
+window.K=agPraticiens().map(t=>t.id);window.DM=D.addDays(D.today(),1);AG.patients.forEach((p,i)=>{p.tel='061200'+String(1000+i);p.tel2='';p.sansRappel=false});
+S.data.settings.rappels={...rpReglages(),sms:true,mail:false,delai:1,smsHeure:'00:00',smsSoir:''};
+window.t=(j,m=0)=>new Date(Date.now()-j*864e5-m*6e4).toISOString();const v='2026-01-01T08:00:00.000Z';
+const mk=(i,x)=>({id:'s'+i,praticienId:K[0],patientId:AG.patients[i].id,type:'',date:DM,heure:agHm(480+i*30),duree:30,materiels:[],motif:'',note:'',statut:'',creeLe:v,creePar:'Secrétariat',maj:v,...x});
+window.parti=(sim,j=0)=>({rappelSms:t(j),rappelSmsLe:t(j),rappelSmsSim:sim,rappelSmsEtat:'recu',rappelSmsEtatLe:t(j),rappelSmsRef:'r'});
+AG.rdv=[mk(0,parti(1)),mk(1,parti(2)),mk(2,parti(2)),mk(3,parti(0)),mk(4,{rappelSmsSim:2}),mk(5,{...parti(1,5),date:D.addDays(D.today(),-4)}),mk(6,{...parti(1,45),date:D.addDays(D.today(),-44)})];
+AG.envois=[{id:'e1',type:'sms',genre:'libre',patientId:AG.patients[7].id,tel:AG.patients[7].tel,texte:'Bonjour',le:t(0),maj:t(0),...parti(2)}];
+rpNoterCartes([{p:1,nom:'Opérateur A',ok:true},{p:2,nom:'Opérateur B',ok:true}]);agIndex();await persist();await agEnregistrer();go('agenda')})()`); await sleep(500);
+await ok("JSON.stringify(rpParSim())===JSON.stringify([{sim:1,jour:1,rappels:1,mois:2},{sim:2,jour:3,rappels:2,mois:3}])||JSON.stringify(rpParSim())", 'compte par SIM : aujourd’hui, rappels, 30 jours');
+await ev("ouvrirRappels('liste')"); await sleep(700); await shot('01-liste');
+const compteur = "$$('.rp-sims > span[title]').map(s=>s.innerText.replace(/\\s+/g,' ').trim()).join('|')";
+await ok(`/^1 ?1 ?2 contacts\\|2 ?3 ?3 contacts$/.test(${compteur})||${compteur}`, 'compteur discret en haut de la fenêtre');
+await ok("(()=>{const a=$('.rp-sims').getBoundingClientRect(),h=$('.rp-sims').closest('header').getBoundingClientRect(),t=$('.rp-sims').closest('header').querySelector('h2').getBoundingClientRect();return a.top>=h.top-1&&a.bottom<=h.bottom+1&&a.left>=t.left&&a.right<=h.right||JSON.stringify([a,h,t])})()", 'sur la ligne du titre');
+await ok("/2 rappels, 1 autre SMS/.test($$('.rp-sims > span[title]')[1].title)&&/30 derniers jours : 3 SMS, 3 contacts/.test($$('.rp-sims > span[title]')[1].title)&&/Opérateur B/.test($$('.rp-sims > span[title]')[1].title)", 'détail au survol');
+await ev("ouvrirRappels('historique')"); await sleep(700); await ev("$$('.rp-l').forEach(l=>l.hidden=false)"); await shot('02-archive'); await sansDebord('archive');
+await ok("$$('.rp-histo .rp-sim').map(x=>x.textContent).sort().join()==='1,1,2,2,2'||$$('.rp-histo .rp-sim').map(x=>x.textContent).join()", 'archive : numéro de la SIM sur chaque SMS parti, rien si elle est inconnue');
+await ok("(()=>{const r=rappelsMobile({action:'rappelsHistorique'}).liste.map(x=>x.sim||0).sort().join();return /^0,1,1,2,2,2$/.test(r)||r})()", 'transmis à l’application mobile');
+await ev("rpNoterCartes([]);AG.rdv.forEach(r=>delete r.rappelSmsSim);AG.envois.forEach(r=>delete r.rappelSmsSim);ouvrirRappels('liste')"); await sleep(600); await ok("$$('.rp-sims').pop().innerHTML===''", 'aucune SIM connue : rien');
+await ev("rpNoterCartes([{p:1,nom:'Opérateur A',ok:true},{p:2,nom:'Opérateur B',ok:true}]);AG.rdv[0].rappelSmsSim=1;agIndex();document.querySelector('[data-sombre]').click()"); await sleep(300); await ev("$$('.overlay').forEach(o=>o.remove());FEN.length=0;ouvrirRappels('historique')"); await sleep(600); await ev("$$('.rp-l').forEach(l=>l.hidden=false)"); await shot('03-sombre');
+// ---------- Contacts sur 30 jours : nouveaux patients à la SIM la moins chargée ----------
+await ev("$$('.overlay').forEach(o=>o.remove());FEN.length=0;document.querySelector('[data-sombre]').click()");
+await ev(`(async()=>{AG.envois=[];AG.rdv=[];const N=(i)=>'0613'+String(100000+i);window.N=N;for(let i=0;i<60;i++)AG.patients.push({id:'n'+i,nom:'NOUVEAU'+i,prenom:'P',civilite:'Mme',tel:N(i),tel2:'',email:'',maj:agNow()});
+for(let i=0;i<40;i++)AG.envois.push({id:'v'+i,type:'sms',patientId:'',tel:'0614'+String(200000+i%30),texte:'x',le:t(10),maj:t(10),...parti(1,10)});AG.envois.push({id:'vx',type:'sms',patientId:'',tel:'0615000000',texte:'x',le:t(31),maj:t(31),...parti(1,31)});
+for(let i=0;i<50;i++)AG.rdv.push({id:'n'+i,praticienId:K[0],patientId:'n'+i,type:'',date:DM,heure:agHm(480+i*10),duree:10,materiels:[],motif:'',note:'',statut:'',creeLe:'2026-01-01T08:00:00Z',maj:agNow()});
+AG.rdv.push({id:'vieux',praticienId:K[0],patientId:'n1',type:'',date:D.addDays(D.today(),-60),heure:'09:00',duree:30,materiels:[],statut:'',maj:t(60),rappelSms:t(61),rappelSmsSim:1,rappelSmsEtat:'recu'});
+agIndex();await agEnregistrer();window.DEUX=[{p:1,nom:'Opérateur A',ok:true},{p:2,nom:'Opérateur B',ok:true}];window.tel=(c=DEUX)=>rappelsMobile({action:'rappelsSms',client:'android',version:'1.14',sims:c.filter(x=>x.ok).length,cartes:c});window.sims=()=>tel().liste.map(x=>[x.id,x.sim])})()`);
+await ok("rpContacts().get(1).size===30&&rpContacts().get(2).size===0||[...rpContacts()].map(x=>x[1].size).join()", 'numéros différents, 30 derniers jours seulement');
+await ok("(()=>{const l=sims().filter(x=>x[0]!=='n1'),n=[1,2].map(s=>l.filter(x=>x[1]===s).length);return n[0]+n[1]===49&&Math.abs(30+n[0]-n[1])<=1||n.join()})()", 'nouveaux patients : la SIM la moins chargée, jusqu’à l’équilibre (30 + 10 / 40)');
+await ok("tel().liste.find(x=>x.id==='n1').sim===2", 'patient déjà contacté : SIM inchangée');
+await ok("JSON.stringify(sims())===JSON.stringify(sims())&&!agPatient('n0').smsSim", 'même répartition à chaque demande, rien d’écrit avant l’envoi');
+await ev("(async()=>{const l=tel().liste;window.S0=Object.fromEntries(sims());for(const x of l.filter(x=>x.libere))await rappelsMobile({action:'rappelSmsFait',client:'android',id:x.id,ref:'z'+x.id,sim:x.sim})})()");
+await ok("(()=>{const l=AG.rdv.filter(r=>r.rappelSms&&r.id!=='vieux'&&r.id!=='n1');return l.length>30&&l.every(r=>agPatient(r.patientId).smsSim===r.rappelSmsSim&&S0[r.id]===r.rappelSmsSim)&&!agPatient('n1').smsSim||l.length})()", 'SIM notée dans la fiche au départ du SMS');
+await ok("(()=>{const r=AG.rdv.find(x=>x.rappelSms&&x.rappelSmsSim===2&&x.id!=='n1');for(let i=0;i<60;i++)AG.envois.push({id:'w'+i,type:'sms',patientId:'',tel:'0616'+String(300000+i),texte:'x',le:t(1),maj:t(1),...parti(2,1)});return rpSimDe(agPatient(r.patientId).tel)===2})()", 'SIM devenue la plus chargée : ses patients la gardent');
+// Alerte à 230
+await ev("(()=>{localStorage.removeItem('lbk-sms-contacts');const c=rpContacts().get(2).size;for(let i=c;i<229;i++)AG.envois.push({id:'x'+i,type:'sms',patientId:'',tel:'0617'+String(400000+i),texte:'x',le:t(1),maj:t(1),...parti(2,1)})})()");
+await ok("rpContacts().get(2).size===229&&rpCtNotifs().length===0", '229 contacts : rien');
+await ok("(()=>{AG.envois.push({id:'y',type:'sms',patientId:'',tel:'0618000000',texte:'x',le:t(0),maj:t(0),...parti(2)});const l=rpCtNotifs();return l.length===1&&/SIM 2 Opérateur B : 230 contacts/.test(l[0].titre)&&rpCtNotifs().length===0||JSON.stringify(l)})()", '230 contacts : prévenu, une seule fois');
+await ev("ouvrirRappels('liste')"); await sleep(700); await shot('04-contacts'); await ok("$$('.rp-ct.haut').length===1&&/230/.test($('.rp-ct.haut').innerText)", 'compteur mis en évidence'); await sansDebord('rappels');
+bilan();

@@ -15,7 +15,7 @@ await eb(`api.lanPair('127.0.0.1', ${PA}, '${pin}').then(() => apresAssociation(
 await ev('majLanStatus().then(() => synchroniser()).then(() => 1)');
 v(await attendre(eb, `AG.patients.length === ${await ev('AG.patients.length')} && AG.rdv.length > 100`, 30), 'première copie');
 // Échanges à la demande seulement : chaque PC change des choses « en même temps », puis on échange
-const libre = "window.zSync=synchroniser;synchroniser=async()=>{};planSync=()=>{};1";
+const libre = "window.zSync=synchroniser;synchroniser=async()=>{};planSync=()=>{};chProlonger=async()=>{};1";
 await sleep(2500); await ev(libre); await eb(libre);
 const echange = async () => { for (let i = 0; i < 40 && await ev('SYNC.busy') === true; i++) await sleep(100); await ev('zSync().then(()=>1)'); await sleep(500); };
 // Tout ce qui est commun au cabinet, sous une forme comparable
@@ -36,6 +36,9 @@ await ok("JSON.stringify(agPlages(K[1],'2027-05-04').slice(0,1))===JSON.stringif
 // Même réglage des deux côtés : le dernier ; réglage retiré : retiré partout
 await ev("(async()=>{hor(K[0],{1:[['08:00','12:00']]});await persist()})()"); await sleep(40); await eb("(async()=>{hor(K[0],{1:[['09:00','13:00']]});const c=S.data.settings.agenda;ag({creneaux:c.creneaux.filter(x=>x.id!=='crA')});await persist()})()"); await echange();
 await ok("S.data.settings.agenda.horaires[K[0]][1][0][0]==='09:00'&&!S.data.settings.agenda.creneaux.some(x=>x.id==='crA')", 'même kiné changé deux fois : le dernier ; créneau retiré'); await pareil('réglages identiques');
+// Journées modifiées sur chaque PC
+await ev("htEnregistrer(K[0],'2027-05-05',false,[['10:00','11:00']],[]).then(()=>1)"); await eb("htEnregistrer(K[1],'2027-05-06',false,[],[]).then(()=>1)"); await echange();
+for (const [q, n] of [[ev, 'premier'], [eb, 'second']]) v(await q("agPlages(K[0],'2027-05-05').join()==='600,660'&&agPlages(K[1],'2027-05-06').length===0") === true, `journées modifiées des deux côtés : ${n} PC`);
 // Fenêtre des réglages ouverte pendant l'arrivée des horaires : ils ne sont pas écrasés à l'enregistrement
 await ev("go('agenda');ouvrirReglagesAgenda('cabinet');1"); await sleep(500); await eb("(async()=>{hor(K[2],{4:[['10:00','15:00']]});await persist()})()"); await echange();
 await ev("(()=>{const e=document.querySelector('#rgPas');e.value='30';e.dispatchEvent(new Event('change',{bubbles:true}));fenHaut().ov.querySelector('footer [data-ok]').click()})()"); await sleep(700); await echange();

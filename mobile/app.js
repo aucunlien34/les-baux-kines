@@ -2208,7 +2208,7 @@ async function ecranSmsHisto() {
   $('#ecran').innerHTML = smsOnglets() + ([...new Set(d.liste.map((x) => x.date))].map((j) => {
     const l = d.liste.filter((x) => x.date === j), ko = l.filter((x) => x.echec).length, ok = l.length - ko;
     return `<div class="sms-paquet"><div class="sms-pq-t"><b>${j === isoAuj() ? 'Aujourd’hui' : esc(l[0].jour)}</b> <span class="muted small">${ok} envoyé${ok > 1 ? 's' : ''}${ko ? ` · <b class="rouge">${ko} échec${ko > 1 ? 's' : ''}</b>` : ''}</span></div>
-      ${l.map((x) => `<div class="sms-l"><span class="sms-h">${esc(x.heure)}</span><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.detail)}</span></div><span class="tag ${x.echec ? 'postop' : 'ok'}">${esc(capitale(x.etat))}</span></div>`).join('')}</div>`;
+      ${l.map((x) => `<div class="sms-l"><span class="sms-h">${esc(x.heure)}</span><div class="corps"><span class="l1">${esc(x.patient)}</span><span class="l2">${esc(x.detail)}</span></div>${x.sim ? `<span class="sim" title="SIM ${Number(x.sim)}">${Number(x.sim)}</span>` : ''}<span class="tag ${x.echec ? 'postop' : 'ok'}">${esc(capitale(x.etat))}</span></div>`).join('')}</div>`;
   }).join('') || '<div class="vide">Aucun SMS envoyé.</div>');
   brancherSmsOnglets();
 }

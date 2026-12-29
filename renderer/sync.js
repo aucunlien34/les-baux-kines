@@ -20,7 +20,7 @@ const SYNC = {
 const syncSansMaj = (x) => { const { maj, ...r } = x; return JSON.stringify(r); };
 // Réglages communs, un par un : { chemin: valeur }. Les horaires sont rangés kiné par kiné, les créneaux un à un : changer un réglage
 // sur un PC n'efface jamais ce que l'autre PC vient de changer ailleurs. S.data.settingsMajs : { chemin: date } (gardée aussi pour un réglage retiré)
-const SYNC_LISTES = ['creneaux', 'multiples'];
+const SYNC_LISTES = ['creneaux', 'multiples', 'journees'];
 const syncTrier = (x) => (Array.isArray(x) ? x.map(syncTrier) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, syncTrier(x[k])])) : x);
 const syncTexte = (x) => JSON.stringify(syncTrier(x));
 function syncPlat(partage) {

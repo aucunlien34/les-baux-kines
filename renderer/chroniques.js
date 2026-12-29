@@ -647,18 +647,18 @@ function chMenu(e, c) {
     chOuvrirArret(c);
   });
 }
-// Clic droit sur un emplacement libre : patient, ou créneau (heures de travail, matériel, plusieurs patients) de chaque semaine
+// Clic droit sur un emplacement libre : patient, heures de travail ou matériel de chaque semaine
 function chMenuLibre(e, r) {
-  const date = chProchainJour(r.jour, D.today()), ici = agCreneauxIci(r.praticienId, date, r.heure).filter((x) => x.hebdo);
-  const chaqueSemaine = (x) => { ouvrirAjoutCreneau({ praticienId: r.praticienId, date, heure: r.heure }, x); const s = $('#crRep'); if (s) s.value = '1'; };
+  const date = chProchainJour(r.jour, D.today()), ici = agCreneauxIci(r.praticienId, date, r.heure).filter((x) => x.hebdo), m0 = agMin(r.heure), pl = chPlagesJour(r.praticienId, r.jour).find(([a, b]) => a <= m0 && m0 < b);
   ouvrirMenuAgenda(e, 'menu-plan', `<div class="menu-tel-tete">Chaque ${esc(JOURS[r.jour])} à ${esc(r.heure)} · ${esc(agNomPrat(r.praticienId))}</div>
     <button type="button" role="menuitem" data-mp="patient"><b>Chronique / report auto</b></button>
-    <button type="button" role="menuitem" data-mp="creneau"><b>Créneau</b><span>ajouter : travail, plusieurs patients à la fois, matériel…</span></button>
-    ${ici.length ? '<hr>' : ''}${ici.map((c, i) => `<button type="button" role="menuitem" data-mp="modifier:${i}"><b>${c.genre === 'travail' ? 'Modifier les heures de travail' : 'Modifier le créneau'}</b><span>${esc(agNomCreneau(c))}</span></button>${c.genre === 'travail' ? '' : `<button type="button" role="menuitem" data-mp="retirer:${i}"><b>Retirer le créneau</b><span>${esc(agNomCreneau(c))}</span></button>`}`).join('')}`, (k) => {
+    <hr>${menuHeures(pl)}${menuMateriel(ici)}`, (k) => {
     if (k === 'patient') return ouvrirChronique(null, r);
-    if (k === 'creneau') return chaqueSemaine(null);
+    const lieu = { praticienId: r.praticienId, date, heure: r.heure };
+    if (k === 'heures') return ouvrirHeures({ prat: r.praticienId, date, heure: r.heure, semaine: true });
+    if (k === 'materiel') return ouvrirAjoutCreneau(lieu, null, true);
     const c = ici[Number(k.split(':')[1])];
-    if (k.startsWith('modifier')) chaqueSemaine(c); else retirerCreneau(c);
+    if (k.startsWith('modifier')) ouvrirAjoutCreneau(lieu, c, true); else retirerCreneau(c, true);
   });
 }
 // Fiche du patient : ses rendez-vous de chaque semaine

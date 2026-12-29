@@ -12,9 +12,9 @@ await ok(`pl('${L1}')==='10:00-11:00=5'&&chPlaces(K[0],1)>0`, 'au départ : 5 pl
 // Par le vrai menu du clic droit : un seul jour
 const [x, y] = JSON.parse(await ev(`(()=>{const c=$('.ag-col[data-prat="'+K[0]+'"]'),[d0]=agBornes(),k=$('#agCorps');k.scrollTop=0;const r=c.getBoundingClientRect();return JSON.stringify([r.right-6,r.top+(600-d0)*AG_PX+4])})()`));
 await ev(`document.elementFromPoint(${x},${y}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:${x},clientY:${y},button:2}))`); await sleep(400);
-await ok("$$('[data-mp^=\"modifier\"]').some(b=>/Piscine \\(5 places\\)/.test(b.innerText))||$$('[data-mp]').map(b=>b.innerText).join('|')", 'clic droit : « Modifier le créneau », avec ses places'); await shot('01-menu');
+await ok("$$('[data-mp^=\"modifier\"]').some(b=>/Piscine \\(5 places\\)/.test(b.innerText))||$$('[data-mp]').map(b=>b.innerText).join('|')", 'clic droit : « Modifier le matériel », avec ses places'); await shot('01-menu');
 await ev("$$('[data-mp^=\"modifier\"]').find(b=>/Piscine/.test(b.innerText)).click()"); await sleep(500);
-await ok("$('#crNb').value==='5'&&!$('#crNbBloc').hidden&&$('#crNbBloc span').textContent==='Places'&&$('#crNb').options.length===10&&$('#crRep').value==='1'", 'fenêtre : 5 places, modifiables jusqu’à 10'); await shot('02-fenetre');
+await ok("$('#crNb').value==='5'&&!$('#crNbBloc').hidden&&$('#crNbBloc span').textContent==='Places'&&$('#crNb').options.length===10&&$('#crRep').value===''", 'fenêtre : 5 places, modifiables jusqu’à 10'); await shot('02-fenetre');
 await ch('#crNb', '3'); await ch('#crRep', ''); await valider();
 await ok(`pl('${L1}')==='10:00-11:00=3'&&pl('${L2}')==='10:00-11:00=5'||pl('${L1}')+' / '+pl('${L2}')`, 'ce jour seulement : 3 places, 5 les autres lundis');
 await ok("$$('.ag-grp').some(g=>/: 0 \\/ 3 places/.test(g.title))", 'planning : 0 / 3 places'); await shot('03-planning');
@@ -27,11 +27,11 @@ await ev(`(()=>{for(let i=10;i<15;i++)AG.rdv.push(mk('s'+i,i,'${L1}'));agIndex()
 ev(`retirerCreneau(agCreneauxIci(K[0],'${L1}','10:00').find(c=>c.genre==='jour'))`); await sleep(500); await clic('.overlay:last-of-type [data-ok]'); await sleep(700); await ok(`pl('${L1}')==='10:00-11:00=5'`, 'créneau du jour retiré : retour à celui de chaque semaine');
 
 // Chaque semaine
-await menu(); await ch('#crNb', '7'); await valider(); await ok(`pl('${L1}')==='10:00-11:00=7'&&pl('${L2}')==='10:00-11:00=7'&&S.data.settings.agenda.multiples.length===0`, 'chaque semaine : 7 places');
+await menu(); await ch('#crNb', '7'); await ch('#crRep', '1'); await valider(); await ok(`pl('${L1}')==='10:00-11:00=7'&&pl('${L2}')==='10:00-11:00=7'&&S.data.settings.agenda.multiples.length===0`, 'chaque semaine : 7 places');
 await menu(); await ch('#crNb', '5'); await ch('#crRep', ''); await valider(); await ok(`pl('${L1}')==='10:00-11:00=5'&&pl('${L2}')==='10:00-11:00=7'`, 'un jour à 5, sans toucher la semaine');
 await ev('S.data.settings.agenda.creneaux=[]');
 await menu('15:00'); await ch('#crType', 'mp'); await ok("$('#crNb').value==='5'&&$('#crNbBloc span').textContent==='Places'", 'nouveau créneau piscine : 5 proposé'); await ch('#crNb', '2');
-await ch('#crType', 'mo'); await ok("$('#crNb').value==='1'&&$('#crNb').options.length===10", 'autre matériel : un seul patient'); await ch('#crType', 'mp'); await ch('#crNb', '2'); await valider();
+await ch('#crType', 'mo'); await ok("$('#crNbBloc').hidden", 'autre matériel : pas de places'); await ch('#crType', 'mp'); await ch('#crNb', '2'); await valider();
 await ok(`pl('${L1}').includes('=2')&&!pl('${L2}').includes('=2')&&agMultiples(K[0],'${L1}').length===0`, 'créé avec 2 places');
 
 // Réglages : places par séance, 5 par défaut « en groupe »

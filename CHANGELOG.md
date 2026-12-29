@@ -1,5 +1,20 @@
 # Nouveautés
 
+## 2.34.0
+
+**Heures de travail et matériel** (clic droit sur le planning)
+- **Clic droit en tête de colonne d’un kiné › « Modifier la journée… »** : réduire, agrandir, ajouter ou fermer un créneau, ou fermer la journée.
+- **« Modifier les heures de travail… »** : seulement le créneau cliqué, avec « Fermer ce créneau » et le nombre de patients en même temps.
+- **« Matériel… »** (ancien « Créneau ») : n’agit plus que sur le matériel, jamais sur les heures.
+- **« Ce jour seulement »** par défaut, ou toutes les semaines. **Corrigé** : « Ce jour seulement » changeait les heures de toutes les semaines.
+- Rendez-vous hors des nouvelles heures : ils restent, sont signalés, et peuvent être déplacés ou annulés.
+
+**SMS**
+- **Corrigé avec deux PC : un SMS reçu pouvait rester « remise en attente »**. L’accusé de réception ne se perd plus. Les deux PC doivent être en 2.34.0.
+- **SIM utilisée** : petit numéro encadré à côté de chaque SMS (rappels, archive, appli mobile).
+- **Contacts de chaque SIM sur 30 jours**, en haut de la fenêtre Rappels, avec les SMS du jour. Prévenu à 230 contacts, sans rien bloquer.
+- **Nouveaux patients : la SIM qui a le moins de contacts.** Les autres gardent la leur.
+
 ## 2.33.1
 
 **Trouver un créneau › Avec 2 kinés** (PC et appli mobile)

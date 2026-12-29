@@ -19,6 +19,10 @@ const jour=(n,h)=>D.addDays(D.today(),n)+'T'+h+':00.000Z';R0.creeLe=jour(-12,'09
 Object.assign(R0,{rappelSms:jour(-1,'09:00'),rappelSmsEtat:'recu',maj:agNow()});agIndex();if(typeof hiPrendre==='function')hiPrendre();await agEnregistrer();go('home')})()`);
 await sleep(6000); await photo('pc-accueil');
 await ev("AGV.vue='cabinet';AGV.date=J;go('agenda')"); await sleep(1000); await ev("(()=>{const k=$('#agCorps');if(k)k.scrollTop=60})()"); await photo('pc-planning');
+// Heures de travail d'un kiné, matériel
+await ev("ouvrirHeures({prat:R0.praticienId,date:J})"); await sleep(500); await ev("(()=>{const s=$$('[data-htb]').pop();s.value=[...s.options].map(o=>o.value).filter(h=>h<s.value).slice(-4)[0];s.dispatchEvent(new Event('change',{bubbles:true}))})()"); await photo('pc-heures'); await fermerTout();
+await ev("menuPlanning({clientX:560,clientY:170},{praticienId:R0.praticienId,date:J,heure:R0.heure})"); await sleep(300); await partie('pc-menu-libre', 480, 130, 400, 400); await fermerTout();
+await ev("ouvrirAjoutCreneau({praticienId:R0.praticienId,date:J,heure:R0.heure})"); await sleep(500); await photo('pc-materiel'); await fermerTout();
 // Un nom tapé dans la barre de recherche, avec une action à annuler
 await ev("AGV.vue='semaine';AGV.prat=R0.praticienId;go('agenda')"); await sleep(700); await clic("#agCherche"); await taper(await ev("agPatient(R0.patientId).nom")); await sleep(400); await photo("pc-recherche"); await ev("agOublierFrappe();document.activeElement.blur();AGV.vue='cabinet';go('agenda')"); await sleep(400);
 const r0 = "AG.rdv.find(r=>r.id===R0.id)";
@@ -31,7 +35,7 @@ await ev(`ouvrirRdv(${r0},{onglet:'actions'})`); await sleep(600); await photo('
 await ev(`ouvrirMessage(agPatient(R0.patientId),{canal:'deux',genre:'rappel',rdv:${r0}})`); await sleep(500); await photo('pc-message'); await fermerTout();
 ev(`demanderAnnulation([${r0}])`); await sleep(500); await clic('[data-anp="cabinet"]'); await sleep(300); await photo('pc-annulation'); await fermerTout();
 await ev('ouvrirAbsenceImprevue({praticienId:R0.praticienId,date:J})'); await sleep(1200); await photo('pc-absence'); await fermerTout();
-await ev("ouvrirRappels('liste')"); await sleep(900); await photo('pc-rappels'); await fermerTout();
+await ev("(async()=>{rpNoterCartes([{p:1,nom:'',ok:true},{p:2,nom:'',ok:true}]);const h=(m)=>new Date(Date.now()-m*6e4).toISOString();AG.envois.push(...AG.patients.filter(p=>rpMobile(p)).slice(0,90).map((p,i)=>({id:'nt'+i,type:'sms',genre:'libre',patientId:p.id,tel:rpMobile(p),texte:'Bonjour, votre rendez-vous est confirmé.',le:h(i<3?9:4000),maj:h(9),rappelSms:h(i<3?9:4000),rappelSmsSim:i%2+1,rappelSmsEtat:i<3?'envoye':'recu'})));await agEnregistrer()})()"); await ev("ouvrirRappels('liste')"); await sleep(900); await clic('#rpListe tr.rp-g button, #rpListe tr.rp-g .rp-g-t'); await sleep(400); await photo('pc-rappels'); await fermerTout();
 await ev("ouvrirReglagesAgenda('messages')"); await sleep(500); await clic('[data-msg="annulation|sms"] summary'); await photo('pc-messages'); await fermerTout();
 await ev("S.data.settings.agenda={...S.data.settings.agenda,secretariat:'Accueil du cabinet',secretariatTel:'04 65 71 00 00'};go('annuaire')"); await sleep(400); await clic("[data-tab=secretariat]"); await sleep(400); await photo("pc-secretariat"); await ev("S.data.settings.agenda.secretariat=''");
 // Chroniques : quatre patients reportés chaque semaine

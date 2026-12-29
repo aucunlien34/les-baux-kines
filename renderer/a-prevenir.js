@@ -221,7 +221,7 @@ function rpRenderPrevenir(box, apres) {
   const infos = cat === 'mail' && rg.mail ? `<div class="notice ${mpcInfoHTML().classe}">${mpcInfoHTML().html}${erreur ? '<br>' + erreur : ''}</div>`
     : cat === 'sms' ? appli() + (rg.sms || nb('sms') ? rpFileHTML() : '')
     : !cat ? (nb('sms') && !rpAppliRepond() ? appli() : '') + (rg.mail && erreur ? `<div class="notice warn">${erreur}</div>` : '') : '';
-  const etats = (x) => x.taches.map((t) => `<div class="small rp-et ${t.alerte ? 'rp-alerte' : 'muted'}">${cat ? '' : pvIcone(t.cat, '', 15)}<span>${esc(t.etat)}</span></div>`).join('');
+  const etats = (x) => x.taches.map((t) => `<div class="small rp-et ${t.alerte ? 'rp-alerte' : 'muted'}">${cat ? '' : pvIcone(t.cat, '', 15)}<span>${esc(t.etat)}</span>${t.cat === 'sms' ? rpPuceSim(rpObjet(((t.e || t.r) || {}).id)) : ''}</div>`).join('');
   const haut = (box.closest('.body') || box).scrollTop;
   box.innerHTML = `
     ${cat === '' || cat === 'sms' ? rmPanneHTML() : ''}<div class="seg rp-cats" role="tablist">${RPT_CATS.map(([k, t, ic]) => `<button type="button" role="tab" aria-selected="${k === cat}" data-rpc="${k}" class="${k === cat ? 'on' : ''}">${ico(ic, 17)}${t}<span class="rp-nb ${nb(k) ? '' : 'zero'}">${nb(k)}</span></button>`).join('')}</div>
@@ -235,6 +235,7 @@ function rpRenderPrevenir(box, apres) {
         <td>${agNomLien(x.p, x.nom)}${x.p ? `<div class="small">${cat === 'mail' ? esc(x.p.email || '') : [x.p.tel, x.p.tel2].filter(Boolean).map((t) => agTelLien(x.p, t)).join(' ')}</div>` : ''}${x.texte && x.type === 'envoi' && !x.rdvs ? `<div class="muted small rp-txt">${esc(x.texte.replace(/\s+/g, ' '))}</div>` : ''}</td>
         <td><b class="rp-raison">${esc(x.raison)}</b>${etats(x)}</td>${rpBoutons(cat, x)}</tr>`).join('')}`; }).join('')}</tbody></table>`
       : `<p class="muted">${inactif ? `Les rappels ${cat === 'mail' ? 'par e-mail ' : cat === 'sms' ? 'par SMS ' : ''}ne sont pas activés (menu <b>Envoi</b>).` : cat === 'tel' ? 'Personne à appeler.' : 'Rien en attente.'}</p>`}`;
+  if (box.closest('.modal')) rpSimsTitre(box.closest('.modal'));
   (box.closest('.body') || box).scrollTop = haut;
   const refaire = () => { if (box.isConnected) rpRenderPrevenir(box, apres); rpCompteurs(); if (['agenda', 'home'].includes(S.view) && !AGV.selection && !AGX.deplacer) { AGX.scrollGarde = ($('#agCorps') || {}).scrollTop; render(); } };
   const agir = async (quoi, liste) => {

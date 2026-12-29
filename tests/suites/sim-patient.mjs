@@ -31,7 +31,7 @@ await ok("(async()=>{const id=prets(tel(DEUX))[0].id;await rappelsMobile({action
 // ---------- SMS non remis ----------
 await ev("(async()=>{AG.envois=[];AG.rdv.forEach(r=>{delete r.rappelSms});agIndex();window.dire=async(statut)=>{const e=await rpEnvoyerListe(agPatient('q6'),'cabinetSms','Essai','Secrétariat'),x=prets(tel(DEUX)).find(y=>y.id===e.id);await rappelsMobile({action:'rappelSmsFait',client:'android',id:x.id,sim:x.sim});for(let i=0;i<2;i++)await rappelsMobile({action:'rappelSmsStatut',id:x.id,statut,sim:x.sim});return x.sim}})()");
 await ok("(async()=>[await dire('nonrecu'),await dire('recu'),await dire('nonrecu'),await dire('nonrecu'),await dire('recu')].join()==='1,1,1,1,2'&&agPatient('q6').smsSim===2)()", 'deux SMS de suite non remis : le patient passe sur l’autre SIM');
-await ok("[...Array(100).keys()].filter(i=>i!==6).every(i=>!agPatient('q'+i).smsSim)", 'les autres patients gardent leur SIM');
+await ok("[...Array(100).keys()].filter(i=>i!==6).every(i=>{const s=agPatient('q'+i).smsSim;return !s||s===i%2+1})", 'les autres patients gardent leur SIM');
 // ---------- SMS de test : un par SIM ----------
 await ev("AG.envois=[];void rpTestSms()").catch(() => {}); await sleep(400);
 if (await ev("!!$('#tsNum')") === true) { await ev("$('#tsNum').value='0612000199';1"); await clic('.overlay:not([hidden]) footer [data-ok]'); await sleep(600); await ok("AG.envois.map(e=>e.sim).join()==='1,2'&&prets(tel(DEUX)).filter(x=>x.envoi).map(x=>x.sim).sort().join()==='1,2'&&$$('#tsEtat .notice').length===2", 'SMS de test : un par SIM'); await shot('1-test'); } else v('fenêtre absente', 'SMS de test');

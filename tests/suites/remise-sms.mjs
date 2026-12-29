@@ -17,6 +17,15 @@ await ev("partir('q0')"); await ok("ligne('q0').remise==='attente'&&/remise en a
 await ok("!liste().find(x=>x.id==='q0'&&!x.fait)&&!rpAEnvoyer('sms').find(x=>x.r.id==='q0'&&!x.fait)", 'jamais renvoyé tout seul');
 await ev("tel({action:'rappelSmsStatut',id:'q0',statut:'recu',sim:1})"); await ok("!ligne('q0')&&archive('q0').etat==='SMS reçu'", 'accusé : quitte la liste, archivé');
 await ev("tel({action:'rappelSmsStatut',id:'q0',statut:'nonrecu',sim:1})"); await ok("R('q0').rappelSmsEtat==='recu'", 'remis une fois pour toutes');
+// ---------- Deux PC : un « reçu » ne se perd pas ----------
+await ev("(async()=>{await partir('q7');window.copie=JSON.parse(JSON.stringify(R('q7')));copie.maj=new Date(Date.now()+8000).toISOString();copie.note='autre';await tel({action:'rappelSmsStatut',id:'q7',statut:'recu',sim:1});agendaRecevoir('autre',{rdv:[copie],supprimes:{},now:agNow()})})()");
+await ok("R('q7').rappelSmsEtat==='recu'&&R('q7').note==='autre'&&R('q7').maj>copie.maj&&AGX.toutEnvoyer.has('autre')", 'horloge de l’autre PC en avance : « reçu » gardé, sa note aussi');
+await ok("(()=>{const m=R('q7').maj;agendaRecevoir('autre',{rdv:[JSON.parse(JSON.stringify(R('q7')))],supprimes:{},now:agNow()});return R('q7').maj===m})()", 'puis plus rien ne bouge');
+await ev("(()=>{const v=JSON.parse(JSON.stringify(R('q7')));for(const k of Object.keys(v))if(/^rappelSms/.test(k))delete v[k];v.maj=new Date(Date.now()+20000).toISOString();agendaRecevoir('autre',{rdv:[v],supprimes:{},now:agNow()})})()"); await ok("!!R('q7').rappelSms&&R('q7').rappelSmsEtat==='recu'", 'marque d’envoi absente sur l’autre PC : gardée aussi');
+await ok("(()=>{const v=JSON.parse(JSON.stringify(R('q7')));for(const k of Object.keys(v))if(/^rappelSms/.test(k))delete v[k];v.rappelTour=1;v.heure='18:00';v.maj=new Date(Date.now()+60000).toISOString();const x=rmFusion(v,R('q7'));return x===v&&!x.rappelSms})()", 'rendez-vous déplacé depuis : nouveau rappel, l’ancien accusé ne compte pas');
+await ev("(async()=>{const r=tel({action:'rappelSmsStatut',id:'tard',statut:'recu',sim:1,cle:'tard|0|x'});window.rt=r.ok;agendaRecevoir('autre',{rdv:[{...copie,id:'tard',patientId:'q7',heure:'19:00',rappelSmsEtat:'envoye',maj:agNow()}],supprimes:{},now:agNow()})})()"); await sleep(400);
+await ok("rt===false&&R('tard').rappelSmsEtat==='recu'&&rmTards().length===0", 'accusé arrivé avant le SMS lui-même : gardé, puis noté');
+await ev("(async()=>{AG.rdv=AG.rdv.filter(r=>r.id!=='tard');delete R('q7').rappelSms;delete R('q7').rappelSmsEtat;agIndex();await agEnregistrer()})()");
 // ---------- Remise inconnue ----------
 await ev("(async()=>{for(const i of ['q1','q2','q3']){await partir(i);R(i).rappelSms=ilya(125)}await agEnregistrer();RPT.cat='';ouvrirRappels()})()"); await sleep(900);
 await ok("ligne('q1').remise==='inconnue'&&ligne('q1').alerte&&!archive('q1')&&/remise inconnue/i.test($('.rp-prev').innerText)&&/remise/.test(pvRappelRouge(R('q1')))&&rmPannes().length===0", 'après 2 h : remise inconnue'); await shot('1-inconnue');

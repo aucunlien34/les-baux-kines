@@ -57,6 +57,35 @@ const rmTexte = (x) => (rmEtat(x) === 'inconnue' ? `remise inconnue (envoyé ${r
 // Réglé à la main, ou renvoyé : cet envoi n'est plus suivi (un accusé tardif est quand même noté)
 function rmClasser(x) { x.remiseClasse = x.type === 'sms' ? agNow() : x.date + x.heure; x.maj = agNow(); }
 
+// ---------------- Deux PC : un accusé ne se perd pas ----------------
+// Même SMS noté différemment par deux PC (g : version gardée, a : l'autre) : « reçu » l'emporte toujours, même si l'horloge d'un PC avance
+function rmFusion(g, a) {
+  if (!a || (g.rappelSmsEtat !== 'recu' && a.rappelSmsEtat !== 'recu') || (Number(g.rappelTour) || 0) !== (Number(a.rappelTour) || 0) || (g.date || '') + (g.heure || '') !== (a.date || '') + (a.heure || '')) return g;
+  const manque = {}, prendre = (l) => { for (const k of l) if (a[k] !== undefined && a[k] !== g[k]) manque[k] = a[k]; };
+  if (g.rappelSmsEtat !== 'recu') prendre(['rappelSms', 'rappelSmsEtat', 'rappelSmsEtatLe', 'rappelSmsSim', 'rappelSmsRef', 'rappelSmsNb', 'rappelSmsTel']);
+  else if (!g.rappelSms && a.rappelSms) prendre(['rappelSms', 'rappelSmsRef', 'rappelSmsNb', 'rappelSmsTel', ...(g.rappelSmsSim ? [] : ['rappelSmsSim'])]);
+  if (!Object.keys(manque).length) return g;
+  // Plus récent que les deux versions, de la même façon sur chaque PC : elle se propage, puis plus rien ne bouge
+  const x = { ...g, ...manque, maj: new Date(Math.max(Date.parse(g.maj || '') || 0, Date.parse(a.maj || '') || 0) + 1).toISOString() };
+  if (x.rappelSmsEtat === 'recu') delete x.rappelSmsErreur;
+  return x;
+}
+// Accusé arrivé sur un PC qui n'a pas encore ce SMS : gardé 8 jours, noté dès que l'autre PC l'envoie
+const RM_TARD = 'lbk-sms-accuses';
+function rmTards() { try { const l = JSON.parse(localStorage.getItem(RM_TARD) || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } }
+function rmNoterTard(d) {
+  if (!d.id || !['envoye', 'recu', 'nonrecu'].includes(d.statut)) return;
+  const l = rmTards().filter((x) => Date.now() - x.le < 8 * 86400000);
+  l.push({ le: Date.now(), d: { action: 'rappelSmsStatut', id: String(d.id), statut: d.statut, sim: Number(d.sim) || 0, cle: String(d.cle || ''), ...(d.erreur ? { erreur: String(d.erreur).slice(0, 120) } : {}) } });
+  localStorage.setItem(RM_TARD, JSON.stringify(l.slice(-300)));
+}
+async function rmRattraper() {
+  const l = rmTards(), la = l.filter((x) => rpObjet(x.d.id));
+  if (!la.length) return;
+  localStorage.setItem(RM_TARD, JSON.stringify(l.filter((x) => !la.includes(x))));
+  for (const x of la) await rappelsMobile(x.d);
+}
+
 // ---------------- Panne probable ----------------
 // Par SIM : les RM_PANNE derniers SMS partis depuis 15 minutes au moins, sans un seul accusé → [{ sim, n, depuis }]
 function rmPannes(t = Date.now()) {

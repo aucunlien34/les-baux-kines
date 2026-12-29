@@ -416,3 +416,5 @@ body.verrouille > :not(#verrou) { visibility: hidden !important; }
 .cr-j.ideal { border: 2px solid #1b6b34; }
 .cr-ideal { display: inline-block; margin-bottom: 6px; padding: 3px 10px; border-radius: 99px; background: #1b6b34; color: #fff; font-size: 14px; font-weight: 700; }
 .cr-h button.plein { border: 2px solid #1b6b34; }
+/* SIM qui a envoyé le SMS (2.34.0) */
+.sms-l .sim { flex: none; align-self: center; min-width: 20px; height: 20px; padding: 0 4px; border: 1.5px solid currentColor; border-radius: 5px; font-size: 13px; font-weight: 700; line-height: 17px; text-align: center; }
