@@ -1754,8 +1754,9 @@ async function ecranPatient(id) {
       ${p.adresse ? `<a class="btn" style="margin-top:8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.adresse)}" target="_blank" rel="noopener">📍 ${esc(p.adresse)}</a>` : ''}
       ${p.email ? `<div class="muted small" style="margin-top:6px">✉️ ${esc(p.email)}</div>` : ''}
       ${p.kine ? `<div class="muted small" style="margin-top:6px">Kiné habituel : ${esc(p.kine)}</div>` : ''}
-      ${p.note ? `<div class="notice warn" style="margin:8px 0 0">${esc(p.note)}</div>` : ''}
+      ${p.note && !p.notes ? `<div class="notice warn" style="margin:8px 0 0">${esc(p.note)}</div>` : ''}
     </div>
+    ${p.notes ? `<h2>Notes${p.notes.length ? ` (${p.notes.length})` : ''}</h2>${p.notes.map((n) => `<button class="carte note-p" data-n="${esc(n.id)}"><span>${esc(n.texte)}</span>${n.dit ? `<small>${esc(n.dit)}</small>` : ''}</button>`).join('')}<button class="btn large" id="pNote">Ajouter une note</button>` : ''}
     ${d.domiciles.length ? `<h2>Soins à domicile</h2>${d.domiciles.map((x) => `<div class="carte small"><b>🏠 ${esc(x.motif || 'Soins à domicile')}</b><br>
       ${x.debut ? 'Début ' + esc(x.debut) + ' · ' : ''}${x.frequence} j/sem. · ${x.termine ? 'terminés le ' + esc(x.termine) : x.aPourvoir ? '<b style="color:var(--danger)">à pourvoir</b>' : 'en cours'}
       ${x.adresse ? `<br><span class="muted">${esc(x.adresse)}</span>` : ''}</div>`).join('')}` : ''}
@@ -1765,8 +1766,24 @@ async function ecranPatient(id) {
     ${d.rdv.length ? '<button class="btn large" id="pEnvoi">Envoyer ses rendez-vous au patient</button>' : ''}`;
   $$('[data-telm]').forEach((b) => b.onclick = () => feuilleTel(p.id, p.nom, b.dataset.telm));
   $$('[data-r]').forEach((b) => b.onclick = () => aller(ecranRdv, b.dataset.r));
+  if ($('#pNote')) $('#pNote').onclick = () => aller(ecranNotePatient, p.id, p.nom);
+  $$('[data-n]').forEach((b) => b.onclick = () => aller(ecranNotePatient, p.id, p.nom, p.notes.find((n) => n.id === b.dataset.n)));
   if ($('#pEnvoi')) $('#pEnvoi').onclick = () => aller(ecranEnvoiListe, p.id, p.nom);
   if ($('#pCren')) $('#pCren').onclick = () => aller(ecranCreneaux, { praticienId: monKine(), patientId: p.id, patientNom: p.nom });
+}
+
+// Note d'un patient : nouvelle, ou à modifier (n). La date et l'auteur sont mis par le PC
+function ecranNotePatient(patientId, nom, n) {
+  entete(n ? 'Note' : 'Nouvelle note', nom, true, false);
+  $('#ecran').innerHTML = `<textarea id="nTxt" rows="8" maxlength="4000" aria-label="Note">${esc(n ? n.texte : '')}</textarea>${n && n.dit ? `<p class="muted small">${esc(n.dit)}</p>` : ''}
+    <button class="btn primary large" id="nOk">Enregistrer</button>${n ? '<button class="btn large danger" id="nSup">Supprimer</button>' : ''}`;
+  const envoyer = async (corps, b) => {
+    b.disabled = true;
+    try { await agApi({ action: 'patientNote', patientId, id: n ? n.id : '', ...corps }); toast(corps.supprimer ? 'Note supprimée.' : 'Note enregistrée.'); retour(); } catch (e) { toast(e.message, 4000); b.disabled = false; }
+  };
+  if (!n) $('#nTxt').focus();
+  $('#nOk').onclick = (e) => { if (!$('#nTxt').value.trim()) return $('#nTxt').focus(); envoyer({ texte: $('#nTxt').value }, e.currentTarget); };
+  if (n) $('#nSup').onclick = (e) => { const b = e.currentTarget; if (confirm('Supprimer cette note ?')) envoyer({ supprimer: true }, b); };
 }
 
 // Envoi au patient de la liste de ses rendez-vous à venir (SMS ou e-mail, depuis ce téléphone ou par le cabinet)

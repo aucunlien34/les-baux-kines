@@ -8,6 +8,7 @@
 
 const AN = { vu: null, envois: new Set(), abs: new Map(), faits: [], defaits: [], geste: 0, enCours: false, tel: 0 }; // tel : demandes de téléphones en cours;
 const AN_COLL = ['rdv', 'notes', 'chroniques'];
+const anDe = (c) => (c === 'notes' ? AG.notes.filter((n) => !n.patientId) : AG[c]); // les notes d'un patient ne sont pas des gestes du planning
 const AN_RDV = ['date', 'heure', 'praticienId', 'duree', 'statut', 'patientId', 'motif', 'note', 'materiels', 'domicile', 'type', 'libelle', 'chroniqueId', 'chDate', 'annulePar', 'annuleMotif', 'annuleEfface', 'annulationId'];
 // Ce qui compte pour l'utilisateur : ni les dates de modification, ni le suivi des messages
 const anCle = (c, x) => (!x ? '' : c === 'rdv' ? JSON.stringify(AN_RDV.map((k) => (x[k] === undefined || x[k] === null || x[k] === false ? '' : k === 'statut' && x[k] === 'venu' ? '' : x[k]))) : JSON.stringify({ ...x, maj: 0 }));
@@ -18,7 +19,7 @@ const anLire = (s) => (s ? JSON.parse(s) : null);
 function anPrendre() {
   if (!AG) return;
   const vu = new Map(), avant = AN.vu || new Map();
-  for (const c of AN_COLL) for (const x of AG[c]) { const k = c + ':' + x.id, v = avant.get(k); vu.set(k, v && v.maj === x.maj ? v : { maj: x.maj, j: JSON.stringify(x) }); }
+  for (const c of AN_COLL) for (const x of anDe(c)) { const k = c + ':' + x.id, v = avant.get(k); vu.set(k, v && v.maj === x.maj ? v : { maj: x.maj, j: JSON.stringify(x) }); }
   AN.vu = vu;
   AN.envois = new Set(AG.envois.map((e) => e.id));
   AN.patients = AG.patients.length;
@@ -28,7 +29,7 @@ function anPrendreAbsences() { AN.abs = new Map(((S.data && S.data.absences) || 
 function anNoter(auto = false) {
   if (!AN.vu || auto || AN.tel || AN.enCours) return anPrendre();
   const ch = [], vus = new Set();
-  for (const c of AN_COLL) for (const x of AG[c]) {
+  for (const c of AN_COLL) for (const x of anDe(c)) {
     const k = c + ':' + x.id, v = AN.vu.get(k);
     vus.add(k);
     if (v && v.maj === x.maj) continue;

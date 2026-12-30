@@ -104,12 +104,13 @@ await okb('PC_DITS.size === 1', 'une seule notification Windows');
 await okb('rpAilleurs() === null && rpAppliRepond()', 'téléphone des SMS noté comme relié au second PC');
 
 // ---------- Retour du premier PC ----------
-await eb("(async()=>{AG.patients[0].note='Modifié pendant la panne';AG.patients[0].maj=agNow();await agEnregistrer()})()");
+await eb("(async()=>{AG.patients[0].note='Modifié pendant la panne';AG.patients[0].maj=agNow();await agEnregistrer();await pnEcrire(AG.patients[0].id,'','Note pendant la panne',agMoiNom())})()");
 const idM = await eb('AG.patients[0].id');
 await sleep(1500);
 const a2 = lancerPc(); aFermer.push(a2);
 const A2 = await relier(PORT_PC, (x) => x.url.includes('lesbauxkines')); await pret(A2.evaluer);
 v(await attendre(A2.evaluer, `agPatient('${idM}').note === 'Modifié pendant la panne'`, 40) >= 0, 'premier PC de retour : il reçoit ce qui a changé');
+v(await attendre(A2.evaluer, `pnNotes('${idM}').some(n=>n.texte==='Note pendant la panne')`, 10) >= 0, 'et les notes du patient');
 v(await attendre(A2.evaluer, `!!rpObjet('${x3.id}').rappelSms`, 10) >= 0, 'et les SMS partis entre-temps');
 v(await attendre(eb, "$('#syncBadge').hidden", 40) >= 0, 'l’alerte disparaît seule');
 v(await A2.evaluer("$('#syncBadge').hidden") === true, 'rien d’affiché sur le premier PC');

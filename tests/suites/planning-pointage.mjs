@@ -36,8 +36,8 @@ await ev("ouvrirRdv({patientId:ZP.id,praticienId:ZK,date:'2027-03-16'})"); await
 
 // 4. Fiche patient
 await ev('ouvrirPatient(ZP)'); await sleep(400); await shot('05-fiche'); await ok("document.querySelector('.rg-fiche [data-rg]').innerText.trim()==='Nouveau rdv'&&document.querySelector('.rg-fiche [data-rg].on').dataset.rg==='liste'", '« Nouveau rdv » en premier, liste affichée');
-await clic('[data-rg="fiche"]'); await clic('#ptNote'); await taper('à enregistrer');
-await clic('[data-rg="nouveau"]'); await sleep(600); await shot('06-nouveau'); await ok("(()=>{const o=fenHaut().ov;return o.querySelector('[data-opt=cher]').classList.contains('on')&&!!o.querySelector('.ag-patient-carte')})()", '« Trouver un créneau » pour ce patient'); await ok("agPatient(ZP.id).note==='à enregistrer'", 'fiche modifiée : enregistrée avant'); await fermerTout();
+await clic('[data-rg="fiche"]'); await clic('#ptAdr'); await taper('à enregistrer');
+await clic('[data-rg="nouveau"]'); await sleep(600); await shot('06-nouveau'); await ok("(()=>{const o=fenHaut().ov;return o.querySelector('[data-opt=cher]').classList.contains('on')&&!!o.querySelector('.ag-patient-carte')})()", '« Trouver un créneau » pour ce patient'); await ok("/à enregistrer/.test(agPatient(ZP.id).adresse)", 'fiche modifiée : enregistrée avant'); await fermerTout();
 
 // 5. Réglages : Envoi des rappels
 await ev('ouvrirReglagesAgenda()'); await sleep(400); await mettre('#rgDuree', '45'); await clic('[data-rg="rappels"]'); await sleep(900); await shot('07-rappels'); await ok("S.data.settings.agenda.duree===45&&fenHaut().nav.cle==='rappels'", 'réglages des rappels ouverts directement, saisie gardée'); await fermerTout();

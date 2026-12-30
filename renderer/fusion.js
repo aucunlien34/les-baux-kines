@@ -158,7 +158,7 @@ async function fuFusionner(x) {
   const g = agPatient(x.garde.id), s = agPatient(x.retire.id), now = agNow();
   if (!g || !s || g === s) { toast('Une des deux fiches n’existe plus.', 'err'); return null; }
   const deux = new Set([g.id, s.id]), copie = (l, f) => JSON.stringify(l.filter(f)), siens = (r) => deux.has(r.patientId);
-  const av = { patients: copie(AG.patients, (p) => deux.has(p.id)), rdv: copie(AG.rdv, siens), envois: copie(AG.envois, siens), chroniques: copie(AG.chroniques, siens), doms: S.data.domiciles.filter((d) => d.patientId === s.id).map((d) => d.id) };
+  const av = { patients: copie(AG.patients, (p) => deux.has(p.id)), rdv: copie(AG.rdv, siens), envois: copie(AG.envois, siens), chroniques: copie(AG.chroniques, siens), notes: copie(AG.notes, siens), doms: S.data.domiciles.filter((d) => d.patientId === s.id).map((d) => d.id) };
   const ecartes = fuEcartes(x), nomS = agNomPatient(s), { fusions: _f, ...fiche } = JSON.parse(JSON.stringify(s));
   for (const [k] of FU_CHAMPS) { const v = x.options[k][x.choix[k]]; if (k !== 'traitement') g[k] = v || ''; else if (v) g[k] = v; else delete g[k]; }
   if (s.note && !norm(g.note || '').includes(norm(s.note))) fuNoter(g, s.note);
@@ -174,7 +174,7 @@ async function fuFusionner(x) {
   if ((s.creeLe || '') < (g.creeLe || '')) g.creeLe = s.creeLe;
   g.fusions = [...(g.fusions || []), ...(s.fusions || []), { id: s.id, le: now, par: agMoiNom(), fiche }];
   g.maj = now;
-  for (const l of [AG.rdv, AG.envois, AG.chroniques]) for (const r of l) if (r.patientId === s.id) { r.patientId = g.id; r.maj = now; }
+  for (const l of [AG.rdv, AG.envois, AG.chroniques, AG.notes]) for (const r of l) if (r.patientId === s.id) { r.patientId = g.id; r.maj = now; }
   AG.patients = AG.patients.filter((p) => p !== s); AG.supprimes[s.id] = now;
   agIndex();
   fuUnirRdv(g.id, now);
@@ -189,8 +189,8 @@ async function fuFusionner(x) {
 // « Annuler » : les deux fiches et ce qui leur appartenait redeviennent comme avant
 async function fuDefaire(av, idG, idS, texte = 'Annulé : les deux fiches sont de nouveau séparées.') {
   const now = agNow();
-  for (const c of ['patients', 'rdv', 'envois', 'chroniques']) {
-    const l = JSON.parse(av[c]), ids = new Set(l.map((x) => x.id));
+  for (const c of ['patients', 'rdv', 'envois', 'chroniques', 'notes']) {
+    const l = JSON.parse(av[c] || '[]'), ids = new Set(l.map((x) => x.id));
     for (const x of l) { x.maj = now; delete AG.supprimes[x.id]; }
     AG[c] = [...AG[c].filter((x) => !ids.has(x.id)), ...l];
   }

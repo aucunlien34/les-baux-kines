@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 2.37.0
+
+**Notes du patient**, sur PC et sur téléphone
+- Fiche du patient › **Notes** : ajouter autant de notes que voulu. Chacune porte la date du jour et le nom de son auteur.
+- Une note modifiée indique « modifié le », avec la date du jour.
+- L’ancien texte « Note » de la fiche est gardé, en tête de la liste.
+
 ## 2.36.1
 
 - **Installation pas à pas** : les vrais QR codes de Tailscale (Android et iPhone) s’affichent dans l’étape. Les dessins ne montrent plus de faux QR code.

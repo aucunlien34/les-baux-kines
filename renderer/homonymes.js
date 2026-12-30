@@ -52,7 +52,7 @@ function hoFiche(cle, q, kine, now) {
 async function hoMemePatient(p) { hoVerifie(p); if (p.aTrier) { p.icals = hoCles(p); delete p.aTrier; } p.maj = agNow(); await agEnregistrer(); }
 
 // ---------------- Répartir les rendez-vous entre plusieurs patients ----------------
-const hoVide = (p) => fuInitiale(p) && !agRdvPatient(p.id).length && !['tel', 'tel2', 'email', 'adresse', 'naissance', 'note', 'traitement', 'chronique', 'sansRappel'].some((k) => p[k]) && !(p.fusions || []).length
+const hoVide = (p) => fuInitiale(p) && !agRdvPatient(p.id).length && !pnNotes(p.id).length && !['tel', 'tel2', 'email', 'adresse', 'naissance', 'note', 'traitement', 'chronique', 'sansRappel'].some((k) => p[k]) && !(p.fusions || []).length
   && !AG.envois.some((e) => e.patientId === p.id) && !AG.chroniques.some((c) => c.patientId === p.id) && !domDuPatient(p.id).length;
 function hoRepartir(p0, autres = [], apres = null) {
   const cles = hoCles(p0), freres = AG.patients.filter((x) => x !== p0 && hoCles(x).some((c) => cles.includes(c)));

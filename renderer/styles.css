@@ -903,6 +903,7 @@ button.ag-plus:hover { border-color: var(--accent); color: var(--accent); }
 .ag-notes-liste button { display: block; width: 100%; padding: 10px 12px; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); cursor: pointer; }
 .ag-notes-liste button:hover { border-color: var(--accent); }
 .ag-notes-liste span { display: block; white-space: pre-wrap; }
+.pn-bloc { display: grid; gap: 10px; justify-items: start; } .pn-bloc .ag-notes-liste { width: 100%; } .pn-bloc .ag-notes-liste span { overflow-wrap: anywhere; }
 .ag-notes-liste small { color: var(--ink-2); }
 .rdv-rythme { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-top: 12px; }
 .rdv-rythme .field { flex: none; }

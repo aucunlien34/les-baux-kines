@@ -191,7 +191,7 @@ function agIndex() {
   AGX.doublons = null; AGX.homonymes = null;
   // Fiches fusionnées (fusion.js) : ce qu'un autre PC a encore noté sur la fiche retirée passe sur la fiche gardée
   AGX.alias = new Map(AG.patients.flatMap((p) => (p.fusions || []).filter((f) => !AGX.pat.has(f.id)).map((f) => [f.id, p.id])));
-  if (AGX.alias.size) for (const l of [AG.rdv, AG.envois, AG.chroniques]) for (const r of l) if (AGX.alias.has(r.patientId)) { r.patientId = AGX.alias.get(r.patientId); r.maj = agNow(); }
+  if (AGX.alias.size) for (const l of [AG.rdv, AG.envois, AG.chroniques, AG.notes]) for (const r of l) if (AGX.alias.has(r.patientId)) { r.patientId = AGX.alias.get(r.patientId); r.maj = agNow(); }
   AGX.cle = new Map(AG.patients.map((p) => [p.id, norm(`${p.nom || ''} ${p.prenom || ''} ${p.prenom || ''} ${p.nom || ''}`)]));
   AGX.jour = new Map();
   for (const r of AG.rdv) {
@@ -212,6 +212,7 @@ function agEnregistrer({ sync = true, auto = false } = {}) {
   if (sync) hiNoter(); else hiPrendre(); // historique des rendez-vous ; reçu d'un autre PC : déjà noté là-bas
   anNoter(!sync || auto);
   agIndex();
+  pnActualiser();
   jmChange();
   if (sync) jmPrevoir();
   // Une écriture à la fois ; les demandes arrivées pendant ce temps partagent la suivante, qui prend l'état le plus récent
@@ -2832,8 +2833,8 @@ function renderListePatients(box) {
   $$('[data-pat]', box).forEach((tr) => tr.onclick = () => ouvrirPatient(agPatient(tr.dataset.pat)));
 }
 
-// Coordonnées et note d'un patient : mêmes champs dans sa fiche et dans celle du rendez-vous
-const ptChampsHTML = (p) => `
+// Coordonnées et notes d'un patient : mêmes champs dans sa fiche et dans celle du rendez-vous. notes : la liste (elle a son onglet dans la fiche)
+const ptChampsHTML = (p, notes = true) => `
       <div class="grid3">
         <label class="field"><span>Civilité</span><select id="ptCiv"><option value=""></option>${['Mme', 'M.'].map((c) => `<option ${p.civilite === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
         <label class="field"><span>Nom</span><input type="text" id="ptNom" value="${esc(p.nom)}"></label>
@@ -2844,13 +2845,13 @@ const ptChampsHTML = (p) => `
         <label class="field"><span>E-mail</span><input type="email" id="ptMail" value="${esc(p.email)}"></label>
         <label class="field"><span>Kiné habituel</span><select id="ptKine"><option value="">—</option>${P.list('titulaire', { court: true }).map((t) => `<option value="${esc(t.id)}" ${t.id === p.kineId ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select></label>
         <label class="field"><span>Adresse</span><input type="text" id="ptAdr" value="${esc(p.adresse)}"></label>
-        <label class="field full"><span>Note</span><textarea id="ptNote" rows="2" placeholder="Informations utiles à la prise de rendez-vous">${esc(p.note)}</textarea></label>
+        ${p.id ? notes ? `<div class="field full"><span>Notes</span>${pnBlocHTML(p.id)}</div>` : '' : `<label class="field full"><span>Note</span><textarea id="ptNote" rows="2">${esc(p.note)}</textarea></label>`}
       </div>
       <label class="check" style="margin-top:6px"><input type="checkbox" id="ptSansRappel" ${p.sansRappel ? 'checked' : ''}> <span>Ne pas envoyer de rappels (SMS, e-mail) à ce patient</span></label>
       ${trChampsHTML(p)}`;
 const ptLire = (el) => ({ civilite: $('#ptCiv', el).value, nom: $('#ptNom', el).value.trim(), prenom: $('#ptPrenom', el).value.trim(), naissance: $('#ptNaiss', el).value,
-  tel: $('#ptTel', el).value.trim(), tel2: $('#ptTel2', el).value.trim(), email: $('#ptMail', el).value.trim(), kineId: $('#ptKine', el).value, adresse: $('#ptAdr', el).value.trim(), note: $('#ptNote', el).value.trim(), sansRappel: $('#ptSansRappel', el).checked, traitement: trLire(el) });
-function ptLier(el) { bindCaps($('#ptNom', el), 'nom'); bindCaps($('#ptPrenom', el), 'prenom'); trLier(el); }
+  tel: $('#ptTel', el).value.trim(), tel2: $('#ptTel2', el).value.trim(), email: $('#ptMail', el).value.trim(), kineId: $('#ptKine', el).value, adresse: $('#ptAdr', el).value.trim(), ...($('#ptNote', el) ? { note: $('#ptNote', el).value.trim() } : {}), sansRappel: $('#ptSansRappel', el).checked, traitement: trLire(el) });
+function ptLier(el) { bindCaps($('#ptNom', el), 'nom'); bindCaps($('#ptPrenom', el), 'prenom'); trLier(el); $$('[data-pnotes]', el).forEach(pnDessiner); }
 
 // apres(fiche) : reçoit la fiche enregistrée
 function ouvrirPatient(p0, { apres, onglet = '', brouillon = null } = {}) {
@@ -2861,9 +2862,9 @@ function ouvrirPatient(p0, { apres, onglet = '', brouillon = null } = {}) {
   const auj = D.today();
   const avenir = rdv.filter((r) => agActif(r) && r.date >= auj);
   const doms = existe ? domDuPatient(p.id) : [];
-  const fiche = ptChampsHTML(p);
+  const fiche = ptChampsHTML(p, false);
   let courant = 'liste', montrer = null;
-  const cats = [['nouveau', 'Nouveau rdv', 'calplus'], ['liste', 'Liste des rdv et Rappels', 'agenda', avenir.length], ['chro', 'Chronique / report auto', 'repeter', chDuPatient(p.id).length], ['dom', 'Soins à domicile', 'house', doms.length], ['fiche', 'Coordonnées', 'patient']];
+  const cats = [['nouveau', 'Nouveau rdv', 'calplus'], ['liste', 'Liste des rdv et Rappels', 'agenda', avenir.length], ['notes', 'Notes', 'crayon', pnListe(existe ? agPatient(p.id) : null).length], ['chro', 'Chronique / report auto', 'repeter', chDuPatient(p.id).length], ['dom', 'Soins à domicile', 'house', doms.length], ['fiche', 'Coordonnées', 'patient']];
   const m = modal({
     title: existe ? agNomPatient(p) : 'Nouveau patient',
     wide: existe ? 'xl' : true, saisie: true,
@@ -2876,6 +2877,7 @@ function ouvrirPatient(p0, { apres, onglet = '', brouillon = null } = {}) {
       ${existe && (p.tel || p.tel2) ? `<div class="ag-fiche-tels">${[p.tel, p.tel2].filter(Boolean).map((t) => agTelLien(p, t)).join('')}</div>` : ''}
 ${existe ? agMenuHTML(cats, `
       <section data-rg-cat="liste" class="ag-fiche-rdv"><h4>Liste des rendez-vous et rappels</h4><div id="ptListe"></div></section>
+      <section data-rg-cat="notes" class="ag-fiche-rdv"><h4>Notes</h4>${pnBlocHTML(p.id)}</section>
       <section data-rg-cat="chro" class="ag-fiche-rdv"><h4>Chronique / report auto</h4>
       <label class="check" style="margin-top:4px"><input type="checkbox" id="ptChronique" ${p.chronique ? 'checked' : ''}> <span><b>Chronique / report auto</b></span></label>
         <div id="ptChro" ${p.chronique || chDuPatient(p.id).length ? '' : 'hidden'}>${chFicheHTML(p)}</div></section>
@@ -2914,7 +2916,7 @@ ${existe ? agMenuHTML(cats, `
     if (!v.nom) { toast('Indiquez le nom du patient.', 'err'); return null; }
     const now = agNow();
     let fiche;
-    if (existe) { fiche = agPatient(p.id); Object.assign(fiche, v, { maj: now }); } else { fiche = { id: 'pt' + uid(), ...v, creeLe: now, maj: now }; AG.patients.push(fiche); }
+    if (existe) { fiche = agPatient(p.id); Object.assign(fiche, v, { maj: now }); } else { fiche = { id: 'pt' + uid(), ...v, note: '', creeLe: now, maj: now }; AG.patients.push(fiche); if (v.note) AG.notes.push({ id: 'np' + uid(), patientId: fiche.id, texte: v.note, par: agMoiNom(), cree: now, maj: now }); }
     await agEnregistrer();
     return fiche;
   };
@@ -2953,6 +2955,7 @@ ${existe ? agMenuHTML(cats, `
     const ids = new Set(rdv.map((r) => r.id));
     AG.rdv = AG.rdv.filter((r) => !ids.has(r.id)); ids.forEach((id) => { AG.supprimes[id] = now; });
     AG.chroniques.filter((c) => c.patientId === p.id).forEach((c) => chOublier(c, now));
+    pnOublier(p.id, now);
     await agEnregistrer();
     toast('Patient supprimé.', 'ok');
     m.close();
@@ -3229,7 +3232,7 @@ async function agendaMobile(d) {
       const rdv = agRdvPatient(p.id).filter((x) => agActif(x) && x.type !== 'perso' && x.date >= auj).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure)).slice(0, 40)
         .map((x) => ({ id: x.id, quand: `${capitaliser(D.dayShort(x.date))} ${x.heure}`, kine: nomCourt(P.get(x.praticienId)), couleur: couleurTitulaire(x.praticienId), motif: x.motif || '', statut: x.statut || '' }));
       const domiciles = domDuPatient(p.id).map((x) => ({ id: x.id, motif: x.motif || '', debut: x.dateDebut ? D.fr(x.dateDebut) : '', frequence: domFreq(x), termine: x.termine ? D.fr(x.termine) : '', aPourvoir: !x.termine && domPris(x) < domFreq(x), adresse: adresseComplete(x) }));
-      return { patient: { ...agPatientMobile(p), tel2: p.tel2 || '', email: p.email || '', adresse: p.adresse || '', note: p.note || '', age: agAge(p.naissance), kine: p.kineId ? agNomPrat(p.kineId) : '' },
+      return { patient: { ...agPatientMobile(p), tel2: p.tel2 || '', email: p.email || '', adresse: p.adresse || '', note: p.note || '', notes: pnMobile(p), age: agAge(p.naissance), kine: p.kineId ? agNomPrat(p.kineId) : '' },
         rdv, domiciles, sms: { tels: [p.tel, p.tel2].map(rpMobileNum).filter(Boolean), nbRdv: rpListeRdv(p).length } };
     }
     case 'rdv': {
@@ -3298,6 +3301,7 @@ async function agendaMobile(d) {
       if (S.view === 'agenda' && !document.querySelector('.overlay:not([hidden])')) render();
       return { ok: true, canal };
     }
+    case 'patientNote': return pnMobileEcrire(d, qui);
     case 'note': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) throw new Error('Date invalide.');
       // Ancien téléphone (sans id) : modifie la première note ; nouveau : id de la note, ou « nouvelle »
