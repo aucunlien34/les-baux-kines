@@ -1,0 +1,61 @@
+/* Installation pas à pas : dessins (aussi dans le manuel PDF), panneau et flèche. Couleurs fixes dans les dessins : ils montrent d'autres écrans. */
+.gd-tel, .gd-pc { font: 12.5px/1.35 'Segoe UI', Arial, sans-serif; color: #26282b; background: #fff; text-align: left; }
+.gd-tel { width: 216px; border: 7px solid #33383d; border-radius: 24px; padding-bottom: 14px; }
+.gd-tel-h { display: flex; justify-content: space-between; padding: 5px 14px 3px; font-size: 10px; color: #6a7076; }
+.gd-tel-t, .gd-pc-t { font-weight: 700; padding: 6px 12px; background: #eef1f3; }
+.gd-pc { width: 330px; border: 1px solid #9aa3a9; border-radius: 8px; box-shadow: 0 3px 10px rgba(0, 0, 0, .12); }
+.gd-pc-t { display: flex; justify-content: space-between; border-radius: 7px 7px 0 0; }
+.gd-pc-t span { color: #7b8389; font-weight: 400; white-space: nowrap; }
+.gd-tel-c, .gd-pc-c { display: flex; flex-direction: column; gap: 9px; padding: 13px 12px 8px; }
+.gd-tel-c { min-height: 170px; }
+.gd-pc-c { padding-bottom: 14px; }
+.gd-tel p, .gd-pc p { margin: 0; line-height: 1.35; font-size: 12.5px; color: #4c5257; overflow-wrap: anywhere; }
+.gd-h { font-size: 14px; }
+.gd-b { display: block; padding: 8px 10px; border: 1px solid #b9c0c5; border-radius: 9px; text-align: center; background: #fff; font-weight: 600; }
+.gd-b.plein { background: #2f6f73; border-color: #2f6f73; color: #fff; }
+.gd-lien { color: #1259a8; text-decoration: underline; font-weight: 600; align-self: flex-start; overflow-wrap: anywhere; }
+.gd-lig { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid #dde2e5; border-radius: 7px; background: #fff; }
+.gd-sw { flex: none; width: 30px; height: 16px; border-radius: 9px; background: #b9c0c5; position: relative; }
+.gd-sw::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #fff; top: 2px; left: 2px; }
+.gd-sw.on { background: #2f6f73; } .gd-sw.on::after { left: 16px; }
+.gd-ch { display: flex; gap: 7px; align-items: flex-start; }
+.gd-ch i { flex: none; width: 15px; height: 15px; border-radius: 3px; background: #2f6f73; color: #fff; font: 700 11px/15px 'Segoe UI', sans-serif; text-align: center; }
+.gd-champ { padding: 7px 9px; border: 1px solid #8f989e; border-radius: 6px; background: #fff; font-size: 11.5px; overflow-wrap: anywhere; }
+.gd-droite { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+.gd-note { padding: 8px 9px; border-radius: 7px; background: #e7f0f0; }
+.gd-qr { position: relative; align-self: center; width: 96px; height: 96px; border: 5px solid #fff; outline: 1px solid #b9c0c5; background: repeating-conic-gradient(#222 0 25%, #fff 0 50%) 0 0 / 12px 12px; }
+.gd-qr i { position: absolute; width: 27px; height: 27px; border: 6px solid #222; outline: 3px solid #fff; background: #fff; box-sizing: border-box; }
+.gd-qr i:nth-child(1) { left: 0; top: 0; } .gd-qr i:nth-child(2) { right: 0; top: 0; } .gd-qr i:nth-child(3) { left: 0; bottom: 0; }
+/* La flèche vient de la droite, hors du dessin */
+.gd-cible { position: relative; box-shadow: 0 0 0 3px #d9480f !important; border-radius: 7px; }
+.gd-cible::after, .gd-fleche b { content: ''; width: 74px; height: 56px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 74 56'%3E%3Cpath d='M3 18h40V4l28 24-28 24V38H3z' fill='%23d9480f' stroke='%23fff' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.gd-cible::after { position: absolute; z-index: 2; top: 50%; right: -58px; width: 54px; height: 41px; margin-top: -20px; transform: scaleX(-1); }
+
+/* Un autre bouton suit : la flèche vient du dessous */
+.gd-droite:has(.gd-cible:not(:last-child)) { padding-bottom: 46px; }
+.gd-droite .gd-cible:not(:last-child)::after { top: 100%; right: 50%; margin: 8px -27px 0 0; transform: rotate(-90deg); }
+
+.gd-panneau { position: fixed; z-index: 90; width: 350px; max-height: calc(100vh - 28px); display: flex; flex-direction: column; background: var(--surface); color: var(--ink); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 16px 50px rgba(0, 0, 0, .35); }
+.gd-panneau.large { width: 400px; }
+.gd-panneau header { display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 12px; }
+.gd-panneau header b { flex: 1; min-width: 0; font-size: 13px; }
+.gd-ou { flex: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: #2f6f73; color: #fff; }
+.gd-ou.tel { background: #a44d12; }
+.gd-barre { height: 4px; background: var(--line); } .gd-barre i { display: block; height: 100%; background: var(--accent); }
+.gd-corps { overflow-y: auto; padding: 12px 14px; }
+.gd-dessin { display: flex; justify-content: center; padding: 4px 50px 14px 0; }
+.gd-dessin .gd-pc { width: 300px; }
+.gd-txt h3 { display: flex; gap: 9px; align-items: center; margin: 0 0 6px; font-size: 16px; }
+.gd-txt h3 span { flex: none; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 13px; background: var(--accent); color: var(--surface); display: grid; place-items: center; font-size: 14px; }
+.gd-txt p { margin: 0 0 10px; font-size: 14.5px; line-height: 1.45; }
+.gd-txt .gd-intro { padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13.5px; }
+.gd-adr { overflow-wrap: anywhere; }
+.gd-panneau footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.gd-fleche { position: fixed; inset: 0; z-index: 89; pointer-events: none; } .gd-fleche[hidden] { display: none; }
+.gd-fleche i { position: fixed; border: 4px solid #d9480f; border-radius: 10px; }
+.gd-fleche b { position: fixed; animation: gd-bouge 1s ease-in-out infinite alternate; }
+.gd-fleche.droite b { transform: scaleX(-1); animation-name: gd-bouge-d; }
+@keyframes gd-bouge { from { transform: translateX(-9px); } to { transform: none; } }
+@keyframes gd-bouge-d { from { transform: translateX(9px) scaleX(-1); } to { transform: scaleX(-1); } }
+@media (prefers-reduced-motion: reduce) { .gd-fleche b { animation: none; } }
+.gd-ok { color: var(--ok); font-weight: 600; }

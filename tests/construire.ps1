@@ -16,4 +16,6 @@ if ($LASTEXITCODE -ne 0) { throw 'compilation' }
 Copy-Item "$h\App.config" "$exe.config"
 Copy-Item "$lib\Microsoft.Web.WebView2.Core.dll", "$lib\Microsoft.Web.WebView2.WinForms.dll", "$lib\WebView2Loader.dll" $out
 Copy-Item "$racine\renderer", "$racine\mobile" $out -Recurse
+New-Item -ItemType Directory -Force "$out\docs" | Out-Null
+Copy-Item "$racine\docs\*.pdf" "$out\docs"
 "Application de test $ver : $out"

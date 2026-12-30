@@ -1,5 +1,21 @@
 # Nouveautés
 
+## 2.36.0
+
+**Aide et tutoriels** (Paramètres)
+- **Nouveau manuel d’installation** (PDF) : le PC, l’application SMS, Tailscale et les téléphones, étape par étape, avec des images.
+- **Installation pas à pas à l’écran** : une étape à la fois, avec une flèche sur l’endroit où cliquer.
+- Les deux manuels s’ouvrent depuis le logiciel, même sans Internet.
+
+**Rendez-vous déplacés**
+- Le patient (message automatique) et le kiné sont prévenus **une fois que le rendez-vous n’a plus bougé pendant une minute**, en un seul message. Remis à sa place entre-temps : aucun message.
+- Message envoyé à la main : toujours tout de suite.
+
+**Envoi des rappels SMS**
+- **Heure de départ différente chaque jour** : jusqu’à un quart d’heure avant ou après l’heure réglée.
+- **Envoi du soir** : dans la demi-heure qui précède l’heure réglée, jamais après.
+- **Un rappel par minute et par SIM, à 10 secondes près.**
+
 ## 2.35.0
 
 **Familles : un seul SMS par numéro et par jour**

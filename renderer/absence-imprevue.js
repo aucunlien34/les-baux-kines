@@ -238,8 +238,9 @@ const AIX = { mails: false };
 async function aiEnvoyerMails({ auto = false } = {}) {
   if (AIX.mails || !AG || !aiFile().length || (auto && (mpcAutre() || {}).absent)) return;
   AIX.mails = true;
+  const apres = (id) => { const e = AG.envois.find((x) => x.id === id); return (e && Date.parse(e.mailApres || '')) || 0; }; // rendez-vous déplacé : une minute sans bouger d'abord
   try {
-    for (let id; (id = aiFile()[0]);) {
+    for (let id; (id = aiFile().find((x) => apres(x) <= Date.now()));) {
       const e = AG.envois.find((x) => x.id === id);
       if (e && !e.rappelMail && !e.erreur && !e.sans) {
         const res = await rpEnvoyerMail(e.email, e.sujet || AI_SUJET, e.texte).catch((x) => ({ ok: false, error: x.message }));
@@ -250,6 +251,9 @@ async function aiEnvoyerMails({ auto = false } = {}) {
       localStorage.setItem(AI_FILE, JSON.stringify(aiFile().filter((x) => x !== id)));
     }
   } finally { AIX.mails = false; }
+  const suite = aiFile().map(apres).filter((t) => t > Date.now());
+  clearTimeout(AIX.suite);
+  if (suite.length) AIX.suite = setTimeout(() => aiEnvoyerMails().catch(() => {}), Math.min(...suite) - Date.now() + 50);
 }
 setTimeout(() => aiEnvoyerMails({ auto: true }).catch(() => {}), 20000);
 

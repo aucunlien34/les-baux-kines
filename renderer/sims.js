@@ -137,12 +137,15 @@ function rpFiles() {
   if (!l.length) return [file(0, rpMax(), RP_LIMITE * rpSims(), RP_RESERVE)];
   return l.map((x, i) => file(x.p, rpMaxSim(), RP_LIMITE, Math.floor(RP_RESERVE / l.length) + (i < RP_RESERVE % l.length ? 1 : 0)));
 }
-// SMS partis du téléphone du cabinet dans les 30 dernières minutes : [[instant, nombre, SIM, rappel automatique], …]
+// Chaque rappel part jusqu'à 10 secondes avant ou après son heure prévue. L'écart ne dépend que du rappel et du jour : il ne change pas
+// d'un calcul à l'autre, et se retire de l'heure de départ pour retrouver l'heure prévue (rien ne s'accumule).
+const rpEcart = (id) => Math.round((rpHasard(id + '|' + D.today()) * 2 - 1) * Math.min(10000, RP_PAS / 3));
+// SMS partis du téléphone du cabinet dans les 30 dernières minutes : [[instant, nombre, SIM, rappel automatique, heure prévue], …]
 function rpPartis(t = Date.now()) {
   const out = [], changees = rpSimsChangees(), cartes = rpCartes();
   const voir = (x) => {
     const le = x.rappelSms ? Date.parse(x.rappelSms) : 0, n = x.rappelSmsNb === undefined ? 1 : Number(x.rappelSmsNb) || 0;
-    if (n && !x.rappelSmsAvec && le && le <= t + 60000 && t - le < RP_FENETRE) out.push([le, n, cartes.length ? Number(x.rappelSmsSim) || rpSimDe(x.tel || x.rappelSmsTel || rpMobile(agPatient(x.patientId)), changees, cartes) : 0, x.type !== 'sms' && !x.rappelSmsMain]);
+    if (n && !x.rappelSmsAvec && le && le <= t + 60000 && t - le < RP_FENETRE) out.push([le, n, cartes.length ? Number(x.rappelSmsSim) || rpSimDe(x.tel || x.rappelSmsTel || rpMobile(agPatient(x.patientId)), changees, cartes) : 0, x.type !== 'sms' && !x.rappelSmsMain, le - rpEcart(x.id)]);
   };
   AG.envois.forEach(voir);
   for (let i = 0; i <= 3; i++) (AGX.jour.get(D.addDays(D.today(), i)) || []).forEach(voir);
@@ -171,27 +174,27 @@ function rpPlanSms(t = Date.now(), prets = null) {
     for (const h of [...new Set(partis.filter((x) => x[2] === f.p || !f.p).map(([le]) => le + RP_FENETRE + (main ? 30000 : 0)))].filter((h) => h > h0).sort((a, b) => a - b)) if (libre(f, h, nb, main)) return h;
     return h0 + RP_FENETRE;
   };
-  const poser = (x, f, h) => { plan.set(x.id, h); plan.sims.set(x.id, f.p); partis.push([h, x.nb, f.p, !x.main]); };
+  const poser = (x, f, h) => { plan.set(x.id, h); plan.sims.set(x.id, f.p); partis.push([h, x.nb, f.p, !x.main, h - rpEcart(x.id)]); };
   for (const x of l.filter((y) => y.main)) {
     const sienne = files.find((f) => f.p === x.sim) || files[0];
     let f = sienne, h = premiere(f, x.des, x.nb, true);
     if (h > x.des && !x.fixe) for (const g of files) if (g !== sienne) { const k = premiere(g, x.des, x.nb, true); if (k < h) { f = g; h = k; } }
     poser(x, f, h);
   }
-  // Rappels : dans l'ordre pour chaque SIM, un toutes les RP_PAS en tout, la SIM au repos depuis le plus longtemps d'abord
-  const nbSims = files[0].p ? files.length : rpSims(), autos = partis.filter((x) => x[3]), der = (p) => Math.max(0, ...autos.filter((x) => !p || x[2] === p).map((x) => x[0]));
+  // Rappels : dans l'ordre pour chaque SIM, un toutes les RP_PAS en tout (à rpEcart près), la SIM au repos depuis le plus longtemps d'abord
+  const nbSims = files[0].p ? files.length : rpSims(), autos = partis.filter((x) => x[3]), der = (p) => Math.max(0, ...autos.filter((x) => !p || x[2] === p).map((x) => x[4]));
   let global = nbSims > 1 ? der(0) : 0;
   const attend = files.map((f) => ({ f, libre: t, der: der(f.p), l: l.filter((y) => !y.main && (files.find((g) => g.p === y.sim) || files[0]) === f) }));
   const sien = () => (files[0].p ? 2 * RP_PAS : (2 * RP_PAS) / nbSims); // une SIM seule : un par minute
   for (;;) {
     let mieux = null;
     for (const q of attend) if (q.l.length) {
-      const x = q.l[0], h = premiere(q.f, Math.max(q.libre, x.des, q.der ? q.der + sien() : 0, global ? global + RP_PAS : 0), x.nb, false);
-      if (!mieux || h < mieux.h || (h === mieux.h && q.der < mieux.q.der)) mieux = { q, x, h };
+      const x = q.l[0], prevu = Math.max(q.der ? q.der + sien() : 0, global ? global + RP_PAS : 0), h = premiere(q.f, Math.max(q.libre, x.des, prevu ? prevu + rpEcart(x.id) : 0), x.nb, false), rang = Math.max(prevu, prevu ? h - rpEcart(x.id) : h);
+      if (!mieux || rang < mieux.rang || (rang === mieux.rang && q.der < mieux.q.der)) mieux = { q, x, h, rang };
     }
     if (!mieux) break;
     const { q, x, h } = mieux;
-    q.l.shift(); q.libre = q.der = h; if (nbSims > 1) global = h;
+    q.l.shift(); q.libre = h; q.der = h - rpEcart(x.id); if (nbSims > 1) global = q.der;
     poser(x, q.f, h);
   }
   return plan;

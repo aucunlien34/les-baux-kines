@@ -302,13 +302,42 @@ function depAnnoncer(r, de, sans = false) {
   const p = agPatient(r.patientId);
   return !!p && !p.sansRappel && (sans || msCanaux(p).length > 0);
 }
+// Message automatique : il attend que le rendez-vous n'ait pas bougé pendant une minute. Demandé à la main : tout de suite.
+let DEP_DELAI = 60000;
+const depAttente = (e) => e.genre === 'deplacement' && !e.rappelSms && !e.rappelMail && !e.erreur && !e.sans;
+function depDiffere(e) { e[e.type === 'mail' ? 'mailApres' : 'smsApres'] = new Date(Date.now() + DEP_DELAI).toISOString(); return e; }
+// Annonces automatiques de plusieurs déplacements, pas encore parties, qui parlent de ces rendez-vous
+const depGroupes = (l) => AG.envois.filter((e) => depAttente(e) && (e.smsApres || e.mailApres) && (e.rdvs || []).some((x) => l.some((r) => r.id === x.split('|')[0])));
+// Une seule annonce pour plusieurs rendez-vous ; reprend ceux d'une annonce précédente pas encore partie
+async function depGrouper(p, rdvs, qui) {
+  const c = aiCanaux(p).filter(aiEcrit)[0] || '', now = agNow();
+  if (!c) return ['', ''];
+  const vieux = depGroupes(rdvs), ids = new Set([...vieux.flatMap((e) => e.rdvs.map((x) => x.split('|')[0])), ...rdvs.map((r) => r.id)]);
+  const l = AG.rdv.filter((r) => ids.has(r.id) && agActif(r)).sort((a, b) => (a.date + a.heure).localeCompare(b.date + b.heure));
+  for (const e of vieux) AG.supprimes[e.id] = now;
+  AG.envois = AG.envois.filter((e) => !vieux.includes(e));
+  for (const x of l) await depRetirer(x, false); // une annonce plus ancienne, pas encore partie, serait fausse
+  const e = depDiffere(aiEnvoi(c, p, msTexteListe('deplaces', c, p, l), qui, { genre: 'deplacement', nbRdv: l.length, rdvs: l.map((x) => x.id + '|' + x.date + x.heure), sujet: msTexteListe('deplaces', 'sujet', p, l) }));
+  if (c === 'mail') aiFile([e.id]);
+  await agEnregistrer(); aiEnvoyerMails().catch(() => {});
+  return [c, e.id];
+}
+// Rendez-vous annulé ou supprimé avant le départ de l'annonce : elle n'a plus lieu d'être
+function depPerimer() {
+  const l = AG.envois.filter((e) => depAttente(e) && (e.smsApres || e.mailApres) && e.rdvId && !AG.rdv.some((r) => r.id === e.rdvId && agActif(r)));
+  for (const e of l) AG.supprimes[e.id] = agNow();
+  if (l.length) AG.envois = AG.envois.filter((e) => !l.includes(e));
+}
 // Message de déplacement ; un précédent pas encore parti est remplacé (le patient ne connaît que l'horaire d'avant)
-async function depEnvoyer(r, de, canal, qui) {
-  const p = agPatient(r.patientId), siens = AG.envois.filter((e) => e.genre === 'deplacement' && e.rdvId === r.id && !e.rappelSms && !e.rappelMail && !e.erreur && !e.sans);
+async function depEnvoyer(r, de, canal, qui, auto = false) {
+  const p = agPatient(r.patientId), siens = AG.envois.filter((e) => depAttente(e) && e.rdvId === r.id);
   const c = canal || aiCanaux(p).filter(aiEcrit)[0], ancien = (siens[0] && siens[0].ancien) || de;
   if (!c) return '';
+  if (auto && depGroupes([r]).length) return (await depGrouper(p, [r], qui))[0];
   await depRetirer(r, false);
+  if (auto && siens.length && ancien[0] === r.date && ancien[1] === r.heure && ancien[2] === r.praticienId) { await agEnregistrer(); return ''; } // revenu à l'horaire que le patient connaît
   const e = aiEnvoi(c, p, msTexte('deplacement', c, p, { r, ancien }), qui, { genre: 'deplacement', rdvId: r.id, rdvQuand: r.date + r.heure, ancien, sujet: msTexte('deplacement', 'sujet', p, { r, ancien }) });
+  if (auto) depDiffere(e);
   if (c === 'mail') aiFile([e.id]);
   await agEnregistrer();
   aiEnvoyerMails().catch(() => {});
@@ -340,14 +369,7 @@ async function depSuite(l, qui = agMoiNom()) {
   const relu = (y) => AG.rdv.find((x) => x.id === y.id);
   if (mode === 'propose') return { ...rien, boutons: [['Prévenir le patient…', () => ouvrirMessage(agPatient(p.id), un ? { rdv: relu(r) || r, ancien: de, genre: 'deplacement' } : { rdvs: bons.map((x) => relu(x[0])).filter(Boolean), genre: 'deplaces' })]] };
   let c = '', envoi = '';
-  if (un) c = await depEnvoyer(r, de, '', qui);
-  else if ((c = aiCanaux(p).filter(aiEcrit)[0] || '')) {
-    const rdvs = bons.map((x) => x[0]);
-    for (const x of rdvs) await depRetirer(x, false); // une annonce plus ancienne, pas encore partie, serait fausse
-    const e = aiEnvoi(c, p, msTexteListe('deplaces', c, p, rdvs), qui, { genre: 'deplacement', nbRdv: rdvs.length, rdvs: rdvs.map((x) => x.id + '|' + x.date + x.heure), sujet: msTexteListe('deplaces', 'sujet', p, rdvs) });
-    envoi = e.id;
-    if (c === 'mail') aiFile([e.id]);
-    await agEnregistrer(); aiEnvoyerMails().catch(() => {});
-  }
-  return { ...rien, auto: !!c, envoi, texte: c ? ` ${AI_CANAUX[c]} au patient en cours d’envoi.` : '' };
+  if (un) c = await depEnvoyer(r, de, '', qui, true);
+  else [c, envoi] = await depGrouper(p, bons.map((x) => x[0]), qui);
+  return { ...rien, auto: !!c, envoi, texte: c ? ` ${AI_CANAUX[c]} au patient dans une minute.` : '' };
 }

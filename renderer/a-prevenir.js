@@ -46,7 +46,7 @@ function rpTaches() {
       out.push({ ...deRdv(x.r, x.p), cle: 'sms|' + x.r.id, cat: 'sms', etat: x.r.rappelSmsErreur ? `échec (${x.r.rappelSmsErreur}), nouvel essai` : x.libere && !(h > t + 5000) ? 'en cours d’envoi' : `vers ${h ? rpHeureDe(h) : x.heurePaquet}${rpAvecQui(x)}`, alerte: n > 0 });
     }
   }
-  for (const x of rpEnvoisSms()) { const e = rpObjet(x.id); out.push({ ...deEnvoi(e, 'sms'), etat: e.rappelSmsErreur ? `échec (${e.rappelSmsErreur}), nouvel essai` : 'en attente du téléphone', alerte: !!e.rappelSmsErreur }); }
+  for (const x of rpEnvoisSms()) { const e = rpObjet(x.id); out.push({ ...deEnvoi(e, 'sms'), etat: e.rappelSmsErreur ? `échec (${e.rappelSmsErreur}), nouvel essai` : depAttente(e) && Date.parse(e.smsApres || '') > t ? 'part dans une minute' : 'en attente du téléphone', alerte: !!e.rappelSmsErreur }); }
   // Partis, pas encore remis
   for (const x of rmListe()) { const l = { remise: rmEtat(x), etat: rmTexte(x), alerte: rmEtat(x) === 'inconnue' }; out.push(x.type === 'sms' ? { ...deEnvoi(x, 'sms'), ...l } : { ...deRdv(x, agPatient(x.patientId)), cle: 'sms|' + x.id, cat: 'sms', ...l }); }
   if (rg.mail) for (const x of rpAEnvoyer('mail')) if (!x.fait && x.contact) out.push({ ...deRdv(x.r, x.p), cle: 'mail|' + x.r.id, cat: 'mail', etat: rpMinutes(new Date()) >= agMin(rg.heure || '10:00') ? 'en cours d’envoi' : 'à ' + rg.heure });

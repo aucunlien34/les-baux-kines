@@ -3,12 +3,14 @@
 //   et notification sur son téléphone (Web Push). Rien si le kiné a fait lui-même le changement.
 // • Le PC qui enregistre le changement compare le planning du jour avant / après, quelques secondes plus tard :
 //   un geste annulé aussitôt ne prévient personne. Les autres PC reçoivent le message par la synchronisation habituelle.
+// • Rendez-vous déplacé : annoncé une fois qu'il n'a plus bougé pendant une minute, avec l'horaire de départ et l'horaire final.
+//   Ceux qui attendent sont gardés dans JM.bouge (et sur le disque : l'application peut être fermée entre-temps).
 // • Notification : texte chiffré ici pour le seul téléphone (RFC 8291) ; Google le transporte sans pouvoir le lire.
 //   Clés propres à chaque téléphone, dans sa fiche (S.data.telephones[].push), partagée entre les PC du cabinet.
 // • AGX.rev : numéro de version de l'agenda ; l'appli mobile attend le suivant (« attendre ») pour se mettre à jour en direct.
 'use strict';
 
-const JM = { vu: null, date: '', t: 0, delai: 5000, session: Math.random().toString(36).slice(2, 10), n: 0, attente: new Set() };
+const JM = { vu: null, date: '', t: 0, delai: 5000, calme: 60000, bouge: new Map(), session: Math.random().toString(36).slice(2, 10), n: 0, attente: new Set() };
 
 // ---------------- Planning du jour : avant / après ----------------
 function jmPhoto() {
@@ -18,8 +20,40 @@ function jmPhoto() {
 }
 // Rendez-vous prévus aujourd'hui (kine vide : tout le cabinet)
 const jmNb = (kine) => agRdvDuJour(D.today()).filter((r) => agActif(r) && r.type !== 'perso' && (!kine || r.praticienId === kine)).length;
-function jmReprendre() { clearTimeout(JM.t); JM.t = 0; JM.date = D.today(); JM.vu = jmPhoto(); }
-function jmPrevoir() { if (JM.vu && !JM.t) JM.t = setTimeout(() => jmVerifier().catch(() => {}), JM.delai); }
+const JM_CLE = 'lbk-jour-bouge';
+// Rendez-vous déplacés pas encore annoncés : ils gardent leur horaire de départ dans la référence
+function jmReprendre() {
+  clearTimeout(JM.t); JM.t = 0;
+  const auj = D.today();
+  if (!JM.vu) try { const s = JSON.parse(localStorage.getItem(JM_CLE) || 'null'); if (s && s.date === auj) JM.bouge = new Map(s.l); } catch {} // au démarrage
+  if (JM.date && JM.date !== auj) JM.bouge = new Map();
+  JM.date = auj; JM.vu = jmPhoto();
+  // Changé entre-temps par l'autre PC : c'est lui qui prévient
+  for (const [id, x] of [...JM.bouge]) { const r = AG.rdv.find((y) => y.id === id); if (!r || !agActif(r) || jmPlace(r) !== x.place) JM.bouge.delete(id); }
+  for (const [id, x] of JM.bouge) if (x.a) JM.vu.set(id, x.a); else JM.vu.delete(id);
+  if (JM.bouge.size) localStorage.setItem(JM_CLE, JSON.stringify({ date: auj, l: [...JM.bouge] })); else localStorage.removeItem(JM_CLE);
+  if (JM.bouge.size) jmDans(Math.max(50, Math.min(...[...JM.bouge.values()].map((x) => x.le)) + JM.calme - Date.now()));
+}
+// Déplacé (heure, jour ou kiné) : à annoncer plus tard. Pris, annulé ou supprimé : tout de suite.
+const jmPlace = (r) => (r ? [r.date, r.heure, r.praticienId].join('|') : '');
+function jmTrier(avant, apres) {
+  const t = Date.now(), bouge = new Map();
+  for (const id of new Set([...avant.keys(), ...apres.keys()])) {
+    const a = avant.get(id), b = apres.get(id), r = AG.rdv.find((x) => x.id === id), v = JM.bouge.get(id);
+    if (a && b && a.prat === b.prat && a.heure === b.heure || !r || !agActif(r)) continue;
+    if (!a && !v && !(r.histo || []).some((h) => h.q === 'dep')) continue; // nouveau rendez-vous
+    const place = jmPlace(r), le = v && v.place === place ? v.le : t;
+    if (t - le < JM.calme) bouge.set(id, { a: a || null, place, le });
+  }
+  return bouge;
+}
+function jmPrevoir() {
+  if (!JM.vu) return;
+  JM.bouge = jmTrier(JM.vu, jmPhoto()); // la minute repart à chaque nouveau déplacement
+  if (JM.t && JM.du <= Date.now() + JM.delai) return;
+  jmDans(JM.delai);
+}
+function jmDans(ms) { clearTimeout(JM.t); JM.du = Date.now() + ms; JM.t = setTimeout(() => jmVerifier().catch(() => {}), ms); }
 // Qui a fait le changement : le nom noté sur le rendez-vous, sinon la personne de ce PC
 function jmAuteur(r) {
   const n = String((r && (r.modifiePar || r.creePar)) || '').replace(/ \(téléphone\)$/, ''), p = n && (n === 'Secrétariat' ? { id: 'secretariat' } : msgParticipants().find((x) => x.court === n || x.nom === n));
@@ -53,6 +87,7 @@ function jmDifferences(avant, apres, auj, d = new Date()) {
 async function jmVerifier() {
   if (!AG) return;
   const auj = D.today(), avant = JM.vu, memeJour = JM.date === auj;
+  if (avant && memeJour) JM.bouge = jmTrier(avant, jmPhoto());
   jmReprendre();
   if (!avant || !memeJour) return;
   const groupes = new Map(), ids = new Set(msgParticipants().map((p) => p.id));

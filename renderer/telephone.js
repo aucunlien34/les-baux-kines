@@ -267,7 +267,7 @@ function telephoneSectionHTML() {
       </div>
     </section>
     <section class="card"><h3>Accès hors du cabinet <span class="tag grey">Ce PC</span></h3>
-      <p class="muted small pm-intro">Avec <b>Tailscale</b> (gratuit), les téléphones joignent ce PC de partout par un réseau privé chiffré, sans rien ouvrir sur Internet.</p>
+      <p class="muted small pm-intro">Avec <b>Tailscale</b>, les téléphones joignent ce PC de partout par un réseau privé chiffré, sans rien ouvrir sur Internet.</p>
       <div id="tsBox"><span class="muted small">Recherche de Tailscale…</span></div>
       <div class="ts-qr">
         ${TS_STORES.map(([nom, store, url]) => `<figure><div class="tel-qr">${qrTel(url)}</div><figcaption><b>${nom}</b><span class="muted small">Tailscale, ${store}</span></figcaption></figure>`).join('')}

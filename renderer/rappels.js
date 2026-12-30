@@ -120,7 +120,13 @@ function rpEnvoiManuel(r, canal) {
 // Rattrapage du soir (20 h 30 par défaut, heure vide = aucun) : les rendez-vous du lendemain dont le SMS n'est pas parti
 // sont envoyés, y compris ceux abandonnés après 3 échecs (3 nouveaux essais)
 const rpMinutes = (d) => d.getHours() * 60 + d.getMinutes();
-function rpSoir(maintenant = new Date()) { const h = rpReglages().smsSoir; return !!h && rpMinutes(maintenant) >= agMin(h); }
+// Tirage entre 0 et 1, le même sur tous les PC et après un redémarrage : il ne dépend que de sa clé
+function rpHasard(cle) { let h = 2166136261; for (const c of String(cle)) h = Math.imul(h ^ c.codePointAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+// Départ du jour : l'heure réglée, à un quart d'heure près. Le soir : dans la demi-heure qui précède l'heure réglée, jamais après.
+let RP_VAR = 1; // 0 : heures exactes (essais)
+const rpDebut = () => { const h = agMin(rpReglages().smsHeure || '10:00'); return Math.min(1439, Math.max(0, h + RP_VAR * (Math.floor(rpHasard('debut|' + D.today()) * 31) - 15))); };
+const rpFinJour = () => { const h = rpReglages().smsSoir; return h ? Math.max(0, agMin(h) - RP_VAR * Math.floor(rpHasard('soir|' + D.today()) * 31)) : Infinity; };
+function rpSoir(maintenant = new Date()) { return rpMinutes(maintenant) >= rpFinJour(); }
 function rpAEnvoyer(canal, maintenant = new Date()) {
   const rg = rpReglages(), auj = D.today(), fin = D.addDays(auj, Math.max(1, Number(rg.delai) || 1));
   const out = [];
@@ -137,10 +143,10 @@ function rpAEnvoyer(canal, maintenant = new Date()) {
   return out.sort((a, b) => (a.r.date + a.r.heure).localeCompare(b.r.date + b.r.heure));
 }
 
-// Rappels SMS du jour, premiers rendez-vous d'abord : libérés à smsHeure (ou à smsSoir pour le lendemain, si c'est plus tôt).
+// Rappels SMS du jour, premiers rendez-vous d'abord : libérés à l'heure tirée pour ce jour (ou à celle du soir pour le lendemain, si c'est plus tôt).
 // La cadence ne vient que de la limite glissante (rpPlanSms, dans sims.js). « paquet » : groupe affiché, 1 = rappels, 0 = envois demandés.
 function rpPaquetsSms(maintenant = new Date()) {
-  const rg = rpReglages(), h0 = agMin(rg.smsHeure || '10:00'), t = rpMinutes(maintenant), demain = D.addDays(D.today(), 1), soir = rg.smsSoir ? agMin(rg.smsSoir) : Infinity;
+  const h0 = rpDebut(), t = rpMinutes(maintenant), demain = D.addDays(D.today(), 1), soir = rpFinJour();
   const items = rpAEnvoyer('sms', maintenant).filter((x) => x.contact).map((x) => { const h = x.r.date === demain ? Math.min(h0, soir) : h0; return { ...x, paquet: 1, heurePaquet: agHm(h), libere: t >= h || x.r.smsForce === x.r.date + x.r.heure }; });
   const restants = rpGrouper(items.filter((x) => !x.fait)), prochain = restants.find((x) => !x.libere);
   for (const x of restants) if (x.groupe && x.groupe.some((y) => y.libere)) for (const y of x.groupe) y.libere = true;
@@ -198,7 +204,7 @@ function rpFileSms() {
 }
 function rpCompteurHTML() {
   const n = rpCompteur(), l = rpRetenus(), rappels = l.filter(([id]) => !/^en/.test(id) && !(rpObjet(id) || {}).smsForce && (rpObjet(id) || {}).type !== 'sms'), h = l.length ? rpHeureDe(Math.min(...l.map((x) => x[1]))) : '';
-  return `<div class="rp-compteur ${n >= rpMax() || (l.length && l.every((x) => x[1] > Date.now() + 2 * RP_PAS + 5000)) ? 'plein' : ''}" id="rpCompteur"><b>${n} / ${rpMax()} SMS</b><span class="rp-jauge"><i style="width:${Math.min(100, 100 * n / rpMax())}%"></i></span><span title="${esc([rpCompteurSims(), RP_PAS ? `Un rappel toutes les ${RP_PAS / 1000} secondes, une SIM puis l’autre` : '', 'Chaque SMS libère sa place 30 minutes après son départ'].filter(Boolean).join('\n'))}">sur les 30 dernières minutes${l.length ? ` · ${l.length} en attente, prochain à <b>${h}</b>` : ''}</span>${rappels.length ? '<button type="button" class="btn sm" data-smsforcer>Envoyer maintenant</button>' : ''}</div>`;
+  return `<div class="rp-compteur ${n >= rpMax() || (l.length && l.every((x) => x[1] > Date.now() + 2 * RP_PAS + 5000)) ? 'plein' : ''}" id="rpCompteur"><b>${n} / ${rpMax()} SMS</b><span class="rp-jauge"><i style="width:${Math.min(100, 100 * n / rpMax())}%"></i></span><span title="${esc([rpCompteurSims(), RP_PAS ? `Un rappel toutes les ${RP_PAS / 1000} secondes environ, une SIM puis l’autre` : '', 'Chaque SMS libère sa place 30 minutes après son départ'].filter(Boolean).join('\n'))}">sur les 30 dernières minutes${l.length ? ` · ${l.length} en attente, prochain à <b>${h}</b>` : ''}</span>${rappels.length ? '<button type="button" class="btn sm" data-smsforcer>Envoyer maintenant</button>' : ''}</div>`;
 }
 function rpFileHTML() {
   const gs = rpFileSms();
@@ -322,7 +328,7 @@ function rpVagues(maintenant = new Date()) {
   // La vague compte aussi les SMS partis avant ce premier passage
   const ouvrir = (k, heure, l) => { const de = new Date(`${D.today()}T${heure}`).toISOString(); if (!st.v[k]) st.v[k] = { heure, max: k === 'soir' ? 6 : 3, ids: l.filter((x) => !x.fait || x.fait >= de).map((x) => x.r.id), n: 0, le: t }; };
   for (const h of new Set(items.filter((x) => x.libere).map((x) => x.heurePaquet))) ouvrir(h, h, items.filter((x) => x.heurePaquet === h));
-  if (rpSoir(maintenant)) ouvrir('soir', rg.smsSoir, items.filter((x) => x.libere && x.r.date === D.addDays(D.today(), 1)));
+  if (rpSoir(maintenant)) ouvrir('soir', agHm(rpFinJour()), items.filter((x) => x.libere && x.r.date === D.addDays(D.today(), 1)));
   const reste = items.filter((x) => !x.fait && !x.avec).length + rpEnvoisSms().length;
   for (const v of Object.values(st.v)) {
     if (v.fini) continue;
@@ -414,9 +420,9 @@ ${agMenuHTML(cats, `<section data-rg-cat="liste"><div id="rpListe"></div></secti
         <div class="rp-canal" id="rpBlocSms"><div class="rp-canal-t">${ico('sms', 20)}<label class="check"><input type="checkbox" id="rpSms" ${rg.sms ? 'checked' : ''}> <b>SMS</b></label><span class="muted small">par le Tel SMS</span><span style="flex:1"></span><span id="rpEtatAppli"></span></div>
           <div class="row rp-canal-b">${rpBoutonsAppli(true)}<button type="button" class="btn sm" data-testsms>Envoyer un SMS de test…</button></div>
           <div class="grid2">
-            <label class="field"><span>Début des envois</span><input type="time" id="rpSmsHeure" value="${esc(rg.smsHeure)}" step="900"></label>
+            <label class="field"><span>Début des envois, à 15 min près</span><input type="time" id="rpSmsHeure" title="L’heure change chaque jour, jusqu’à un quart d’heure avant ou après. Aujourd’hui : ${agHm(rpDebut())}." value="${esc(rg.smsHeure)}" step="900"></label>
             <label class="field"><span>SMS par 30 minutes et par SIM</span><input type="number" id="rpSmsLimite" min="1" max="${RP_LIMITE}" value="${rpMaxSim()}" title="Un SMS part dès qu’une place se libère. Android bloque au-delà de ${RP_LIMITE} par SIM. ${RP_RESERVE} places en tout restent libres pour les SMS demandés à la main, qui partent tout de suite. Avec deux SIM, chaque patient reçoit toujours ses SMS du même numéro."></label>
-            <label class="field"><span>Non partis pour le lendemain : envoi à</span><input type="time" id="rpSmsSoir" value="${esc(rg.smsSoir)}" step="900"></label>
+            <label class="field"><span>Non partis pour le lendemain : au plus tard à</span><input type="time" id="rpSmsSoir" title="L’envoi commence dans la demi-heure qui précède.${rg.smsSoir ? ` Aujourd’hui : ${agHm(rpFinJour())}.` : ''}" value="${esc(rg.smsSoir)}" step="900"></label>
           </div></div>
         <div class="rp-canal" id="rpBlocMail"><div class="rp-canal-t">${ico('mail', 20)}<label class="check"><input type="checkbox" id="rpMail" ${rg.mail ? 'checked' : ''}> <b>E-mail</b></label><span class="muted small">par un PC du cabinet</span></div>
           <div class="grid2"><label class="field"><span>Heure d’envoi</span><input type="time" id="rpHeure" value="${esc(rg.heure)}" step="900"></label>
@@ -553,9 +559,9 @@ function rappelsMobile(d) {
     // Limite glissante : ce qui dépasse n'est pas encore libéré ; les SMS demandés à la main passent devant
     // Téléphone sans liaison directe : il ne passe que toutes les 5 minutes, il prend ce qui serait parti entre-temps (10 rappels au plus)
     const t = Date.now(), tard = RPX.reliee || !RP_PAS ? t : t + Math.min(9, Math.max(0, Math.floor((t - avant) / RP_PAS) - 1)) * RP_PAS;
-    const plan = rpPlanSms(t, pk.aEnvoyer), tot = [...plan.values()].filter((h) => h > tard), suite = tot.length ? rpHeureDe(Math.min(...tot)) : '';
+    const plan = rpPlanSms(t, pk.aEnvoyer), tot = [...plan].filter(([id, h]) => h > tard || h > t && Date.parse((rpObjet(id) || {}).smsApres || '') > t).map((x) => x[1]), suite = tot.length ? rpHeureDe(Math.min(...tot)) : '';
     for (const x of pk.items) if (!x.fait && !x.avec) RPX.contenus.set(x.r.id, rpContenu(rpGroupeDe(x)));
-    const regler = (x) => { const h = plan.get(x.id), o = rpObjet(x.id) || {}; return { ...x, cle: x.cle || [x.id, Number(o.rappelTour) || 0, x.date + x.heure].join('|'), texte: rpSmsPropre(x.texte), ...(plan.sims.get(x.id) ? { sim: plan.sims.get(x.id) } : {}), force: !!o.smsForce && !x.fait, ...(d.client === 'android' && h > tard ? { libere: false, heurePaquet: rpHeureDe(h) } : {}) }; };
+    const regler = (x) => { const h = plan.get(x.id), o = rpObjet(x.id) || {}; return { ...x, cle: x.cle || [x.id, Number(o.rappelTour) || 0, x.date + x.heure].join('|'), texte: rpSmsPropre(x.texte), ...(plan.sims.get(x.id) ? { sim: plan.sims.get(x.id) } : {}), force: !!o.smsForce && !x.fait, ...(d.client === 'android' && (h > tard || h > t && Date.parse(o.smsApres || '') > t) ? { libere: false, heurePaquet: rpHeureDe(h) } : {}) }; };
     return { actif: true, nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: rpMax(), adresses: pcAdresses, ...(d.client === 'android' ? {} : { remises: rmPourMobile() }),
       liste: demandes.concat(pk.items.filter((x) => !x.avec).map((x) => ({ id: x.r.id, cle: rpCleSms(x), date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: [...new Set(rpGroupeDe(x).map((y) => agNomPatient(y.p)))].join(', '), tel: x.contact, kine: [...new Set(rpGroupeDe(x).map((y) => nomCourt(P.get(y.r.praticienId))))].join(', '), texte: rpTexteSms(x, rg), fait: x.fait || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))).map(regler).sort((a, b) => b.force - a.force) };
   }

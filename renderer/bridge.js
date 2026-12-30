@@ -51,6 +51,7 @@
     vacancesFetch: () => call('vacances:fetch'),
     installUpdate: (u) => call('update:install', u),
     openUrl: (u) => call('app:openUrl', u),
+    manuel: (f) => call('app:manuel', f),
     mailApp: () => call('app:mailApp'),
     dossierPP: (dir) => call('app:dossierPP', dir || ''),
     setTray: (actif) => call('app:setTray', !!actif),

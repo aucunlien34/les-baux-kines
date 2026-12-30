@@ -65,6 +65,9 @@ Copy-Item (Join-Path $PSScriptRoot 'App.config') "$exe.config"
 Copy-Item "$lib\Microsoft.Web.WebView2.Core.dll", "$lib\Microsoft.Web.WebView2.WinForms.dll", "$lib\WebView2Loader.dll" $out
 Copy-Item (Join-Path $root 'renderer') (Join-Path $out 'renderer') -Recurse
 Copy-Item (Join-Path $root 'mobile') (Join-Path $out 'mobile') -Recurse
+# Manuels ouverts depuis Paramètres › Aide et tutoriels
+New-Item -ItemType Directory -Force (Join-Path $out 'docs') | Out-Null
+Copy-Item (Join-Path $root 'docs\*.pdf') (Join-Path $out 'docs')
 
 # 2) Installateur : l'application est embarquée (payload.zip) dans un seul .exe
 $payload = Join-Path $obj 'payload.zip'

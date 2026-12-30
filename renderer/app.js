@@ -11,6 +11,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const ICONS = {
+  aide: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.3a2.8 2.8 0 1 1 4 2.5c-.9.4-1.3 1-1.3 1.9M12 17.2v.1"/></svg>',
   dossierWin: '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6.5A1.5 1.5 0 0 1 3.5 5h5.2l2 2H20.5A1.5 1.5 0 0 1 22 8.5V9H2z" fill="#e0a526"/><path d="M2 9h20v9.5a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z" fill="#ffc83d"/><path d="M2 9h20v1.2H2z" fill="#f2b631"/></svg>',
   doc: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
   patient: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.8"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/><path d="M12 14.5v3M10.5 16h3"/></svg>',
@@ -2084,6 +2085,7 @@ const PARAM_CATS = [
   { id: 'pc', titre: 'Ce PC', desc: 'Mode sombre, démarrage, veille', icon: 'ecran' },
   { id: 'sauvegardes', titre: 'Sauvegardes', desc: 'Automatiques, export', icon: 'history' },
   { id: 'maj', titre: 'Mises à jour', desc: 'Version installée', icon: 'refresh' },
+  { id: 'aide', titre: 'Aide et tutoriels', desc: 'Manuels, installation pas à pas', icon: 'aide' },
 ];
 function renderParametres(main) {
   const st = S.data.settings;
@@ -2142,6 +2144,7 @@ function renderParametres(main) {
           <p>Dans le dossier de rangement, chaque titulaire a un sous-dossier « NOM Prénom », sauf si un autre dossier est choisi dans sa fiche.</p></details>
       </section>`,
     telephones: telephoneSectionHTML(),
+    aide: aideSectionHTML(),
     synchro: syncSectionHTML(w),
     pc: `
       <section class="card"><h3>Affichage</h3>
@@ -2272,6 +2275,7 @@ function renderParametres(main) {
   if ($('[data-nosync]', main)) $('[data-nosync]', main).onclick = () => { w.syncDir = ''; render(); };
   bindSyncSection(main);
   bindTelephoneSection(main);
+  bindAideSection(main);
   $$('[name="copieSub"]', main).forEach((r) => r.onchange = () => { w.copieSub = r.value; render(); });
   $('#ouvrir').onchange = (e) => { w.ouvrirApres = e.target.checked; refresh(); };
   $('#autoUpdate').onchange = (e) => { w.autoUpdate = e.target.checked; refresh(); };

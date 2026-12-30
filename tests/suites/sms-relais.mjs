@@ -98,7 +98,7 @@ for (let i = 0; i < 200 && tel.partis.length < avant + 5; i++) await sleep(100);
 await sleep(3000);
 const etales = tel.partis.slice(avant), ecarts = etales.slice(1).map((x, i) => x.le - etales[i].le);
 v(etales.length === 5 && new Set(etales.map((x) => x.id)).size === 5 || JSON.stringify(etales), 'six rendez-vous, dont deux sur le même numéro : cinq SMS');
-v(ecarts.every((x) => x >= 1900 && x < 4500) || JSON.stringify(ecarts), `le téléphone est réveillé pour chacun, un par un (${ecarts.join(', ')} ms pour 2000)`);
+v(ecarts.every((x) => x >= 600 && x < 4500) || JSON.stringify(ecarts), `le téléphone est réveillé pour chacun, un par un (${ecarts.join(', ')} ms pour 2000 à un tiers près)`);
 await ok("['fa4','fa5'].every(i=>rpObjet(i).rappelSmsEtat==='envoye')&&rpObjet('fa5').rappelSmsAvec==='fa4|0'", 'les deux rendez-vous de la famille sont notés envoyés');
 await appel({ action: 'rappelSmsStatut', id: 'fa4', statut: 'recu', sim: 1 });
 v(await attendre(eb, "['fa4','fa5'].every(i=>rpObjet(i)&&rpObjet(i).rappelSmsEtat==='recu')", 20) >= 0, 'reçu : les deux, sur le second PC aussi');

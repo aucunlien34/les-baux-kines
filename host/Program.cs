@@ -601,6 +601,16 @@ namespace LesBauxKines
                     Process.Start(new ProcessStartInfo(p) { UseShellExecute = true });
                     return "";
                 }
+                // Manuels fournis avec l'application
+                case "app:manuel":
+                {
+                    string nom = args as string;
+                    if (nom != "Mode-d-emploi.pdf" && nom != "Manuel-d-installation.pdf") return "introuvable";
+                    string p = Path.Combine(appDir, "docs", nom);
+                    if (!File.Exists(p)) return "introuvable";
+                    Process.Start(new ProcessStartInfo(p) { UseShellExecute = true });
+                    return "";
+                }
                 case "shell:showItem":
                 {
                     string p = args as string;

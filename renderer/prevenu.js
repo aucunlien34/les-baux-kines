@@ -64,8 +64,8 @@ function pvRappelRouge(r) {
   if (rmEtat(r) === 'inconnue' && rmRappel(r) && !r.rappelMail && !rpEnvoiManuel(r, 'mail') && !rpEnvoiManuel(r, 'sms')) return 'remise du SMS de rappel inconnue';
   if (r.rappelMail || (r.rappelSms && r.rappelSmsEtat !== 'nonrecu') || rpEfface(r) || rpTraite(r) || rpRetire(r) || rpEnvoiManuel(r, 'sms') || rpEnvoiManuel(r, 'mail')) return '';
   if (r.creeLe && agLocal(r.creeLe).slice(0, 10) >= D.addDays(r.date, -delai)) return ''; // pris après le moment du rappel
-  const n = rpMinutes(new Date()), sms = rg.sms && rpMobile(p), mail = rg.mail && rpMailOk(p.email), tard = (h) => r.date < D.addDays(auj, delai) || n > agMin(h || '10:00') + 60;
-  if (sms ? !tard(rg.smsHeure) || (rpPlanCache().get(r.id) || 0) > Date.now() : !mail || !tard(rg.heure)) return '';
+  const n = rpMinutes(new Date()), sms = rg.sms && rpMobile(p), mail = rg.mail && rpMailOk(p.email), tard = (h) => r.date < D.addDays(auj, delai) || n > h + 60;
+  if (sms ? !tard(rpDebut()) || (rpPlanCache().get(r.id) || 0) > Date.now() : !mail || !tard(agMin(rg.heure || '10:00'))) return '';
   return sms ? 'SMS de rappel pas encore parti' : 'e-mail de rappel pas encore parti';
 }
 // Plan d'envoi des SMS : relu au plus toutes les 5 secondes (le planning l'interroge pour chaque rendez-vous)

@@ -208,6 +208,7 @@ function agPurgerSupprimes() {
 }
 // auto : fait par l'application (report, calendrier partagé…), pas par un geste : rien à annuler
 function agEnregistrer({ sync = true, auto = false } = {}) {
+  if (sync) depPerimer();
   if (sync) hiNoter(); else hiPrendre(); // historique des rendez-vous ; reçu d'un autre PC : déjà noté là-bas
   anNoter(!sync || auto);
   agIndex();
@@ -3274,7 +3275,7 @@ async function agendaMobile(d) {
       toast(`📱 ${qui} : rendez-vous ${cur ? 'modifié' : 'pris'} — ${agLibelleRdv(r)}, ${D.dayShort(r.date)} à ${r.heure} (${nomCourt(P.get(r.praticienId))}).`, 'ok');
       if (S.view === 'agenda' && !document.querySelector('.overlay:not([hidden])')) render();
       // Déplacé : le téléphone propose de prévenir le patient, ou le message part tout seul (réglage)
-      if (ancien && depAnnoncer(r, ancien)) { if (depMode() === 'auto') await depEnvoyer(r, ancien, '', qui); else if (depMode() === 'propose') prevenir = { canaux: aiCanaux(agPatient(r.patientId)).filter(aiEcrit), ancien }; }
+      if (ancien && depAnnoncer(r, ancien)) { if (depMode() === 'auto') await depEnvoyer(r, ancien, '', qui, true); else if (depMode() === 'propose') prevenir = { canaux: aiCanaux(agPatient(r.patientId)).filter(aiEcrit), ancien }; }
       return { ok: true, id: r.id, date: r.date, ...(prevenir && prevenir.canaux.length ? { prevenir } : {}) };
     }
     case 'statut': {

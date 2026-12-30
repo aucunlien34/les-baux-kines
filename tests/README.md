@@ -45,6 +45,7 @@ Non couvert : envoi réel de SMS et d'e-mails, notification sur un vrai téléph
 ```
 node docs/notice/captures.mjs   # copies d'écran, base fictive
 node docs/notice/notice.mjs     # docs/Mode-d-emploi.pdf
+node docs/notice/installation.mjs # docs/Manuel-d-installation.pdf (textes : renderer/guide-textes.js)
 ```
 
 Les textes sont dans `docs/notice/notice.mjs`.
