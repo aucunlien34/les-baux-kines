@@ -22,6 +22,11 @@ const GD_ALLER = {
 const gdVisible = (e) => !!e && !!e.getClientRects().length;
 const gdTrouver = (s) => { for (const x of String(s || '').split(',').filter(Boolean)) { const e = [...document.querySelectorAll(x.trim())].find((y) => gdVisible(y) && !y.closest('.gd-panneau')); if (e) return e; } return null; };
 
+// ---------------- Liens et QR codes de téléchargement ----------------
+const gdQr = (k) => { const x = GUIDE_LIENS[k]; return `<figure class="gd-code"><div>${qrTel(x.url)}</div><figcaption><b>${x.nom || x.t}</b><a href="${x.url}">${x.d}</a></figcaption></figure>`; };
+// Un lien s'ouvre dans le navigateur, jamais à la place de l'application
+const gdLiens = (el) => el.addEventListener('click', (ev) => { const a = ev.target.closest('a[href^="https://"]'); if (a) { ev.preventDefault(); api.openUrl(a.getAttribute('href')); } });
+
 // ---------------- Panneau ----------------
 const gdEtape = () => GD.ch && GD.ch.etapes[GD.i];
 function gdOuvrir(id, i) {
@@ -32,7 +37,7 @@ function gdOuvrir(id, i) {
   GD.el = Object.assign(document.createElement('div'), { className: 'gd-panneau' });
   GD.el.setAttribute('role', 'dialog'); GD.el.setAttribute('aria-label', 'Installation pas à pas');
   GD.fl = Object.assign(document.createElement('div'), { className: 'gd-fleche', hidden: true, innerHTML: '<i></i><b></b>' });
-  document.body.append(GD.el, GD.fl);
+  document.body.append(GD.el, GD.fl); gdLiens(GD.el);
   GD.t = setInterval(gdSuivre, 150);
   return gdMontrer(i === undefined ? Math.min(gdLu()[id] || 0, ch.etapes.length - 1) : i);
 }
@@ -47,10 +52,10 @@ async function gdMontrer(i) {
   gdNoter(GD.ch.id, GD.i);
   const e = gdEtape(), der = GD.i === n - 1, suite = GUIDE[GUIDE.indexOf(GD.ch) + 1];
   GD.fl.hidden = true;
-  GD.el.classList.toggle('large', !!e.dessin);
+  GD.el.classList.toggle('large', !!(e.dessin || e.qr));
   GD.el.innerHTML = `<header><span class="gd-ou ${e.ou}">${e.ou === 'tel' ? 'Sur le téléphone' : 'Sur le PC'}</span><b>${esc(GD.ch.titre)}</b><button type="button" class="icon-btn" data-gdx title="Fermer le pas à pas" aria-label="Fermer">✕</button></header>
     <div class="gd-barre" role="progressbar" aria-valuemin="1" aria-valuemax="${n}" aria-valuenow="${GD.i + 1}"><i style="width:${100 * (GD.i + 1) / n}%"></i></div>
-    <div class="gd-corps">${e.dessin ? `<div class="gd-dessin">${e.dessin}</div>` : ''}<div class="gd-txt">${GD.i === 0 ? `<p class="gd-intro">${GD.ch.intro}</p>` : ''}<h3><span>${GD.i + 1}</span>${e.t}</h3><p>${e.d}</p>${e.note ? `<div class="notice warn">${e.note}</div>` : ''}
+    <div class="gd-corps">${e.dessin ? `<div class="gd-dessin">${e.dessin}</div>` : ''}<div class="gd-txt">${GD.i === 0 ? `<p class="gd-intro">${GD.ch.intro}</p>` : ''}<h3><span>${GD.i + 1}</span>${e.t}</h3><p>${e.d}</p>${e.qr ? `<div class="gd-codes">${e.qr.map(gdQr).join('')}</div>` : ''}${e.note ? `<div class="notice warn">${e.note}</div>` : ''}
       <button type="button" class="btn sm" data-gdici hidden>Montrer l’écran</button></div></div>
     <footer><button type="button" class="btn" data-gdp ${GD.i ? '' : 'disabled'}>← Précédent</button><span class="muted small">${GD.i + 1} / ${n}</span><button type="button" class="btn primary" data-gds>${!der ? 'Suivant →' : suite ? 'Chapitre suivant →' : 'Terminer'}</button></footer>`;
   $('[data-gdx]', GD.el).onclick = gdFermer;
@@ -109,9 +114,14 @@ function aideSectionHTML() {
       ${GUIDE.map((c, i) => { const n = c.etapes.length, k = lu[c.id] || 0, fini = k >= n - 1; return `<div class="pm-ligne"><div><b>${i + 1}. ${c.titre}</b><div class="muted small">${n} étapes, ${c.duree}${fini ? ' · <span class="gd-ok">vu ✓</span>' : k ? ` · arrêté à l’étape ${k + 1}` : ''}</div></div>
         <div class="pm-act">${k && !fini ? `<button class="btn" data-gd="${c.id}" data-gdi="0">Du début</button>` : ''}<button class="btn ${fini ? '' : 'primary'}" data-gd="${c.id}" data-gdi="${fini ? 0 : k}">${fini ? 'Revoir' : k ? 'Reprendre' : 'Commencer'}</button></div></div>`; }).join('')}
     </section>
+    <section class="card" data-gd-tele><h3>Téléchargements</h3>
+      ${Object.values(GUIDE_LIENS).filter((x) => x.ou === 'pc').map((x) => `<div class="pm-ligne"><div><b>${x.t}</b><div class="muted small">${x.d}</div></div><div class="pm-act"><button class="btn" data-gdlien="${x.url}">Ouvrir la page</button></div></div>`).join('')}
+      <div class="gd-codes">${Object.keys(GUIDE_LIENS).filter((k) => GUIDE_LIENS[k].ou === 'tel').map((k) => gdQr(k).replace(/<figcaption><b>[^<]*/, () => '<figcaption><b>' + GUIDE_LIENS[k].t)).join('')}</div></section>
     <section class="card"><h3>En cas de souci</h3>${GUIDE_SOUCIS.map(([q, r]) => `<details class="pm-plus"><summary>${q}</summary><p>${r}</p></details>`).join('')}</section>`;
 }
 function bindAideSection(main) {
   $$('[data-manuel]', main).forEach((b) => b.onclick = () => gdManuel(b.dataset.manuel));
+  $$('[data-gdlien]', main).forEach((b) => b.onclick = () => api.openUrl(b.dataset.gdlien));
+  $$('[data-gd-tele]', main).forEach(gdLiens);
   $$('[data-gd]', main).forEach((b) => b.onclick = () => gdOuvrir(b.dataset.gd, Number(b.dataset.gdi)));
 }

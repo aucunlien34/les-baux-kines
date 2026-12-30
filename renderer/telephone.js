@@ -229,8 +229,6 @@ window.addEventListener('lbk:mobile:paired', async (e) => {
   if (S.view === 'parametres') renderTelephones();
 });
 
-// Installation de Tailscale sur les téléphones : fiche de l'appli dans chaque magasin
-const TS_STORES = [['iPhone', 'App Store', 'https://apps.apple.com/fr/app/tailscale/id1470499037'], ['Android', 'Google Play', 'https://play.google.com/store/apps/details?id=com.tailscale.ipn']];
 // Appli Android des SMS : installée depuis mobile/sms.html, qui ouvre Chrome (dans Edge, le téléchargement reste bloqué à 100 %)
 // « 1.10 » après « 1.9 »
 const versionAvant = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
@@ -270,7 +268,7 @@ function telephoneSectionHTML() {
       <p class="muted small pm-intro">Avec <b>Tailscale</b>, les téléphones joignent ce PC de partout par un réseau privé chiffré, sans rien ouvrir sur Internet.</p>
       <div id="tsBox"><span class="muted small">Recherche de Tailscale…</span></div>
       <div class="ts-qr">
-        ${TS_STORES.map(([nom, store, url]) => `<figure><div class="tel-qr">${qrTel(url)}</div><figcaption><b>${nom}</b><span class="muted small">Tailscale, ${store}</span></figcaption></figure>`).join('')}
+        ${[GUIDE_LIENS.tsIphone, GUIDE_LIENS.tsAndroid].map(({ nom, d: store, url }) => `<figure><div class="tel-qr">${qrTel(url)}</div><figcaption><b>${nom}</b><span class="muted small">Tailscale, ${store}</span></figcaption></figure>`).join('')}
       </div>
       <p class="hint" style="margin:10px 0 0">Pour qu’il réponde jour et nuit, cochez « Démarrer avec Windows » et « Empêcher la mise en veille » dans <button class="link-btn" data-pm-pc style="padding:0">Paramètres › Ce PC</button>.</p>
     </section>`;
@@ -342,7 +340,7 @@ async function renderTailscale() {
         <li>Revenez ici : l’adresse à utiliser s’affichera. <button class="link-btn" data-ts-re>Vérifier à nouveau</button></li></ol>`;
   }
   const dl = $('[data-ts-dl]', box);
-  if (dl) dl.onclick = () => api.openUrl('https://tailscale.com/download/windows');
+  if (dl) dl.onclick = () => api.openUrl(GUIDE_LIENS.tsPc.url);
   const re = $('[data-ts-re]', box);
   if (re) re.onclick = renderTailscale;
 }

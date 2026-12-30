@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 2.36.1
+
+- **Installation pas à pas** : les vrais QR codes de Tailscale (Android et iPhone) s’affichent dans l’étape. Les dessins ne montrent plus de faux QR code.
+- **Paramètres › Aide et tutoriels › Téléchargements** : tous les liens, et un QR code pour ce qui s’installe sur un téléphone.
+- **Manuels PDF** : liens cliquables, et une page « Tous les téléchargements » dans le manuel d’installation.
+
 ## 2.36.0
 
 **Aide et tutoriels** (Paramètres)
