@@ -1,0 +1,28 @@
+// 2.41.0 : couleurs des créneaux ouverts, fermés et des rendez-vous sans matériel, au nuancier
+import { ev, ok, shot, sleep, clic, mettre, fermerTout, bilan } from '../harnais.mjs';
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];S.data.absences=[];const a=S.data.settings.agenda;a.jours=[1,2,3,4,5];a.horaires={};a.creneaux=[];a.plages=[['08:00','12:00'],['14:00','19:00']];const K=agPraticiens()[0].id;window.J=D.addDays(D.today(),14);while(D.parse(J).getDay()!==1||D.holidayName(J))J=D.addDays(J,1);
+AG.patients.push({id:'z0',nom:'ROCHE',prenom:'Élodie',tel:'0639980010',maj:agNow()});[540,600,660].forEach((m,i)=>AG.rdv.push({id:'q'+i,praticienId:K,patientId:'z0',type:'',date:D.addDays(J,i),heure:agHm(m),duree:30,motif:'',note:'',materiels:i===2?[agReglages().materiels[0].id]:[],statut:'',maj:agNow()}));
+agIndex();await persist();await agEnregistrer();AGV.date=J;AGV.prat=K;AGV.vue='semaine';AGV.onglet='agenda';go('agenda')})()`); await sleep(900);
+await ev(`(()=>{const g=document.createElement('canvas').getContext('2d',{willReadFrequently:true});window.fond=(s)=>{g.fillStyle=getComputedStyle(document.querySelector(s)).backgroundColor;g.fillRect(0,0,1,1);return '#'+[...g.getImageData(0,0,1,1).data].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('')};
+window.OUV='.ag-col:not(.absent)';window.FER='.ag-off';window.RDV='.ag-ev.st-prevu:not(.avec-mat)';window.trois=()=>[OUV,FER,RDV].map(fond).join()})()`);
+const T = (x, t) => ok(`trois()==='${x}'||trois()`, t);
+const amb = (a, s) => ev(`(()=>{localStorage.setItem('lbk-ambiance','${a}');localStorage.setItem('lbk-sombre','${s ? 1 : 0}');agPeindre();return 1})()`);
+const ouvrir = async () => { await ev("ouvrirReglagesAgenda('affichage')"); await sleep(500); };
+const enregistrer = async () => { await clic('.overlay [data-ok]'); await sleep(700); };
+const defaut = async (nom) => { await ouvrir(); await ok("[['Ouvert',OUV],['Ferme',FER]].every(([q,s])=>$('#rgCoul'+q).value===fond(s))", nom + ' : couleur d’origine du réglage = celle du planning'); await fermerTout(); };
+await amb('provence'); await T('#e0e1e3,#c3c5ca,#ffffff', 'sans réglage : couleurs inchangées'); await defaut('Provence');
+await amb('azur'); await defaut('Azur'); await amb('provence', true); await defaut('mode sombre'); await amb('provence');
+await ouvrir(); await ok("$$('.ag-nu').length===3&&$$('.ag-nu').every(x=>x.querySelectorAll('[data-nu]').length>=12&&x.querySelectorAll('.sel').length===1)", 'trois nuanciers, un choix marqué dans chacun');
+await clic('[data-nu="Ouvert:#dcebfa"]'); await clic('[data-nu="Ferme:#a6c8e8"]'); await clic('[data-nu="Rdv:#f2c14e"]');
+await ok("getComputedStyle($('.ag-ap')).backgroundColor==='rgb(220, 235, 250)'&&getComputedStyle($('.ag-ap i')).backgroundColor==='rgb(166, 200, 232)'&&getComputedStyle($('.ag-ap span')).backgroundColor==='rgb(242, 193, 78)'", 'aperçu à jour');
+await T('#e0e1e3,#c3c5ca,#ffffff', 'rien avant « Enregistrer »'); await shot('01-nuanciers');
+await enregistrer(); await T('#dcebfa,#a6c8e8,#f2c14e', 'les trois couleurs sur le planning'); await shot('02-planning');
+await amb('azur'); await T('#dcebfa,#a6c8e8,#f2c14e', 'gardées dans l’ambiance Azur'); await amb('provence');
+await ev("AGV.vue='cabinet';render()"); await sleep(400); await ok("fond(OUV)==='#dcebfa'&&fond(FER)==='#a6c8e8'", 'vue du cabinet aussi'); await ev("AGV.vue='semaine';render()"); await sleep(400);
+await amb('provence', true); await T('#53636a,#2b3336,#f2c14e', 'mode sombre : fonds sombres gardés'); await ouvrir(); await clic('[data-nu="Ouvert:#3d5873"]'); await clic('[data-nu="Ferme:#1c2e40"]'); await shot('03-nuanciers-sombre'); await enregistrer(); await T('#3d5873,#1c2e40,#f2c14e', 'mode sombre : son propre choix'); await shot('04-sombre');
+await amb('provence'); await T('#dcebfa,#a6c8e8,#f2c14e', 'mode clair : choix intact');
+await ouvrir(); await mettre('#rgCoulFerme', '#123456'); await ok(`$('[data-nu="Ferme:#123456"]').classList.contains('sel')`, 'Autre… : couleur libre ajoutée et marquée'); await enregistrer(); await T('#dcebfa,#123456,#f2c14e', 'couleur libre appliquée'); await shot('05-libre');
+await ouvrir(); await ev("S.data.settings.agenda.couleurOuvert='#e6f2d8';1"); await clic('[data-nu="Ferme:"]'); await enregistrer(); await T('#e6f2d8,#c3c5ca,#f2c14e', 'un seul remis d’origine ; l’autre, changé entre-temps par l’autre PC, est gardé');
+await ouvrir(); await clic('[data-nu="Ouvert:"]'); await clic('[data-nu="Rdv:"]'); await enregistrer(); await T('#e0e1e3,#c3c5ca,#ffffff', 'tout remis d’origine');
+await ev("S.data.settings.agenda.couleurOuvert='red;x';agPeindre();1"); await T('#e0e1e3,#c3c5ca,#ffffff', 'valeur illisible : ignorée');
+await fermerTout(); bilan();

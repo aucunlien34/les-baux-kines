@@ -790,12 +790,28 @@ const AMBIANCES = [['provence', 'Provence', '#b4532f', '#66752f', '#fbf5ec'], ['
 const agAmbiance = () => { let a = ''; try { a = localStorage.getItem('lbk-ambiance'); } catch {} return AMBIANCES.some((x) => x[0] === a) ? a : AMBIANCES[0][0]; };
 // Couleur normale des rendez-vous (sans matériel) : réglage commun aux PC, sinon celle de l'ambiance
 const agRdvParDefaut = () => (agSombre() ? '#dbe3e5' : agAmbiance() === 'azur' ? '#4ba3ec' : '#ffffff');
-const agCouleurRdv = () => { const c = agReglages().couleurRdv; return /^#[0-9a-f]{6}$/i.test(c || '') ? c : ''; };
+const agCouleurLue = (cle) => { const c = agReglages()[cle]; return /^#[0-9a-f]{6}$/i.test(c || '') ? c.toLowerCase() : ''; };
+const agCouleurRdv = () => agCouleurLue('couleurRdv');
+// Fonds du planning : créneaux ouverts et fermés, un choix pour le mode clair et un autre pour le mode sombre
+const agCleFond = (quoi) => 'couleur' + quoi + (agSombre() ? 'Sombre' : '');
+const agFondParDefaut = (quoi) => { const o = quoi === 'Ouvert'; return agSombre() ? (o ? '#53636a' : '#2b3336') : agAmbiance() === 'azur' ? (o ? '#eceef2' : '#c6c8d0') : (o ? '#e0e1e3' : '#c3c5ca'); };
+// Nuanciers proposés : [clair, sombre]
+const AG_NUANCES = {
+  Ouvert: ['#ffffff #f4f5f7 #eceef2 #d5d9df #f8f2e7 #efe4cf #fdf4c9 #e6f2d8 #d8efe6 #dcebfa #e8e1f5 #fbe3e6', '#7a8b93 #64757c #445258 #36434a #4a4f57 #5c5548 #665f3c #4d5b45 #3f5f5b #3d5873 #544b6b #654a50'],
+  Ferme: ['#d9dbe0 #b0b4bb #979ca5 #7d838d #d8cdb9 #c4b18f #e0cd84 #b5cf9b #a3cbbd #a6c8e8 #c1b3df #e2b1b6', '#3f4a4e #353e42 #1f2527 #121617 #25282d #332e25 #38341f #283122 #1f322f #1c2e40 #2c2639 #38262a'],
+  Rdv: ['#ffffff #dbe3e5 #f6e7c8 #f2c14e #f5a65b #ef8f8f #e79ac4 #b79be6 #b9dcfa #4ba3ec #8fc7b5 #a9d36f'],
+};
+const agNuancier = (quoi) => { const l = AG_NUANCES[quoi]; return (l[agSombre() && l[1] ? 1 : 0]).split(' '); };
 const agEncreRdv = (c) => { const [r, v, b] = [1, 3, 5].map((i) => { const x = parseInt(c.slice(i, i + 2), 16) / 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * v + .0722 * b > .18 ? '#04121f' : '#ffffff'; };
 function agPeindre() {
   const b = document.body, c = agCouleurRdv() || (agRdvParDefaut() === '#4ba3ec' ? '#4ba3ec' : '');
   b.classList.toggle('sombre', agSombre()); b.dataset.ambiance = agAmbiance(); b.classList.toggle('rdv-coul', !!c);
   if (c) { b.style.setProperty('--rdv', c); b.style.setProperty('--rdv-e', agEncreRdv(c)); }
+  const o = agCouleurLue(agCleFond('Ouvert')), f = agCouleurLue(agCleFond('Ferme'));
+  b.classList.toggle('fond-ouvert', !!o); b.classList.toggle('fond-ferme', !!f);
+  if (o) b.style.setProperty('--ouvert', o);
+  if (f) b.style.setProperty('--ferme', f);
+  if (o || f) b.style.setProperty('--trait', agEncreRdv(o || agFondParDefaut('Ouvert')));
 }
 const agSombre = () => { try { return localStorage.getItem('lbk-sombre') === '1'; } catch { return false; } };
 const agBtnSombre = () => { const s = agSombre(), t = s ? 'Revenir au mode clair' : 'Mode sombre'; return `<button class="icon-btn ag-ico" data-sombre title="${t}" aria-label="${t}">${ico(s ? 'soleil' : 'lune', 18)}</button>`; };
@@ -3044,11 +3060,11 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
 
       </section><section data-rg-cat="materiel"><h4 class="ag-rg-t">Matériel</h4>
       <p class="hint" style="margin-top:-4px">Appareils à réserver avec un rendez-vous (onde de choc, pressothérapie…). Un appareil déjà pris sur le créneau est signalé. <b>La couleur</b> est celle des rendez-vous avec ce matériel dans le planning ; la couleur du kiné reste en bande sur le côté. <b>En groupe</b> (piscine, balnéo…) : le nombre indique les places ; plusieurs patients au même horaire avec le même kiné ne sont pas en conflit tant qu’il reste des places.</p>
-      <div class="row ag-mat-ligne" id="rgRdvCoul"><input type="color" id="rgCoulRdv" aria-label="Couleur normale des rendez-vous"><b>Rendez-vous sans matériel</b><button type="button" class="btn sm" id="rgCoulDef">Couleur de l’ambiance</button></div>
       <div id="rgMat"></div>
       <button class="btn sm" data-addmat style="margin-top:6px">+ Ajouter du matériel</button>
 
       </section><section data-rg-cat="affichage"><h4 class="ag-rg-t">Affichage</h4>
+        <div id="rgCouls"></div>
         <label class="pm-ligne pm-coche"><b>Motif de consultation</b><input type="checkbox" id="rgMotif" ${rg.motif ? 'checked' : ''}></label>
         <p class="hint">Décoché : le motif n’est plus demandé ni affiché ; ceux déjà saisis sont conservés.</p>
         <label class="pm-ligne pm-coche"><b>Proposer de remplir les plannings les plus disponibles en premier</b><input type="checkbox" id="rgRempli" ${rg.remplissage !== false ? 'checked' : ''}></label>
@@ -3108,11 +3124,21 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
   dessinerHor();
   $$('[data-jo]', el).forEach((c) => c.onchange = dessinerHor);
   $('#rgHoraires', el).addEventListener('change', dessinerHor);
-  let coulRdv = agCouleurRdv();
-  const dessinerCoul = () => { $('#rgCoulRdv', el).value = coulRdv || agRdvParDefaut(); $('#rgCoulDef', el).disabled = !coulRdv; };
+  // Couleurs du planning : un nuancier par couleur, avec un aperçu ; '' = couleur de l'ambiance
+  const COULS = [['Ouvert', 'Créneau ouvert', agCleFond('Ouvert'), agFondParDefaut('Ouvert')], ['Ferme', 'Créneau fermé', agCleFond('Ferme'), agFondParDefaut('Ferme')], ['Rdv', 'Rendez-vous sans matériel', 'couleurRdv', agRdvParDefaut()]];
+  const couls = Object.fromEntries(['couleurOuvert', 'couleurFerme', 'couleurOuvertSombre', 'couleurFermeSombre', 'couleurRdv'].map((k) => [k, agCouleurLue(k)]));
+  const dessinerCoul = () => {
+    const vue = Object.fromEntries(COULS.map(([q, , k, d]) => [q, couls[k] || d]));
+    const box = $('#rgCouls', el), actif = box.contains(document.activeElement) ? document.activeElement.dataset.nu : '';
+    const rond = (q, k, c, val, titre) => { const on = couls[k] === val; return `<button type="button" class="coul${on ? ' sel' : ''}" style="--c:${c};color:${agEncreRdv(c)}" data-nu="${q}:${val}" title="${titre}" aria-label="${titre}" aria-pressed="${on}">${on ? '✓' : val ? '' : '↺'}</button>`; };
+    box.innerHTML = `<div class="ag-ap" aria-hidden="true" style="background:${vue.Ouvert}"><i style="background:${vue.Ferme}"></i><span style="background:${vue.Rdv};color:${agEncreRdv(vue.Rdv)}"><small>09:00</small> <b>PATIENT</b></span></div>`
+      + COULS.map(([q, nom, k, d]) => { const l = agNuancier(q).filter((c) => c !== d), perso = couls[k] && !l.includes(couls[k]);
+        return `<div class="ag-nu" role="group" aria-label="${nom}"><b>${nom}</b><div class="coul-choix">${rond(q, k, d, '', 'Couleur de l’ambiance')}${l.map((c) => rond(q, k, c, c, c)).join('')}${perso ? rond(q, k, couls[k], couls[k], couls[k]) : ''}<label class="coul-perso" title="Autre couleur"><input type="color" id="rgCoul${q}" value="${vue[q]}" aria-label="${nom} : autre couleur"><span>Autre…</span></label></div></div>`; }).join('');
+    $$('[data-nu]', box).forEach((b) => b.onclick = () => { const [q, c] = b.dataset.nu.split(':'); couls[COULS.find((x) => x[0] === q)[2]] = c; m.fen.sale = true; dessinerCoul(); });
+    COULS.forEach(([q, , k]) => { $('#rgCoul' + q, box).onchange = (e) => { couls[k] = e.target.value.toLowerCase(); m.fen.sale = true; dessinerCoul(); }; });
+    if (actif) { const b = $$('[data-nu]', box).find((x) => x.dataset.nu === actif); if (b) b.focus(); }
+  };
   dessinerCoul();
-  $('#rgCoulRdv', el).oninput = (e) => { coulRdv = e.target.value; dessinerCoul(); };
-  $('#rgCoulDef', el).onclick = () => { coulRdv = ''; m.fen.sale = true; dessinerCoul(); };
   const matOuverts = new Set(); // créneaux dépliés ; tous repliés à l'ouverture
   const dessinerMat = () => {
     const box = $('#rgMat', el);
@@ -3162,7 +3188,7 @@ function ouvrirReglagesAgenda(cat = 'cabinet') {
       if (h.jours) horaires[id] = Object.fromEntries(jours.map((j) => [j, deJour(h.jours[j])]).filter(([, l]) => l.length));
     }
     const mats = materiels.map((x, i) => ({ id: x.id, nom: String(x.nom || '').trim(), quantite: Math.max(1, Number(x.quantite) || 1), duree: agDureeMat(x), couleur: agCouleurMat(x, i), ...(x.favori ? { favori: true } : {}), ...(x.groupe ? { groupe: true } : {}), ...(x.groupe || (x.seances || []).length ? { seances: (x.seances || []).filter((se) => (se.jours || []).length && agLirePlages(se.horaires || '')).map((se) => ({ prat: se.prat || '', jours: [...se.jours].sort(), horaires: agTextePlages(agLirePlages(se.horaires)), ...(x.groupe && Number(se.places) && Number(se.places) !== agPlacesMat(x) ? { places: Number(se.places) } : {}) })) } : {}) })).filter((x) => x.nom);
-    return { ical: ical.lire(), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats, couleurRdv: coulRdv, motif: $('#rgMotif', el).checked, remplissage: $('#rgRempli', el).checked,
+    return { ical: ical.lire(), plages, debut, fin, pas: Number($('#rgPas', el).value), duree: Number($('#rgDuree', el).value), jours, horaires, materiels: mats, ...couls, motif: $('#rgMotif', el).checked, remplissage: $('#rgRempli', el).checked,
       masques: Object.keys(hor).filter((id) => !hor[id].affiche) };
   };
   // État à l'ouverture : à l'enregistrement, ce qui n'a pas été touché ici garde la valeur reçue entre-temps de l'autre PC

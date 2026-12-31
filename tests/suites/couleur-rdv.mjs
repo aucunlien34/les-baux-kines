@@ -17,8 +17,8 @@ await ok("(()=>{const a=fond('.st-absent'),b=fond('.st-excuse'),m=[...document.q
 await ev("document.querySelector(NORM).classList.add('surligne')"); await ok("fond('.surligne')==='#ffffff'", 'patient recherché bien visible'); await shot('02-recherche'); await ev("document.querySelector('.surligne').classList.remove('surligne')");
 // Réglage
 await ok("[...document.querySelectorAll('.ag-off,.ag-ev,.ag-col')].every(e=>getComputedStyle(e).backgroundImage==='none')", 'aucune hachure');
-const ouvrir = async () => { await ev("ouvrirReglagesAgenda('materiel')"); await sleep(500); };
-await ouvrir(); await ok("$('#rgCoulRdv').value==='#4ba3ec'&&$('#rgCoulDef').disabled", 'réglage : couleur de l’ambiance au départ'); await mettre('#rgCoulRdv', '#f2c14e'); await shot('03-reglage'); await ok("fond(NORM)==='#4ba3ec'", 'rien avant « Enregistrer »');
+const ouvrir = async () => { await ev("ouvrirReglagesAgenda('affichage')"); await sleep(500); };
+await ouvrir(); await ok("$('#rgCoulRdv').value==='#4ba3ec'&&$('[data-nu^=Rdv]').classList.contains('sel')", 'réglage : couleur de l’ambiance au départ'); await mettre('#rgCoulRdv', '#f2c14e'); await shot('03-reglage'); await ok("fond(NORM)==='#4ba3ec'", 'rien avant « Enregistrer »');
 await clic('.overlay [data-ok]'); await sleep(700); await ok("S.data.settings.agenda.couleurRdv==='#f2c14e'&&fond(NORM)==='#f2c14e'", 'couleur choisie : enregistrée et affichée'); await ok('lisible()', 'texte lisible'); await shot('04-choisie');
 await amb('provence'); await ok("fond(NORM)==='#f2c14e'", 'même couleur dans une autre ambiance'); await amb('provence', true); await ok("fond(NORM)==='#f2c14e'", 'et en mode sombre'); await ok('lisible()', 'mode sombre : lisible'); await shot('05-sombre');
 await amb('azur', true); await ok('lisible()', 'Azur sombre : lisible'); await amb('azur');
@@ -26,7 +26,7 @@ for (const c of ['#000000', '#1a3f8f', '#808080', '#d0342c', '#ffffff']) { await
 // Autre réglage enregistré entre-temps, réglage reçu illisible, remise d'origine
 await ev("S.data.settings.agenda.couleurRdv='#f2c14e';agPeindre();1"); await ouvrir(); await ev("S.data.settings.agenda.couleurRdv='#77cc88';1"); await clic('.overlay [data-ok]'); await sleep(700); await ok("S.data.settings.agenda.couleurRdv==='#77cc88'&&fond(NORM)==='#77cc88'", 'changée entre-temps par l’autre PC : gardée');
 await ev("S.data.settings.agenda.couleurRdv='red;x';agPeindre();1"); await ok("fond(NORM)==='#4ba3ec'", 'valeur illisible : ignorée');
-await ev("S.data.settings.agenda.couleurRdv='#77cc88';agPeindre();1"); await ouvrir(); await clic('#rgCoulDef'); await ok("$('#rgCoulRdv').value==='#4ba3ec'", 'bouton : couleur de l’ambiance'); await clic('.overlay [data-ok]'); await sleep(700); await ok("!S.data.settings.agenda.couleurRdv&&fond(NORM)==='#4ba3ec'", 'remise d’origine enregistrée'); await fermerTout();
+await ev("S.data.settings.agenda.couleurRdv='#77cc88';agPeindre();1"); await ouvrir(); await clic('[data-nu="Rdv:"]'); await ok("$('#rgCoulRdv').value==='#4ba3ec'", 'bouton : couleur de l’ambiance'); await clic('.overlay [data-ok]'); await sleep(700); await ok("!S.data.settings.agenda.couleurRdv&&fond(NORM)==='#4ba3ec'", 'remise d’origine enregistrée'); await fermerTout();
 await ev("go('accueil')"); await sleep(400); await ok("document.body.dataset.ambiance==='azur'", 'Azur gardé à l’accueil'); await shot('06-accueil');
 // Téléphone
 const t = await telephone('agPraticiens()[0].id'), { m } = t; await m("localStorage.setItem('lbk-ambiance','azur');peindre();accueil();1"); await sleep(500); await t.photo('m1-azur');

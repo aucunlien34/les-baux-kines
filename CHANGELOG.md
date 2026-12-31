@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 2.41.0
+
+**Couleurs du planning au nuancier** (sur PC)
+- Réglages de l’agenda › **Affichage** : **créneau ouvert**, **créneau fermé** et **rendez-vous sans matériel**, chacun avec son nuancier, « Autre… » et un aperçu. La première pastille remet la couleur de l’ambiance.
+- Ces couleurs valent pour tous les PC. Les fonds se choisissent séparément en mode clair et en mode sombre.
+
 ## 2.40.0
 
 **Couleurs du planning**

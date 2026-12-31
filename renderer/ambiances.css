@@ -22,7 +22,7 @@ body[data-ambiance=azur]:not(.sombre) .ag-l.q2 { border-top-color: #c3c7cf; }
 body[data-ambiance=azur]:not(.sombre) :is(.ag-l.q1, .ag-l.q3) { border-top-color: #d9dce2; }
 body[data-ambiance=azur]:not(.sombre) .ag-ev.avec-mat.st-prevu:not(.surligne, .doublon, .du-patient) { background: color-mix(in srgb, var(--m) 78%, #fff); border-color: color-mix(in srgb, var(--m) 70%, #000); border-left-color: var(--c); color: #0b0f05; }
 
-/* Couleur normale des rendez-vous (Réglages de l'agenda › Matériel, ou ambiance Azur) */
+/* Couleur normale des rendez-vous (Réglages de l'agenda › Affichage, ou ambiance Azur) */
 body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) { background: var(--rdv); border-color: color-mix(in srgb, var(--rdv) 68%, #000); border-left-color: var(--c); color: var(--rdv-e); }
 body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) :is(.ag-ev-h, .ag-ev-m, .ag-chro) { color: var(--rdv-e); }
 /* Patient recherché : blanc cerné de bleu marine, visible aussi sur des cases bleues */
@@ -66,3 +66,19 @@ body { font-variant-numeric: lining-nums; } /* Georgia : chiffres tous à la mê
 .cs-t { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; } .cs-t th { font-size: 12px; color: var(--ink-2); font-weight: 600; } .cs-t th, .cs-t td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); } .cs-t :is(th, td):first-child { text-align: left; }
 .cs-t tr.plein td { background: var(--warn-soft); }
 .rp-sims > button { display: inline-flex; align-items: center; padding: 3px 8px; border: 0; border-radius: 9px; background: none; cursor: pointer; } .rp-sims > button:hover { background: var(--accent-soft); }
+
+/* Fonds du planning choisis : créneaux ouverts et fermés ; les traits des heures suivent (foncés ou clairs) */
+body.fond-ouvert[data-ambiance] .ag-col.ag-col:not(.absent) { background: var(--ouvert); }
+body.fond-ferme[data-ambiance] .ag-off.ag-off { background: var(--ferme); }
+body:is(.fond-ouvert, .fond-ferme)[data-ambiance] .ag-l.ag-l.q0 { border-top-color: color-mix(in srgb, var(--trait) 45%, transparent); }
+body:is(.fond-ouvert, .fond-ferme)[data-ambiance] .ag-l.ag-l.q2 { border-top-color: color-mix(in srgb, var(--trait) 28%, transparent); }
+body:is(.fond-ouvert, .fond-ferme)[data-ambiance] .ag-l.ag-l:is(.q1, .q3) { border-top-color: color-mix(in srgb, var(--trait) 18%, transparent); }
+/* Réglage : nuanciers et aperçu */
+.ag-nu { padding: 10px 0; }
+.ag-nu > b { display: block; margin-bottom: 7px; font-weight: 600; }
+.ag-nu .coul { display: inline-grid; place-items: center; font-size: 14px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .28); }
+.ag-nu .coul.sel { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .28), 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.ag-ap { position: relative; height: 96px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 4px; }
+.ag-ap i { position: absolute; inset: 60% 0 0; }
+.ag-ap span { position: absolute; left: 12px; top: 12px; width: 150px; padding: 4px 8px; border: 1px solid rgba(0, 0, 0, .4); border-radius: 5px; font-size: 13px; }
+body.sombre .ag-nu .coul:not(.sel) { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
