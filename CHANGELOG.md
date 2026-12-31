@@ -1,5 +1,16 @@
 # Nouveautés
 
+## 2.42.0
+
+**Scans de l’application mobile**
+- Rendu « document » : les **ombres** (main, téléphone, pli, éclairage de côté) sont effacées, le papier devient blanc partout. Les vignettes montrent le rendu envoyé.
+
+**Matériel**
+- Clic droit sur un rendez-vous › **Matériel…** : cocher ou retirer un matériel sans ouvrir le rendez-vous.
+- « Choisir le matériel » : la liste n’est plus coupée par la fenêtre et défile jusqu’au dernier.
+
+**Rendez-vous ouvert** : touche **Suppr** pour le supprimer, après confirmation (sans effet pendant la saisie dans un champ).
+
 ## 2.41.0
 
 **Couleurs du planning au nuancier** (sur PC)

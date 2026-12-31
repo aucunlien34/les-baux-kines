@@ -120,6 +120,20 @@ const agMatPris = (l) => l.map((x) => `<span class="ag-mat" style="${agStyleMat(
 // Matériel coché dans la liste, rappelé à côté du bouton
 const agMajMat = (el) => $$('.mat-choix', el).forEach((d) => { const ids = $$('input', d).filter((c) => c.checked).map((c) => [...c.attributes].find((a) => a.name.startsWith('data-')).value); d.nextElementSibling.innerHTML = agMatPris(ids.map(agMateriel).filter(Boolean)); });
 document.addEventListener('change', (e) => { const d = e.target.closest && e.target.closest('.mat-choix'); if (d) agMajMat(d.parentElement); });
+// Liste ouverte : posée par-dessus la fenêtre (qui la coupait), du côté où il y a le plus de place, avec son propre défilement
+function agPlacerMat(d) {
+  const l = $('.mat-liste', d), b = $('summary', d).getBoundingClientRect();
+  if (!l || !d.open) return;
+  l.style.maxHeight = 'none';
+  const h = l.scrollHeight + 2, bas = innerHeight - b.bottom - 12, haut = b.top - 12, dessous = h <= bas || bas >= haut, max = Math.min(h, Math.max(120, dessous ? bas : haut));
+  l.style.maxHeight = max + 'px';
+  l.style.top = (dessous ? b.bottom + 4 : b.top - 4 - max) + 'px';
+  l.style.left = Math.max(8, Math.min(b.left, innerWidth - l.offsetWidth - 8)) + 'px';
+}
+const agPlacerMats = (e) => { if (!(e.target.closest && e.target.closest('.mat-liste'))) $$('.mat-choix[open]').forEach(agPlacerMat); };
+document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('.mat-choix')) agPlacerMat(e.target); }, true);
+document.addEventListener('scroll', agPlacerMats, true);
+window.addEventListener('resize', agPlacerMats);
 // Liste ouverte : un clic à côté ou Échap la referme (sans fermer la fenêtre)
 document.addEventListener('mousedown', (e) => $$('.mat-choix[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }), true);
 window.addEventListener('keydown', (e) => { const l = e.key === 'Escape' ? $$('.mat-choix[open]') : []; if (l.length) { e.preventDefault(); e.stopImmediatePropagation(); l.forEach((d) => { d.open = false; $('summary', d).focus(); }); } }, true);
@@ -1501,6 +1515,33 @@ function menuRappel(e, r) {
     ouvrirMessage(p, { canal: k === 'libre' ? 'sms' : k, genre: k === 'libre' ? 'libre' : 'rappel', rdv: r });
   });
 }
+// « Matériel… ▸ » : cocher ou décocher, comme dans la fenêtre du rendez-vous (la durée devient celle du matériel coché)
+function menuMatRdv(e, r) {
+  const a = r.materiels || [];
+  ouvrirMenuAgenda(e, 'menu-rdv menu-mat', `<div class="menu-tel-tete">Matériel · ${esc(agLibelleRdv(r))}, ${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)}</div>
+    ${agReglages().materiels.map((mt, i) => { const on = a.includes(mt.id), d = agDureeMat(mt); return `<button type="button" role="menuitemcheckbox" aria-checked="${on}" class="${on ? 'on' : ''}" data-mr="${esc(mt.id)}"><i class="mm-c" style="background:${esc(agCouleurMat(mt, i))}" aria-hidden="true">${on ? '✓' : ''}</i><b>${esc(mt.nom)}</b>${!on && d !== Number(r.duree) ? `<span>${d} min</span>` : ''}</button>`; }).join('')}`, (id) => changerMatRdv(r.id, id));
+}
+async function changerMatRdv(rId, id) {
+  const r = AG.rdv.find((y) => y.id === rId), mt = agMateriel(id);
+  if (!r || !mt) return toast('Ce rendez-vous n’existe plus.', 'err');
+  const avant = { materiels: [...(r.materiels || [])], duree: r.duree, matLibre: r.matLibre }, retire = avant.materiels.includes(id);
+  const n = { materiels: retire ? avant.materiels.filter((x) => x !== id) : [...avant.materiels, id], duree: retire ? r.duree : agDureeMat(mt) };
+  const deja = agProblemes(r), pb = agProblemes({ ...r, ...n }).filter((x) => !deja.includes(x));
+  if (pb.length && !await ask({ title: 'À vérifier', message: `<b>${esc(agLibelleRdv(r))}</b> · ${esc(mt.nom)}<br><br>${pb.map((x) => '• ' + esc(x)).join('<br>')}`, ok: 'Mettre quand même', cancel: 'Revenir' })) return;
+  const mettre = async (v) => {
+    const x = AG.rdv.find((y) => y.id === rId);
+    if (!x) return;
+    x.materiels = [...v.materiels]; x.duree = v.duree;
+    if (v.matLibre) x.matLibre = true; else delete x.matLibre;
+    x.modifiePar = agMoiNom(); x.maj = agNow();
+    AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
+    await agEnregistrer();
+    if (S.view === 'agenda') render();
+  };
+  n.matLibre = agMatsCreneau(r.praticienId, r.date, r.heure, n.duree).some((x) => !n.materiels.includes(x)); // retiré à la main : le créneau ne le remet pas
+  await mettre(n);
+  toast(`${agLibelleRdv(r)} : ${mt.nom} ${retire ? 'retiré' : 'ajouté'}${Number(n.duree) !== Number(avant.duree) ? `, ${n.duree} min` : ''}.`, 'ok', [['Annuler', () => mettre(avant)]]);
+}
 // « Déplacer… ▸ »
 function menuDeplacer(e, r) {
   ouvrirMenuAgenda(e, 'menu-rdv menu-deplacer', `<div class="menu-tel-tete">Déplacer · ${esc(agLibelleRdv(r))}, ${esc(capitaliser(D.dayShort(r.date)))} à ${esc(r.heure)}</div>
@@ -1537,6 +1578,7 @@ function menuRdv(e, r) {
     ${b('rdvs', 'calendar', 'Liste des rdv')}
     ${b('rappel', 'sms', 'Envoyer un message…', '', '', true)}
     ${menuImprimer(r)}<hr>` : ''}
+    ${p && agReglages().materiels.length ? b('mat', 'gear', 'Matériel…', (r.materiels || []).map(agMateriel).filter(Boolean).map((x) => x.nom).join(', '), '', true) : ''}
     ${creneau ? b('creneau', 'people', 'Créneau de matériel…', agNomCreneau(creneau).split(', ').slice(0, 2).join(', ')) : ''}
     ${b('depl', 'calplus', 'Déplacer…', '', '', true)}
     ${p ? (chro ? b('chmodif', 'repeter', 'Chronique / report auto…', chro.fin ? 'jusqu’au ' + D.fr(chro.fin) : '') + b('charret', 'repeter', 'Arrêter le report après celui-ci…') : b('chronique', 'repeter', 'Chronique / report auto…')) : ''}
@@ -1553,6 +1595,7 @@ function menuRdv(e, r) {
     if (k === 'rdvs') return ouvrirPatient(p, { onglet: 'liste' });
     if (k === 'rappel') return menuRappel(e, r);
     if (k === 'imprimer') return imprimerRdvChoix(p, [r], true);
+    if (k === 'mat') return menuMatRdv(e, r);
     if (k === 'creneau') return ouvrirAjoutCreneau({ praticienId: r.praticienId, date: r.date, heure: r.heure, duree: r.duree }, creneau || null);
     if (k === 'chmodif') return ouvrirChronique(chro, { debut: r.date });
     if (k === 'charret') return chOuvrirArret(chro, r);
@@ -2692,7 +2735,19 @@ ${agMenuHTML(cats, `
   const btnRet = $('[data-retablir]', el);
   if (btnRet) btnRet.onclick = async () => { const c = actuel(); if (!c) return; await agRetablir(c); if (agActif(actuel() || c)) fini(); };
   const btnSup = $('[data-suppr]', el);
-  if (btnSup) btnSup.onclick = async () => { if (await supprimerRdv(r)) fini(); };
+  if (btnSup) {
+    btnSup.onclick = async () => { if (await supprimerRdv(r)) fini(); };
+    btnSup.title = 'Supprimer (touche Suppr)';
+    // Touche Suppr : supprimer ce rendez-vous (avec confirmation), sauf en écrivant dans un champ ou dans la fiche et la liste du patient
+    const suppr = (e) => {
+      if (!el.isConnected) return document.removeEventListener('keydown', suppr);
+      if (e.key !== 'Delete' || e.repeat || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented || ['fiche', 'liste'].includes(courant)) return;
+      const h = fenHaut(), a = document.activeElement;
+      if (!h || !(h.ov === el || h.ov.contains(el) || el.contains(h.ov)) || $('.menu-tel') || (a && a.matches('textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=color], [type=range])'))) return;
+      e.preventDefault(); btnSup.click();
+    };
+    document.addEventListener('keydown', suppr);
+  }
 
   // impr : une fois enregistrés, choix des rendez-vous à imprimer (jamais une date non enregistrée)
   const valider = async (impr) => {
