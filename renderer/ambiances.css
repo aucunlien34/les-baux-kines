@@ -24,7 +24,7 @@ body[data-ambiance=azur]:not(.sombre) .ag-ev.avec-mat.st-prevu:not(.surligne, .d
 
 /* Couleur normale des rendez-vous (Réglages de l'agenda › Affichage, ou ambiance Azur) */
 body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) { background: var(--rdv); border-color: color-mix(in srgb, var(--rdv) 68%, #000); border-left-color: var(--c); color: var(--rdv-e); }
-body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) :is(.ag-ev-h, .ag-ev-m, .ag-chro) { color: var(--rdv-e); }
+body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) :is(.ag-ev-h, .ag-ev-m) { color: var(--rdv-e); }
 /* Patient recherché : blanc cerné de bleu marine, visible aussi sur des cases bleues */
 body.rdv-coul .ag-ev.surligne:not(.doublon) { background: #fff; border-color: #0c2c50; box-shadow: 0 0 0 5px #0c2c50, 0 5px 16px rgba(12, 44, 80, .5); }
 body.rdv-coul.sombre .ag-ev.surligne:not(.doublon) { box-shadow: 0 0 0 3px #0c2c50, 0 0 0 7px #6db8ff; }

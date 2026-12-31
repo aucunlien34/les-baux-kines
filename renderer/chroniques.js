@@ -14,6 +14,7 @@ const CH_FERIE = 'jour férié';
 
 const chListe = () => AG.chroniques.filter((c) => c.patientId);
 const chTrouver = (id) => (id ? AG.chroniques.find((c) => c.id === id && c.patientId) || null : null);
+const chJusque = (id) => { const c = chTrouver(id); return c && c.fin ? 'jusqu’au ' + D.fr(c.fin) : 'sans fin'; };
 const chEnCours = (c) => !c.fin || c.fin >= D.today();
 const chDuPatient = (pId) => chListe().filter((c) => c.patientId === pId && chEnCours(c)).sort((a, b) => (a.jour + 6) % 7 - (b.jour + 6) % 7 || a.heure.localeCompare(b.heure));
 const chGen = (id) => AG.chroniques.find((c) => c.gen === id) || null;
@@ -388,6 +389,22 @@ const chTexteFait = (p, res) => {
   return `${agNomPatient(p)} : ${chTexte(res.x)}${res.x.fin ? ` jusqu’au ${D.fr(res.x.fin)}` : ''}.${res.n ? ` ${res.n} rendez-vous reporté${res.n > 1 ? 's' : ''}.` : ''}${res.retires ? ` ${res.retires} retiré${res.retires > 1 ? 's' : ''}.` : ''}${ns ? ` ${ns} semaine${ns > 1 ? 's' : ''} à placer à la main.` : ''}`;
 };
 
+// Clic droit › « Rendre chronique… ▸ » : aussitôt et sans fin, ou avec une date de fin (fenêtre)
+function chMenuRdv(e, r) {
+  const p = agPatient(r.patientId);
+  ouvrirMenuAgenda(e, 'menu-rdv menu-chro', `<div class="menu-tel-tete">${esc(agNomPatient(p))} · chaque ${JOURS[D.parse(r.date).getDay()]} à ${esc(r.heure)}</div>
+    ${menuEntree('infini', 'repeter', 'Chaque semaine, sans fin')}${menuEntree('fin', 'calendar', 'Chaque semaine, jusqu’au…')}`, async (k) => {
+    const x = AG.rdv.find((y) => y.id === r.id);
+    if (!x || chTrouver(x.chroniqueId)) return toast(x ? 'Ce rendez-vous est déjà chronique.' : 'Ce rendez-vous n’existe plus.', 'err');
+    if (k === 'fin') { ouvrirChronique(null, chDepuisRdv(x)); return setTimeout(() => { const f = fenHaut(), i = f && $('#chFin', f.ov); if (i) i.focus(); }, 60); }
+    const av = chAvant(), champs = { ...chDepuisRdv(x), fin: '' }, res = { x: champs, ...chCreer(champs) };
+    agIndex();
+    await agEnregistrer();
+    chRendre();
+    toast(chTexteFait(p, res), 'ok', [['Annuler', () => chRestaurer(av, x.patientId)]]);
+  });
+}
+
 // Fenêtre d'une chronique : nouvelle (c = null) ou existante
 function ouvrirChronique(c = null, defaut = {}, { apres } = {}) {
   if (c && !Object.keys(defaut).length && fenReprendre('ch:' + c.id)) return;
@@ -469,9 +486,6 @@ function renderChroniques(box) {
   const [d0, d1] = agElargir(agBornes(), miens.map((c) => [agMin(c.heure), agMin(c.heure) + (Number(c.duree) || 15)]));
   agBornesDessin(d0);
   const nbPat = new Set(miens.map((c) => c.patientId)).size;
-  // Patients marqués « chroniques » sans rendez-vous chaque semaine (kiné habituel : celui-ci, ou aucun)
-  const avecCreneau = new Set(chListe().filter(chEnCours).map((c) => c.patientId));
-  const sans = AG.patients.filter((p) => p.chronique && !avecCreneau.has(p.id) && (!p.kineId || p.kineId === prat || !pr.some((t) => t.id === p.kineId)));
   const lignes = [], heures = [];
   for (let m = d0; m < d1; m += 15) { const q = (m % 60) / 15; lignes.push(`<div class="ag-l q${q}" style="top:${(m - d0) * AG_PX}px"></div>`); if (!q) heures.push(m); }
   const plagesJour = (j) => chPlagesJour(prat, j), places = new Map(jours.map((j) => [j, chPlaces(prat, j)]));
@@ -502,7 +516,6 @@ function renderChroniques(box) {
       ${agOngletsHTML()}
     </div>
     <p class="hint" style="margin:0 0 8px">Semaine type : tout ce qui est placé ici se reporte chaque semaine dans l’agenda, jusqu’à ce que vous l’arrêtiez. Cliquez sur un emplacement pour ajouter, glissez pour déplacer.</p>
-    ${sans.length ? `<div class="notice warn ch-sans"><b>Patients chroniques sans rendez-vous chaque semaine :</b> ${sans.slice(0, 30).map((p) => `<button type="button" class="btn sm" data-chsans="${esc(p.id)}">${esc(agNomPatient(p))}</button>`).join(' ')}</div>` : ''}
     ${placer.length ? `<details class="notice warn ch-placer" ${AGX.chPlacer ? 'open' : ''}><summary><b>${placer.length} rendez-vous non reporté${placer.length > 1 ? 's' : ''}, à placer à la main</b> (kiné absent ou créneau déjà pris)</summary>
       ${placer.map((x, i) => `<div class="ch-saut"><span><b>${esc(capitaliser(D.dayShort(x.date)))} à ${esc(x.c.heure)}</b> · ${agNomLien(agPatient(x.c.patientId))} <span class="small">(${esc(x.raison)})</span></span><button type="button" class="btn sm" data-chplacer="${i}">Placer</button><button type="button" class="btn sm" data-chignorer="${i}" title="Pas de rendez-vous cette semaine-là">Ignorer</button></div>`).join('')}</details>` : ''}
     <div class="ag-grille ch-grille" style="--n:${jours.length}">
@@ -530,7 +543,6 @@ function renderChroniques(box) {
     const v = await choice({ title: 'Imprimer les patients chroniques', message: 'Liste numérotée, avec les horaires de chaque semaine.', options: [['kine', agNomPrat(prat), true], ['tous', 'Tout le cabinet']] });
     if (v) chImprimer(v === 'kine' ? prat : '');
   };
-  $$('[data-chsans]', box).forEach((b) => b.onclick = () => ouvrirChronique(null, { patientId: b.dataset.chsans, praticienId: prat }));
   const det = $('.ch-placer', box);
   if (det) det.ontoggle = () => { AGX.chPlacer = det.open; ajuster(); };
   $$('[data-chignorer]', box).forEach((b) => b.onclick = () => { const x = placer[Number(b.dataset.chignorer)]; chOublierSaut(x.c, x.date); });

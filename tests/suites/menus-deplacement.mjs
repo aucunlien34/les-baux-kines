@@ -18,7 +18,7 @@ JM.delai=300;agIndex();await persist();await agEnregistrer();AGV.date=LU;AGV.vue
 await menu('a0'); await shot('01-menu');
 await ok("(()=>{const n=$('.menu-tel').firstElementChild;return n.className==='menu-tel-num'&&n.querySelectorAll('b').length===2&&parseFloat(getComputedStyle(n.querySelector('b')).fontSize)>=20})()", 'les deux numéros tout en haut, en grand');
 await ok(`(()=>{const t=${entrees};return /Fiche du patient,Liste des rdv,Envoyer un message…,Imprimer…/.test(t)&&/Déplacer…/.test(t)&&!/Appeler|Copier|Rappel|planning/.test(t)||t})()`, 'entrées : fiche, liste, message, déplacer ; ni « Appeler » ni « Copier »');
-await ok("$$('.menu-tel .mr-sous').length===3", 'trois entrées marquées comme sous-menus');
+await ok("$$('.menu-tel .mr-sous').length===4", 'quatre entrées marquées comme sous-menus');
 await clic('.menu-rdv [data-mr="rappel"]'); await sleep(200); await shot('02-message');
 await ok(`${entrees}==='SMS,E-mail,SMS et e-mail,SMS à compléter…,Envoyer ses prochains rendez-vous…'||${entrees}`, 'sous-menu « Envoyer un message »');
 await clic('.menu-rappel [data-mr="libre"]'); await sleep(400); await ok("$('#msGenre').value==='libre'&&$('#msMail').hidden", 'SMS à compléter'); await fermerTout();

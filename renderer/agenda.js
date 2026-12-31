@@ -1053,7 +1053,7 @@ function renderGrille(box) {
                 const mats = (r.materiels || []).map(agMateriel).filter(Boolean);
                 if (r.type === 'perso') return `<div class="ag-ev st-perso ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" style="top:${top}px;height:${h}px;${large(a, b, lane, n)}"><span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(r.libelle || 'Personnel')}</b>${!court && r.note ? `<div class="ag-ev-m">${esc(r.note)}</div>` : ''}</div>`;
                 return `<div class="ag-ev st-${r.statut || 'prevu'} ${agDouble(r) ? 'doublon' : ''} ${mats.length ? 'avec-mat' : ''} ${n > 2 ? 'etroit' : ''} ${court ? 'court' : ''}" data-rdv="${esc(r.id)}" data-pid="${esc(r.patientId)}" style="${mats.length ? `--m:${agCouleurMat(mats[0])};` : ''}top:${top}px;height:${h}px;${large(a, b, lane, n)}">
-                  ${trNoteHTML(r, h < 56)}${agBadge(r)}<span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(agNomPatient(p))}</b>${r.domicile ? ' 🏠' : ''}${r.chroniqueId ? ' <span class="ag-chro" title="Patient chronique : reporté chaque semaine">↻</span>' : ''}${(() => { const na = pvRappelRouge(r); return na ? `<span class="ag-rouge" role="img" title="Patient non prévenu : ${esc(na)}" aria-label="Patient non prévenu">!</span>` : ''; })()}${mats.map((x) => ` <span class="ag-mat" style="${agStyleMat(x)}">${esc(x.nom)}</span>`).join('')}
+                  ${trNoteHTML(r, h < 56)}${agBadge(r)}${r.chroniqueId ? '<span class="ag-chro" title="Chronique : chaque semaine, ' + chJusque(r.chroniqueId) + '">↻</span> ' : ''}<span class="ag-ev-h">${esc(r.heure)}</span> <b>${esc(agNomPatient(p))}</b>${r.domicile ? ' 🏠' : ''}${(() => { const na = pvRappelRouge(r); return na ? `<span class="ag-rouge" role="img" title="Patient non prévenu : ${esc(na)}" aria-label="Patient non prévenu">!</span>` : ''; })()}${mats.map((x) => ` <span class="ag-mat" style="${agStyleMat(x)}">${esc(x.nom)}</span>`).join('')}
                   ${!court && ((rg.motif && r.motif) || r.statut) ? `<div class="ag-ev-m">${esc([r.statut ? agStatutTexte(r) + agMotifAnnul(r) : '', rg.motif ? r.motif : ''].filter(Boolean).join(' · '))}</div>` : ''}</div>`;
               }).join('')}
               ${AGX.deplacer && AGX.deplacer.serie ? AGX.deplacer.serie.filter((x) => x.date === c.date && x.praticienId === c.prat).map((x) => `<div class="ag-prevu ${x.ici ? 'ici' : ''}" style="top:${(agMin(x.heure) - d0) * AG_PX}px;height:${Math.max(16, (Number(x.duree) || rg.duree) * AG_PX - 2)}px">${x.ici ? (AGX.deplacer.ligne ? esc(x.heure) + ' horaire actuel' : 'à déplacer') : esc(x.heure) + ' séance prévue'}</div>`).join('') : ''}
@@ -1581,7 +1581,7 @@ function menuRdv(e, r) {
     ${p && agReglages().materiels.length ? b('mat', 'gear', 'Matériel…', (r.materiels || []).map(agMateriel).filter(Boolean).map((x) => x.nom).join(', '), '', true) : ''}
     ${creneau ? b('creneau', 'people', 'Créneau de matériel…', agNomCreneau(creneau).split(', ').slice(0, 2).join(', ')) : ''}
     ${b('depl', 'calplus', 'Déplacer…', '', '', true)}
-    ${p ? (chro ? b('chmodif', 'repeter', 'Chronique / report auto…', chro.fin ? 'jusqu’au ' + D.fr(chro.fin) : '') + b('charret', 'repeter', 'Arrêter le report après celui-ci…') : b('chronique', 'repeter', 'Chronique / report auto…')) : ''}
+    ${p ? (chro ? b('chmodif', 'repeter', 'Chronique / report auto…', chro.fin ? 'jusqu’au ' + D.fr(chro.fin) : '') + b('charret', 'repeter', 'Arrêter le report après celui-ci…') : b('chronique', 'repeter', 'Rendre chronique…', '', '', true)) : ''}
     ${b('annuler', 'calx', 'Annuler le rendez-vous…')}
     ${b('supprimer', 'corbeille', 'Supprimer…', '', 'danger')}`, async (k) => {
     if (k.startsWith('st-')) {
@@ -1599,7 +1599,7 @@ function menuRdv(e, r) {
     if (k === 'creneau') return ouvrirAjoutCreneau({ praticienId: r.praticienId, date: r.date, heure: r.heure, duree: r.duree }, creneau || null);
     if (k === 'chmodif') return ouvrirChronique(chro, { debut: r.date });
     if (k === 'charret') return chOuvrirArret(chro, r);
-    if (k === 'chronique') return ouvrirChronique(null, chDepuisRdv(r));
+    if (k === 'chronique') return chMenuRdv(e, r);
     if (k === 'depl') return menuDeplacer(e, r);
     AGX.scrollGarde = ($('#agCorps') || {}).scrollTop;
     const fait = await (k === 'annuler' ? annulerRdv(r) : supprimerRdv(r));
@@ -1995,6 +1995,9 @@ ${agMenuHTML(cats, `
       <div class="rdv-jours"><div class="field"><span>Jours</span><div class="ag-jours" id="rdvJours"></div></div></div>
       <div id="rdvLignes"></div>`}
       <div id="rdvAlerte"></div><div id="rdvSerieConf" hidden></div>
+      ${r.statut === 'annule' ? '' : `<div class="rdv-ch" id="rdvCh" ${type === 'perso' ? 'hidden' : ''}>${chro
+        ? `<span class="ag-chro">↻</span> <b>Chaque ${JOURS[chro.jour]} à ${esc(chro.heure)}</b> <span class="muted">${chro.fin ? 'jusqu’au ' + esc(D.fr(chro.fin)) : 'sans fin'}</span><button type="button" class="btn sm" id="rdvChVoir">Modifier ou arrêter…</button>`
+        : `<label class="check"><input type="checkbox" id="rdvChIci"> <span><b>↻ Chronique</b> : chaque semaine, même jour, même heure</span></label><label class="rdv-ch-fin" id="rdvChFinL" hidden>jusqu’au <input type="date" id="rdvChFinIci" aria-label="Date de fin, facultative"> <span class="muted small" id="rdvChSans">vide : sans fin</span></label><button type="button" class="link-btn small" id="rdvChConf" hidden></button>`}</div>`}
       <div class="grid2" style="margin-top:12px">
         <label class="field" ${rg.motif ? '' : 'hidden'}><span>Motif (facultatif)</span><input type="text" id="rdvMotif" list="rdvMotifs" value="${esc(r.motif)}" placeholder="ex. rééducation genou, bilan…"><datalist id="rdvMotifs">${motifs.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></label>
         <label class="field"><span>Note</span><input type="text" id="rdvNote" value="${esc(r.note)}" placeholder="facultatif"></label>
@@ -2429,6 +2432,7 @@ ${agMenuHTML(cats, `
     $('#rdvBlocPerso', el).hidden = type !== 'perso';
     if (!existe) { $('#rdvOpts', el).hidden = type === 'perso'; if (type === 'perso') choisirOption('dates'); }
     if ($('#rdvChroCase', el)) $('#rdvChroCase', el).hidden = type === 'perso';
+    if ($('#rdvCh', el)) $('#rdvCh', el).hidden = type === 'perso';
     if ($('#rdvChaque', el)) { $('#rdvChaque', el).checked = false; majChaque(); }
     majTitre();
     if (type === 'perso') setTimeout(() => $('#rdvLibelle', el).focus(), 20);
@@ -2447,9 +2451,25 @@ ${agMenuHTML(cats, `
     const x0 = chaqueRdv(), l = existe ? [x0] : parJour().map((y) => ({ ...x0, praticienId: y.prat, heure: y.heure, jour: D.parse(y.date).getDay(), debut: y.date, duree: y.duree, materiels: matsLigne(y) }));
     box.innerHTML = l.map((x) => (l.length > 1 ? `<h4 class="ag-rg-t" style="margin-top:12px">${esc(capitaliser(JOURS[x.jour]))} à ${esc(x.heure)}</h4>` : '') + chConflitsHTML(x, chExaminer(x, { sans: new Set(existe ? [r.id] : []), forcer: chroForcer }), { forcer: chroForcer })).join('');
     $$('#chForcer', box).forEach((f) => { f.onchange = () => { chroForcer = f.checked; verifChaque(); }; });
+    majChIci();
   };
   if ($('#rdvChroFin', el)) $('#rdvChroFin', el).onchange = verifChaque;
-  const majChaque = () => { const oui = $('#rdvChaque', el).checked; $('#rdvChroBox', el).hidden = !oui; if (existe) { verifChaque(); $('#rdvSerieNon', el).hidden = !oui; } else { $('#rdvOptDates', el).classList.toggle('chaque', oui); if (oui) { soins.sem = 1; soins.fin = ''; lignes.forEach((l) => { l.sem = 1; genererLigne(l, true); }); } majLignes(); verifier(); } $('#rdvSerieBox', el).hidden = oui; $('[data-rgnb="chro"]', el).textContent = oui ? '✓' : ''; };
+  // Le même réglage, sur le premier onglet : case, date de fin et conflits
+  function majChIci() {
+    const ici = $('#rdvChIci', el);
+    if (!ici) return;
+    const oui = $('#rdvChaque', el).checked, fin = $('#rdvChroFin', el), f = $('#rdvChFinIci', el), conf = oui && $('#rdvChroInfo .ch-conflits b', el);
+    ici.checked = oui; f.value = fin.value; f.min = fin.min;
+    $('#rdvChFinL', el).hidden = !oui; $('#rdvChSans', el).hidden = !!fin.value;
+    $('#rdvChConf', el).hidden = !conf; $('#rdvChConf', el).textContent = conf ? conf.textContent + '…' : '';
+  }
+  if ($('#rdvChIci', el)) {
+    $('#rdvChIci', el).onchange = (e) => { $('#rdvChaque', el).checked = e.target.checked; majChaque(); };
+    $('#rdvChFinIci', el).onchange = (e) => { $('#rdvChroFin', el).value = e.target.value; verifChaque(); };
+    $('#rdvChConf', el).onclick = () => montrer('chro');
+  }
+  if ($('#rdvChVoir', el)) $('#rdvChVoir', el).onclick = () => montrer('chro');
+  const majChaque = () => { const oui = $('#rdvChaque', el).checked; $('#rdvChroBox', el).hidden = !oui; if (existe) { verifChaque(); $('#rdvSerieNon', el).hidden = !oui; } else { $('#rdvOptDates', el).classList.toggle('chaque', oui); if (oui) { soins.sem = 1; soins.fin = ''; lignes.forEach((l) => { l.sem = 1; genererLigne(l, true); }); } majLignes(); verifier(); } $('#rdvSerieBox', el).hidden = oui; $('[data-rgnb="chro"]', el).textContent = oui ? '✓' : ''; majChIci(); };
   if ($('#rdvChaque', el)) $('#rdvChaque', el).onchange = majChaque;
 
   // --- Alertes : créneau déjà pris, kiné absent, jour fermé
@@ -2909,7 +2929,7 @@ function renderListePatients(box) {
       ${agOngletsHTML()}
     </div>
     ${liste.length ? `<div class="table-wrap pt-liste"><table class="list"><thead><tr><th>Patient</th><th>Téléphone</th><th>E-mail</th><th>Kiné habituel</th><th>Prochain rendez-vous</th></tr></thead><tbody>
-      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic ${p.tel || p.tel2 || p.email ? '' : 'sans-contact'}" data-pat="${esc(p.id)}" ${p.tel || p.tel2 || p.email ? '' : 'title="Ni téléphone ni e-mail"'}><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}${p.chronique ? ' <span class="tag" title="Rendez-vous reportés chaque semaine">↻ chronique</span>' : ''}${suspects.has(p.id) ? ` <span class="tag ho-tag" title="Peut-être plusieurs patients : ${esc(suspects.get(p.id))}">homonymes ?</span>` : ''}</td><td>${agTelLien(p, p.tel || p.tel2)}</td><td class="pt-mail">${esc(p.email || '')}</td>
+      ${liste.map((p) => { const pro = agProchain(p.id); return `<tr class="clic ${p.tel || p.tel2 || p.email ? '' : 'sans-contact'}" data-pat="${esc(p.id)}" ${p.tel || p.tel2 || p.email ? '' : 'title="Ni téléphone ni e-mail"'}><td><b>${esc(agNomPatient(p))}</b>${domDuPatient(p.id).some((x) => !x.termine) ? ' <span class="tag" title="Soins à domicile en cours">🏠 domicile</span>' : ''}${chDuPatient(p.id).length ? ' <span class="tag" title="Rendez-vous reportés chaque semaine">↻ chronique</span>' : ''}${suspects.has(p.id) ? ` <span class="tag ho-tag" title="Peut-être plusieurs patients : ${esc(suspects.get(p.id))}">homonymes ?</span>` : ''}</td><td>${agTelLien(p, p.tel || p.tel2)}</td><td class="pt-mail">${esc(p.email || '')}</td>
         <td>${p.kineId ? esc(agNomPrat(p.kineId)) : ''}</td><td>${pro ? esc(`${D.dayShort(pro.date)} ${pro.heure} · ${nomCourt(P.get(pro.praticienId))}`) : '<span class="inactif">inactif</span>'}</td></tr>`; }).join('')}
     </tbody></table></div>${tous.length > max ? `<button type="button" class="link-btn" data-pattous style="margin:10px 0">Afficher les ${tous.length - max} autres</button>` : ''}` : `<div class="empty-state">${AG.patients.length ? 'Aucun patient trouvé.' : 'Aucun patient pour l’instant. Ils sont créés au fil des rendez-vous, ou repris de votre ancien logiciel avec « Importer des données… ».'}</div>`}`;
   $('[data-np]', box).onclick = () => ouvrirPatient(null);
@@ -2967,12 +2987,11 @@ ${existe ? agMenuHTML(cats, `
       <section data-rg-cat="liste" class="ag-fiche-rdv"><h4>Liste des rendez-vous et rappels</h4><div id="ptListe"></div></section>
       <section data-rg-cat="notes" class="ag-fiche-rdv"><h4>Notes</h4>${pnBlocHTML(p.id)}</section>
       <section data-rg-cat="chro" class="ag-fiche-rdv"><h4>Chronique / report auto</h4>
-      <label class="check" style="margin-top:4px"><input type="checkbox" id="ptChronique" ${p.chronique ? 'checked' : ''}> <span><b>Chronique / report auto</b></span></label>
-        <div id="ptChro" ${p.chronique || chDuPatient(p.id).length ? '' : 'hidden'}>${chFicheHTML(p)}</div></section>
+        <div id="ptChro">${chFicheHTML(p)}</div></section>
       <section data-rg-cat="dom" class="ag-fiche-rdv"><h4>Soins à domicile (${doms.length})</h4>
         ${doms.length ? `<div class="ag-doms">${doms.map((x) => `<button class="ag-dom" data-dom="${esc(x.id)}"><b>🏠 ${esc(x.motif || 'Soins à domicile')}</b><span class="muted small">${x.dateDebut ? 'début ' + esc(D.fr(x.dateDebut)) + ' · ' : ''}${domFreq(x)} j/sem. · ${x.termine ? 'terminés le ' + esc(D.fr(x.termine)) : domPris(x) < domFreq(x) ? '<b style="color:var(--danger)">à pourvoir</b>' : 'en cours'}</span></button>`).join('')}</div>` : '<p class="muted">Aucun soin à domicile.</p>'}
         <button type="button" class="btn sm" data-ndom style="margin-top:10px">+ Ajouter des soins à domicile</button></section>
-      <section data-rg-cat="fiche"><h4 class="ag-rg-t">Coordonnées</h4>${fiche}${p.importe ? `<p class="muted small">Fiche importée (${esc(p.importe)}).</p>` : ''}</section>`, 'Fiche du patient') : fiche + `<label class="check" style="margin-top:4px"><input type="checkbox" id="ptChronique" ${p.chronique ? 'checked' : ''}> <span><b>Chronique / report auto</b></span></label>`}`,
+      <section data-rg-cat="fiche"><h4 class="ag-rg-t">Coordonnées</h4>${fiche}${p.importe ? `<p class="muted small">Fiche importée (${esc(p.importe)}).</p>` : ''}</section>`, 'Fiche du patient') : fiche}`,
     footer: `${existe ? `<button class="btn danger" data-suppr title="Supprimer ce patient">Supprimer</button>${icoBtn('data-rdv', 'calplus', 'Nouveau rendez-vous')}${icoBtn('data-imprimer', 'imprimer', 'Imprimer ses rendez-vous')}${icoBtn('data-envoyer', 'sms', 'Envoyer ses prochains rendez-vous')}${icoBtn('data-fusion', 'people', 'Fusionner avec une autre fiche')}` : ''}<span style="flex:1"></span><button class="btn" data-c>Fermer</button><button class="btn primary" data-ok>Enregistrer</button>`,
   });
   const el = m.el;
@@ -2993,11 +3012,10 @@ ${existe ? agMenuHTML(cats, `
   if ($('[data-ndom]', el)) $('[data-ndom]', el).onclick = () => openDomicileEditor(null, { patient: agNomPatient(p), telephone: p.tel || p.tel2 || '', adresse: p.adresse || '', patientId: p.id });
   if (!existe) setTimeout(() => $('#ptNom', el).focus(), 30);
   $('[data-c]', el).onclick = () => fenQuitter(m.fen);
-  const lire = () => ({ ...ptLire(el), chronique: $('#ptChronique', el).checked });
+  const lire = () => ptLire(el);
   let base = lire();
   for (const k of Object.keys(brouillon || {})) base[k] = (p0 || {})[k]; // saisie reprise : pas encore enregistrée
   if (existe) {
-    $('#ptChronique', el).onchange = () => { $('#ptChro', el).hidden = !$('#ptChronique', el).checked && !chDuPatient(p.id).length; };
     $$('[data-chc]', el).forEach((b) => b.onclick = () => ouvrirChronique(chTrouver(b.dataset.chc)));
     $('[data-chplus]', el).onclick = () => ouvrirChronique(null, { patientId: p.id, praticienId: $('#ptKine', el).value || p.kineId || AGV.prat });
   }
@@ -3011,8 +3029,6 @@ ${existe ? agMenuHTML(cats, `
     return fiche;
   };
   $('[data-ok]', el).onclick = async () => {
-    // Plus chronique alors que des rendez-vous se reportent encore : demander quand arrêter
-    if (existe && !$('#ptChronique', el).checked && chDuPatient(p.id).some((c) => !c.fin)) return chOuvrirArret(chDuPatient(p.id).find((c) => !c.fin), null);
     // Nouveau patient : la fiche existe peut-être déjà
     const v = lire(), doublon = existe || !v.nom ? null : AG.patients.find((y) => norm(y.nom) === norm(v.nom) && norm(y.prenom) === norm(v.prenom) && (!v.naissance || !y.naissance || y.naissance === v.naissance));
     let f = null;

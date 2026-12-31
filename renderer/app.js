@@ -356,7 +356,7 @@ async function pageAller(d) {
 function toast(msg, kind = '', actions = [], duree = 0) {
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
-  t.innerHTML = `<span>${esc(msg)}</span>`;
+  t.innerHTML = `<span>${esc(String(msg).replace(/([^.])\.\.(?!\.)/g, '$1.'))}</span>`; // « avec Paul M.. » : un seul point
   actions.forEach(([label, fn]) => {
     const b = document.createElement('button');
     b.textContent = label;

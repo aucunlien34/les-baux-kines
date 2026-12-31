@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.43.0
+
+**Chroniques**
+- C’est le **rendez-vous** qui est chronique : case **↻ Chronique** dès le premier onglet du rendez-vous, nouveau ou existant. Il se reporte chaque semaine, même jour et même heure, jusqu’à sa date de fin, ou sans fin si elle est vide.
+- Aussi au clic droit sur un rendez-vous : **Rendre chronique…**, sans fin (en un clic) ou jusqu’à une date.
+- La case « chronique » de la fiche patient et le bandeau « Patients chroniques sans rendez-vous » sont supprimés.
+- Notification après un rendez-vous chronique : elle ne remplit plus tout l’écran (ses boutons passent sous le texte).
+- Repère **↻** plus visible sur le planning, devant l’heure, avec la date de fin au survol.
+
 ## 2.42.0
 
 **Scans de l’application mobile**

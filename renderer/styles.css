@@ -222,6 +222,9 @@ table.list { width: 100%; min-width: 760px; border-collapse: collapse; backgroun
 /* ---------- Notifications ---------- */
 .toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 60; }
 .toast { background: var(--ink); color: #fff; padding: 11px 14px; border-radius: 10px; box-shadow: var(--shadow); display: flex; gap: 12px; align-items: center; max-width: 460px; overflow-wrap: anywhere; animation: tin .18s ease-out; }
+/* Plusieurs boutons : ils passent sous le texte, qui garde toute la largeur (sinon une lettre par ligne) */
+.toast { flex-wrap: wrap; box-sizing: border-box; }
+.toast > span { flex: 1 1 220px; min-width: min(220px, 100%); }
 .toast.ok { background: #2f5e3a; }
 .toast.err { background: var(--danger); }
 .toast button { background: rgba(255, 255, 255, .16); border: 0; color: #fff; border-radius: 6px; padding: 4px 9px; cursor: pointer; font-weight: 600; }
@@ -850,11 +853,15 @@ body.sombre .ag-ev.du-patient .ag-ev-h, body.sombre .ag-ev.du-patient .ag-ev-m {
 body.sombre .ag-sel.double b { background: #c25e00; }
 
 /* Patients chroniques */
-.ag-chro { color: var(--accent-2); font-weight: 700; }
+.ag-chro { display: inline-block; padding: 0 4px; border-radius: 4px; background: #12456e; color: #fff; font-weight: 700; line-height: 1.25; }
+.rdv-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; }
+.rdv-ch .check { margin: 0; }
+.rdv-ch-fin { display: inline-flex; align-items: center; gap: 8px; }
+.rdv-ch-fin input { width: auto; }
+.rdv-ch [hidden] { display: none; }
 
 .ch-quand { font-size: 11px; font-weight: 700; background: var(--warn-soft); color: #7a4a00; border-radius: 5px; padding: 0 5px; }
 .ag-ev.ch-fin { opacity: .72; border-style: dashed; }
-.ch-sans .btn { margin: 2px 2px; }
 .ch-placer summary { cursor: pointer; }
 .ch-saut { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .ch-saut > span { flex: 1; }
@@ -1547,9 +1554,8 @@ body.sombre .ag-l.q1, body.sombre .ag-l.q3 { border-top-color: #6c7c83; }
 body.sombre .ag-ev { background: #dbe3e5; border-color: #f4f7f8; border-left-color: var(--c); color: #14191b; }
 body.sombre .ag-ev-h { color: color-mix(in srgb, var(--c) 45%, #000); }
 body.sombre .ag-ev-m { color: #3b4448; }
-body.sombre .ag-ev .ag-chro { color: #1c4d50; }
 body.sombre .ag-ev.avec-mat { background: color-mix(in srgb, var(--m) 58%, #fff); border-color: color-mix(in srgb, var(--m) 30%, #fff); border-left-color: var(--c); border-right-color: var(--m); color: #0d0f10; }
-body.sombre .ag-ev.avec-mat .ag-ev-h, body.sombre .ag-ev.avec-mat .ag-ev-m, body.sombre .ag-ev.avec-mat .ag-chro { color: #0d0f10; }
+body.sombre .ag-ev.avec-mat .ag-ev-h, body.sombre .ag-ev.avec-mat .ag-ev-m { color: #0d0f10; }
 body.sombre .ag-ev.st-absent, body.sombre .ag-ev.avec-mat.st-absent { background: #f0bcb4; color: #4b1009; }
 body.sombre .ag-ev.st-excuse, body.sombre .ag-ev.avec-mat.st-excuse { background: #a3afb3; color: #283034; }
 body.sombre .ag-ev.st-perso { background: #a6b1b5; border-color: #c9d2d5; color: #14191b; }
