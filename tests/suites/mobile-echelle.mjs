@@ -1,6 +1,6 @@
 // Agenda mobile à l'échelle : hauteur = durée, chevauchements en colonnes, pas de quart d'heure affiché ; « Secrétariat » du suivi d'absence
 import { ev, v, ok as verifier, sleep, telephone, bilan } from '../harnais.mjs';
-await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.messages=[];AG.envois=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.settings.agenda.jours=[0,1,2,3,4,5,6];S.data.absences=[];S.data.contrats=[];JM.delai=300;window.K=agPraticiens().map(t=>t.id);window.J=D.addDays(D.today(),1);
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.messages=[];AG.envois=[];S.data.settings.agenda.horaires={};S.data.settings.agenda.creneaux=[];S.data.settings.agenda.jours=[0,1,2,3,4,5,6];S.data.absences=[];S.data.contrats=[];JM.delai=300;window.K=agPraticiens().map(t=>t.id);window.J=D.addDays(D.today(),1);while(D.holidayName(J))J=D.addDays(J,1); // jamais un jour férié (1er janvier) : pas de créneau libre
 window.zr=(id,i,heure,duree,x={})=>({id,praticienId:K[1],patientId:AG.patients[i].id,date:J,heure,duree,statut:'',motif:'MOTIFSECRET',materiels:[],type:'',creeLe:agNow(),maj:agNow(),...x});
 AG.rdv.push(zr('e30',0,'08:00',30),zr('e60',1,'08:30',60),zr('e15',2,'09:30',15),zr('f30',3,'10:00',30),zr('d1',4,'11:00',30),zr('d2',5,'11:15',30),zr('an',6,'16:00',30,{statut:'annule',annulePar:'patient'}));for(let i=7;i<11;i++)AG.rdv.push(zr('s'+i,i,'15:00',30));agIndex();await persist();await agEnregistrer();jmReprendre()})()`);
 const t = await telephone('K[1]'), { m, photo: shot, attendre: att } = t;

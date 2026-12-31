@@ -1,7 +1,7 @@
 // Entrée valide la fenêtre, Échap la ferme ; une saisie qui serait perdue est toujours signalée, comme au clic à côté
 import { ev, shot, ok, sleep, clic, clicXY, touche, taper, fermerTout, bilan } from '../harnais.mjs';
 const FEN = "$$('.overlay:not([hidden])').length", ALERTE = "/Fermer sans enregistrer/.test(($$('.overlay').pop()||{innerText:''}).innerText)";
-await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];S.data.absences=[];S.data.settings.agenda.jours=[0,1,2,3,4,5,6];S.data.settings.agenda.creneaux=[];window.K=agPraticiens().map(t=>t.id);window.J=D.addDays(D.today(),9);
+await ev(`(async()=>{AG.rdv=[];AG.chroniques=[];AG.envois=[];AG.messages=[];S.data.absences=[];S.data.settings.agenda.jours=[0,1,2,3,4,5,6];S.data.settings.agenda.creneaux=[];S.data.settings.agenda.horaires={};window.K=agPraticiens().map(t=>t.id);window.J=D.addDays(D.today(),9);
 const v='2026-01-01T08:00:00.000Z';AG.rdv=[{id:'a',praticienId:K[0],patientId:AG.patients[0].id,type:'',date:J,heure:'10:00',duree:30,motif:'',note:'',statut:'',materiels:[],creeLe:v,maj:v}];await persist();await agEnregistrer();AGV.onglet='agenda';AGV.vue='cabinet';AGV.date=J;go('agenda')})()`); await sleep(800);
 
 // Une fenêtre : rien touché, Échap ferme ; touchée, Échap et clic à côté préviennent

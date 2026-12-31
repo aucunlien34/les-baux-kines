@@ -2718,7 +2718,7 @@ ${agMenuHTML(cats, `
     if (existe && !actuel()) { toast('Ce rendez-vous n’existe plus.', 'err'); return m.close(); }
     const now = agNow();
     let ancienHoraire = null, avSerie = null;
-    if (ficheNv) { Object.assign(agPatient(patient.id), ficheNv, { maj: now }); ficheAvant = JSON.stringify(ficheNv); }
+    if (ficheNv) { Object.assign(agPatient(patient.id), ptChanges(ficheNv, JSON.parse(ficheAvant)), { maj: now }); ficheAvant = JSON.stringify(ficheNv); }
     const champs = type === 'perso'
       ? { praticienId: x.praticienId, patientId: '', type: 'perso', libelle: $('#rdvLibelle', el).value.trim(), heure: x.heure, duree: x.duree, materiels: x.materiels, motif: '', note: $('#rdvNote', el).value.trim(), domicile: false }
       : { praticienId: x.praticienId, patientId: patient.id, type: '', libelle: '', heure: x.heure, duree: x.duree, materiels: x.materiels, motif: $('#rdvMotif', el).value.trim(), note: $('#rdvNote', el).value.trim(), domicile: !!r.domicile, ...(matLibre(x) ? { matLibre: true } : {}) };
@@ -2874,7 +2874,7 @@ function ouvrirPatient(p0, { apres, onglet = '', brouillon = null } = {}) {
     nav: { cle: existe ? 'pt:' + p.id : '', nom: () => (existe ? agNomPatient(p) : 'Nouveau patient'), patient: () => p.id || '', vide: () => !existe, aller: (id) => { if (montrer) montrer(id); }, brouillon: true,
       lieu: existe ? (o) => { const x = agPatient(p.id); return x ? ouvrirPatient(x, { apres, onglet: o }) : false; } : null,
       signature: () => { if (!existe) return ''; const x = agPatient(p.id); return x ? JSON.stringify([x, agRdvPatient(p.id), chDuPatient(p.id), domDuPatient(p.id)]) : null; },
-      rouvrir: () => { const b = m.fen.sale ? lire() : null; ouvrirPatient(agPatient(p.id), { apres, onglet: courant, brouillon: b }); if (b) fenHaut().sale = true; } },
+      rouvrir: () => { const b = m.fen.sale ? ptChanges(lire(), base) : null; ouvrirPatient(agPatient(p.id), { apres, onglet: courant, brouillon: b }); if (b) fenHaut().sale = true; } },
     body: `
       ${existe && hoSuspect(agPatient(p.id)) ? `<div class="notice warn ho-avis"><span><b>Peut-être plusieurs patients :</b> ${esc(hoSuspect(agPatient(p.id)).raisons.join(' ; '))}</span><button type="button" class="btn sm" data-hosuspect>Répartir…</button></div>` : ''}
       ${existe && (p.tel || p.tel2) ? `<div class="ag-fiche-tels">${[p.tel, p.tel2].filter(Boolean).map((t) => agTelLien(p, t)).join('')}</div>` : ''}
@@ -2909,6 +2909,8 @@ ${existe ? agMenuHTML(cats, `
   if (!existe) setTimeout(() => $('#ptNom', el).focus(), 30);
   $('[data-c]', el).onclick = () => fenQuitter(m.fen);
   const lire = () => ({ ...ptLire(el), chronique: $('#ptChronique', el).checked });
+  let base = lire();
+  for (const k of Object.keys(brouillon || {})) base[k] = (p0 || {})[k]; // saisie reprise : pas encore enregistrée
   if (existe) {
     $('#ptChronique', el).onchange = () => { $('#ptChro', el).hidden = !$('#ptChronique', el).checked && !chDuPatient(p.id).length; };
     $$('[data-chc]', el).forEach((b) => b.onclick = () => ouvrirChronique(chTrouver(b.dataset.chc)));
@@ -2919,7 +2921,7 @@ ${existe ? agMenuHTML(cats, `
     if (!v.nom) { toast('Indiquez le nom du patient.', 'err'); return null; }
     const now = agNow();
     let fiche;
-    if (existe) { fiche = agPatient(p.id); Object.assign(fiche, v, { maj: now }); } else { fiche = { id: 'pt' + uid(), ...v, note: '', creeLe: now, maj: now }; AG.patients.push(fiche); if (v.note) AG.notes.push({ id: 'np' + uid(), patientId: fiche.id, texte: v.note, par: agMoiNom(), cree: now, maj: now }); }
+    if (existe) { fiche = agPatient(p.id); Object.assign(fiche, ptChanges(v, base), { maj: now }); base = v; } else { fiche = { id: 'pt' + uid(), ...v, note: '', creeLe: now, maj: now }; AG.patients.push(fiche); if (v.note) AG.notes.push({ id: 'np' + uid(), patientId: fiche.id, texte: v.note, par: agMoiNom(), cree: now, maj: now }); }
     await agEnregistrer();
     return fiche;
   };
@@ -3184,6 +3186,29 @@ function agPatientMobile(p) {
   return { id: p.id, nom: agNomPatient(p), tel: p.tel || '', naissance: p.naissance ? D.fr(p.naissance) : '', prochain: pro ? `${D.dayShort(pro.date)} ${pro.heure}` : '', inactif: !pro, domicile: domDuPatient(p.id).some((x) => !x.termine) };
 }
 
+// Champs changés depuis l'ouverture : les autres gardent ce que le téléphone ou l'autre PC a pu modifier entre-temps
+const ptChanges = (v, avant) => Object.fromEntries(Object.entries(v).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(avant[k])));
+// Fiche modifiée sur le téléphone : il n'envoie que les champs changés
+const PT_MOBILE = ['civilite', 'nom', 'prenom', 'naissance', 'tel', 'tel2', 'email', 'adresse', 'kineId'];
+const agFicheMobile = (p) => ({ ...Object.fromEntries(PT_MOBILE.map((k) => [k, String(p[k] || '').trim()])), sansRappel: !!p.sansRappel });
+async function agModifierPatientMobile(d, qui) {
+  const p = agPatient(d.id), c = d.champs || {}, v = {};
+  if (!p) throw new Error('Patient introuvable (supprimé ?).');
+  for (const k of PT_MOBILE) if (typeof c[k] === 'string') v[k] = c[k].replace(/\s+/g, ' ').trim().slice(0, 300);
+  if ('nom' in v && !(v.nom = CAP.nom(v.nom))) throw new Error('Indiquez le nom du patient.');
+  if ('prenom' in v) v.prenom = CAP.prenom(v.prenom);
+  if (v.naissance && (!/^\d{4}-\d{2}-\d{2}$/.test(v.naissance) || v.naissance > D.today())) throw new Error('Date de naissance invalide.');
+  if (v.civilite && !['Mme', 'M.'].includes(v.civilite)) throw new Error('Civilité invalide.');
+  if (v.kineId && !P.get(v.kineId)) throw new Error('Kiné inconnu.');
+  if (typeof c.sansRappel === 'boolean') v.sansRappel = c.sansRappel;
+  if (!Object.keys(v).length) return { ok: true };
+  Object.assign(p, v, { maj: agNow() });
+  await agEnregistrer();
+  toast(`📱 ${qui} : fiche modifiée — ${agNomPatient(p)}.`, 'ok');
+  if (S.view === 'agenda' && !document.querySelector('.overlay:not([hidden])')) render();
+  return { ok: true };
+}
+
 // Nouveau patient saisi sur le téléphone
 function agNouveauPatientMobile(np, kineId, qui) {
   if (!String(np.nom || '').trim()) throw new Error('Indiquez le nom du nouveau patient.');
@@ -3236,7 +3261,7 @@ async function agendaMobile(d) {
         .map((x) => ({ id: x.id, quand: `${capitaliser(D.dayShort(x.date))} ${x.heure}`, kine: nomCourt(P.get(x.praticienId)), couleur: couleurTitulaire(x.praticienId), motif: x.motif || '', statut: x.statut || '' }));
       const domiciles = domDuPatient(p.id).map((x) => ({ id: x.id, motif: x.motif || '', debut: x.dateDebut ? D.fr(x.dateDebut) : '', frequence: domFreq(x), termine: x.termine ? D.fr(x.termine) : '', aPourvoir: !x.termine && domPris(x) < domFreq(x), adresse: adresseComplete(x) }));
       return { patient: { ...agPatientMobile(p), tel2: p.tel2 || '', email: p.email || '', adresse: p.adresse || '', note: p.note || '', notes: pnMobile(p), age: agAge(p.naissance), kine: p.kineId ? agNomPrat(p.kineId) : '' },
-        rdv, domiciles, sms: { tels: [p.tel, p.tel2].map(rpMobileNum).filter(Boolean), nbRdv: rpListeRdv(p).length } };
+        fiche: agFicheMobile(p), kines: P.list('titulaire', { court: true }).map((t) => ({ id: t.id, nom: nomCourt(t) })), rdv, domiciles, sms: { tels: [p.tel, p.tel2].map(rpMobileNum).filter(Boolean), nbRdv: rpListeRdv(p).length } };
     }
     case 'rdv': {
       const r = AG.rdv.find((x) => x.id === d.id);
@@ -3304,6 +3329,7 @@ async function agendaMobile(d) {
       if (S.view === 'agenda' && !document.querySelector('.overlay:not([hidden])')) render();
       return { ok: true, canal };
     }
+    case 'patientModifier': return agModifierPatientMobile(d, qui);
     case 'patientNote': return pnMobileEcrire(d, qui);
     case 'note': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) throw new Error('Date invalide.');

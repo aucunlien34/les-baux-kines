@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.39.0
+
+**Application mobile**
+- Fiche du patient : **Modifier la fiche** (téléphones, e-mail, adresse, civilité, nom, prénom, naissance, kiné habituel, rappels).
+- Plus de zoom de la page, ni en pinçant ni en touchant deux fois.
+
+**Sur PC**
+- Une fiche ouverte pendant qu’un téléphone ou l’autre PC la modifie n’efface plus ses changements à l’enregistrement.
+
 ## 2.38.0
 
 **Trois ambiances de couleurs**, au choix : Provence, Bleu-vert, Lavande et miel

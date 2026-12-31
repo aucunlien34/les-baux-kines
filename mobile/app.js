@@ -357,7 +357,11 @@ function retour() {
   ecran(...args);
   Eveil.maj();
 }
+// iPhone : le pincement ignore les réglages de la page, il est arrêté ici
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 $('#retour').onclick = () => {
+  if ($('#pfOk') && S.ficheSale && S.ficheSale() && !confirm('Quitter sans enregistrer ?')) return;
   const enScan = S.pile.length && [ecranScan, ecranBureau].includes(S.pile[S.pile.length - 1][0]);
   if (S.pages.length && enScan && !confirm('Abandonner les pages photographiées ?')) return;
   if (enScan) { viderPages(); sauverScan(); }
@@ -1762,6 +1766,7 @@ async function ecranPatient(id) {
       ${p.adresse ? `<a class="btn" style="margin-top:8px" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.adresse)}" target="_blank" rel="noopener">📍 ${esc(p.adresse)}</a>` : ''}
       ${p.email ? `<div class="muted small" style="margin-top:6px">✉️ ${esc(p.email)}</div>` : ''}
       ${p.kine ? `<div class="muted small" style="margin-top:6px">Kiné habituel : ${esc(p.kine)}</div>` : ''}
+      ${d.fiche ? '<button class="btn" id="pModif" style="margin-top:8px">Modifier la fiche</button>' : ''}
       ${p.note && !p.notes ? `<div class="notice warn" style="margin:8px 0 0">${esc(p.note)}</div>` : ''}
     </div>
     ${p.notes ? `<h2>Notes${p.notes.length ? ` (${p.notes.length})` : ''}</h2>${p.notes.map((n) => `<button class="carte note-p" data-n="${esc(n.id)}"><span>${esc(n.texte)}</span>${n.dit ? `<small>${esc(n.dit)}</small>` : ''}</button>`).join('')}<button class="btn large" id="pNote">Ajouter une note</button>` : ''}
@@ -1774,10 +1779,37 @@ async function ecranPatient(id) {
     ${d.rdv.length ? '<button class="btn large" id="pEnvoi">Envoyer ses rendez-vous au patient</button>' : ''}`;
   $$('[data-telm]').forEach((b) => b.onclick = () => feuilleTel(p.id, p.nom, b.dataset.telm));
   $$('[data-r]').forEach((b) => b.onclick = () => aller(ecranRdv, b.dataset.r));
+  if ($('#pModif')) $('#pModif').onclick = () => aller(ecranPatientForm, p.id, d.fiche, d.kines || []);
   if ($('#pNote')) $('#pNote').onclick = () => aller(ecranNotePatient, p.id, p.nom);
   $$('[data-n]').forEach((b) => b.onclick = () => aller(ecranNotePatient, p.id, p.nom, p.notes.find((n) => n.id === b.dataset.n)));
   if ($('#pEnvoi')) $('#pEnvoi').onclick = () => aller(ecranEnvoiListe, p.id, p.nom);
   if ($('#pCren')) $('#pCren').onclick = () => aller(ecranCreneaux, { praticienId: monKine(), patientId: p.id, patientNom: p.nom });
+}
+
+// Fiche du patient : seuls les champs changés partent, le reste garde ce qui a pu être modifié entre-temps sur le PC
+function ecranPatientForm(id, f, kines) {
+  entete('Modifier la fiche', [f.nom, f.prenom].filter(Boolean).join(' '), true, false);
+  const opt = (l, v) => l.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const champ = (k, t, type = 'text', plus = '') => `<label>${t}<input class="champ" data-f="${k}" type="${type}" autocomplete="off" ${plus} value="${esc(f[k])}"></label>`;
+  if (f.kineId && !kines.some((k) => k.id === f.kineId)) kines = [...kines, { id: f.kineId, nom: '(ancien kiné)' }];
+  $('#ecran').innerHTML = `<div class="fiche-f">
+    ${champ('tel', 'Téléphone', 'tel')}${champ('tel2', 'Autre téléphone', 'tel')}${champ('email', 'E-mail', 'email', 'autocapitalize="none"')}${champ('adresse', 'Adresse')}
+    <label>Civilité<select class="champ" data-f="civilite">${opt([['', '—'], ['Mme', 'Mme'], ['M.', 'M.']], f.civilite)}</select></label>
+    ${champ('nom', 'Nom', 'text', 'autocapitalize="characters"')}${champ('prenom', 'Prénom', 'text', 'autocapitalize="words"')}${champ('naissance', 'Date de naissance', 'date')}
+    <label>Kiné habituel<select class="champ" data-f="kineId">${opt([['', '—'], ...kines.map((k) => [k.id, k.nom])], f.kineId)}</select></label>
+    <label class="coche"><input type="checkbox" data-f="sansRappel" ${f.sansRappel ? 'checked' : ''}> Ne pas envoyer de rappels</label></div>
+    <div class="pied"><button class="btn primary large" id="pfOk">Enregistrer</button></div>`;
+  const changes = () => Object.fromEntries($$('[data-f]').map((e) => [e.dataset.f, e.type === 'checkbox' ? e.checked : e.value.trim()]).filter(([k, v]) => v !== f[k]));
+  S.ficheSale = () => Object.keys(changes()).length > 0;
+  $('#pfOk').onclick = async (ev) => {
+    const b = ev.currentTarget, champs = changes(), mail = $('[data-f=email]');
+    if (!$('[data-f=nom]').value.trim()) { toast('Indiquez le nom du patient.', 2500); return $('[data-f=nom]').focus(); }
+    if (mail.validity.badInput || ('email' in champs && !mail.checkValidity())) { toast('Adresse e-mail incorrecte.', 2500); return mail.focus(); }
+    if ($('[data-f=naissance]').validity.badInput) { toast('Date de naissance incomplète.', 2500); return; }
+    if (!Object.keys(champs).length) return retour();
+    b.disabled = true;
+    try { await agApi({ action: 'patientModifier', id, champs }); if ($('#pfOk') !== b) return; toast('Fiche enregistrée.'); retour(); } catch (e) { toast(e.message, 4000); b.disabled = false; }
+  };
 }
 
 // Note d'un patient : nouvelle, ou à modifier (n). La date et l'auteur sont mis par le PC
