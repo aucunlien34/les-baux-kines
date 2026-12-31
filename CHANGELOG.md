@@ -1,5 +1,14 @@
 # Nouveautés
 
+## 2.44.0
+
+**Accès hors du cabinet sans Tailscale (option, désactivée)**
+- Paramètres › Téléphones › **Sans Tailscale : votre nom de domaine**. Rien à installer ni à activer sur les téléphones ; aucun port à ouvrir sur la box.
+- Le cabinet fournit son nom de domaine et un tunnel Cloudflare ; l’application lance le tunnel et vérifie la liaison.
+- **Tutoriel** : Paramètres › Aide et tutoriels, chapitre 6 (compte, domaine, tunnel, téléphones).
+- Demandes et réponses sont chiffrées entre le téléphone et le PC : le service du tunnel ne peut pas les lire. L’association d’un téléphone reste possible au cabinet seulement.
+- Au cabinet, les téléphones Android passent toujours par le Wi-Fi. Tailscale reste utilisable.
+
 ## 2.43.0
 
 **Chroniques**

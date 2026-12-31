@@ -13,6 +13,7 @@ const gdFenetre = (s) => { const f = fenHaut(); return f && $(s, f.ov); };
 async function gdParametres(cat) { if (fenHaut() || S.view !== 'parametres' || S.paramCat !== cat) { if (fenHaut()) fenHaut().close(); await go('parametres', { cat }); } }
 const GD_ALLER = {
   pc: () => gdParametres('pc'), synchro: () => gdParametres('synchro'), telephones: () => gdParametres('telephones'), tailscale: () => gdParametres('telephones'),
+  async domaine() { await gdParametres('telephones'); if ($('#rlPlus')) $('#rlPlus').open = true; },
   async pair() { if (!gdFenetre('#pairList')) { await gdParametres('synchro'); await ouvrirAssociation(); } },
   async sms() { if (!gdFenetre('.sms-qr')) { await gdParametres('telephones'); await rpQrAppliSms(); } },
   async assoc() { if (!gdFenetre('.tel-deux')) { await gdParametres('telephones'); await associerTelephone(); } },

@@ -11,7 +11,7 @@
 
 const SYNC = {
   COLL: ['personnes', 'contrats', 'absences', 'domiciles', 'contratsArchives', 'telephones'],
-  PARTAGES: ['retro', 'rayon', 'faitA', 'departement', 'agenda', 'rappels'], // valeurs par défaut communes au cabinet (et réglages de l'agenda)
+  PARTAGES: ['retro', 'rayon', 'faitA', 'departement', 'agenda', 'rappels', 'relaisActif', 'relaisDomaine'], // valeurs par défaut communes au cabinet (et réglages de l'agenda)
   hashes: new Map(),
   plat: new Map(),
   busy: false, again: false, timer: null, lastFocus: 0,

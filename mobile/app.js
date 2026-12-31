@@ -4,7 +4,8 @@
 //  2) Soins à domicile : fiche du patient mise en forme, envoyée par WhatsApp.
 //  3) Planning des absences (lecture seule) : calculé par le PC, affiché ici mois par mois.
 //  4) Agenda des rendez-vous (consultation, prise et modification) et messagerie interne du cabinet.
-//     Hors du cabinet, le téléphone joint le PC par Tailscale (réseau privé chiffré).
+//     Hors du cabinet, le téléphone joint le PC par Tailscale (réseau privé chiffré), ou par le nom de domaine du cabinet
+//     (option) : demandes et réponses sont alors chiffrées entre le téléphone et le PC.
 'use strict';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -25,20 +26,41 @@ const hoteOk = (h) => /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3
 const lireHotes = () => { try { return JSON.parse(localStorage.getItem(HOTES) || '[]').filter(hoteOk); } catch { return []; } };
 const garderHotes = (l) => { const x = [...new Set(l)].filter(hoteOk).slice(0, 12); if (x.length) try { localStorage.setItem(HOTES, JSON.stringify(x)); } catch {} };
 const hotePc = () => (HEB ? (S.base || '').replace('http://', '') : location.host);
-const lienWeb = () => `${SITE}#k=${encodeURIComponent(jeton())}&h=${lireHotes().slice(0, 6).join(',')}`;
-if (HEB) {
-  // Venu du QR code (#pair=code&h=adresses) ou de l'appli fournie par le PC (#k=jeton&h=adresses)
-  const p = new URLSearchParams(location.hash.slice(1));
+const lienWeb = () => `${SITE}#k=${encodeURIComponent(jeton())}&h=${lireHotes().slice(0, 6).join(',')}${relais() ? '&r=' + relais() : ''}`;
+// Nom de domaine du cabinet (option), annoncé par le PC
+const RELAIS = 'lbk-relais', LIEN = 'lbk-lien';
+const relaisOk = (d) => d.length < 100 && /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(d);
+const relais = () => { try { const d = localStorage.getItem(RELAIS) || ''; return relaisOk(d) ? d : ''; } catch { return ''; } };
+const garderRelais = (d) => { try { if (d && relaisOk(d)) localStorage.setItem(RELAIS, d); else localStorage.removeItem(RELAIS); } catch {} };
+const parRelais = () => /^https:/.test(S.base || '');
+// Venu du QR code (#pair=code&h=adresses) ou de l'appli fournie par le PC (#k=jeton&h=adresses&r=domaine)
+const lireLien = (texte) => {
+  const p = new URLSearchParams(texte);
+  let vu = ''; try { vu = localStorage.getItem(LIEN) || ''; } catch {}
+  // iPhone : l'icône garde le lien complet, relu à chaque ouverture ; il ne compte qu'une fois
+  const cle = p.get('k') + '|' + (p.get('r') || '');
+  if (p.get('k') && cle === vu) return p;
+  // Un domaine reçu par un lien peut mener ailleurs qu'au cabinet : à confirmer
+  const r = p.get('r') || '';
+  if (r && (!relaisOk(r) || (r !== relais() && !confirm(`Relier ce téléphone au cabinet par « ${r} » ?`)))) return new URLSearchParams();
+  if (r) garderRelais(r);
   if (p.get('h')) garderHotes(p.get('h').split(','));
-  if (p.get('k')) try { localStorage.setItem('lbk-jeton', p.get('k')); } catch {}
+  if (p.get('k')) try { localStorage.setItem('lbk-jeton', p.get('k')); localStorage.setItem(LIEN, cle); } catch {}
+  return p;
+};
+if (HEB) {
+  const p = lireLien(location.hash.slice(1));
   if (/^\d{5}$/.test(p.get('pair') || '')) S.code = p.get('pair');
   if (p.has('msg')) S.ouvrirMsg = true;
-  if (location.hash) history.replaceState(null, '', location.pathname);
+  // iPhone : « Sur l'écran d'accueil » enregistre l'adresse affichée ; le lien y reste, l'icône a son propre stockage
+  const garderAdresse = IOS && p.get('k');
+  if (location.hash && !garderAdresse) history.replaceState(null, '', location.pathname);
+  if (garderAdresse && !installee()) { const m = document.querySelector('link[rel=manifest]'); if (m) m.remove(); }
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => { if (!e.data || e.data.ouvrir !== 'msg') return; if (S.etat && !$('#verrou') && M_.moi) { if (S.pile[S.pile.length - 1][0] === ecranMessagerie) ecranMessagerie(); else aller(ecranMessagerie); } else S.ouvrirMsg = true; });
   }
-  const oublier = () => { S.base = ''; };
+  const oublier = () => { S.base = ''; S.loin = false; };
   addEventListener('online', oublier); addEventListener('offline', oublier);
   if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', oublier);
 }
@@ -48,7 +70,7 @@ async function accesLocal() {
   for (const name of ['local-network', 'local-network-access']) try { return (await navigator.permissions.query({ name })).state; } catch {}
   return 'inconnu';
 }
-const parQuoi = () => (!HEB || !S.base ? '' : /^http:\/\/100\./.test(S.base) ? ' · Tailscale' : ' · Wi-Fi du cabinet');
+const parQuoi = () => (!HEB || !S.base ? '' : parRelais() ? ' · À distance' : /^http:\/\/100\./.test(S.base) ? ' · Tailscale' : ' · Wi-Fi du cabinet');
 // Première adresse d'un PC du cabinet qui répond (revérifiée après 3 s : si un PC tombe en panne, l'autre prend le relais)
 function trouverPc() {
   if (S.base && Date.now() - S.baseLe < 3000) return Promise.resolve(S.base);
@@ -57,22 +79,59 @@ function trouverPc() {
 }
 async function chercherPc() {
   const hotes = lireHotes(), acces = await accesLocal(), stop = new AbortController();
+  const dom = jeton() ? relais() : '';
+  let refus = null;
   // Tant que Chrome attend la réponse à sa question, ne pas couper
-  if (acces === 'denied') throw Object.assign(new Error('PC injoignable'), { reseau: true, acces });
-  const delai = setTimeout(() => stop.abort(), acces === 'prompt' ? 120000 : acces === 'granted' ? 6000 : 20000);
+  if (acces === 'denied' && !dom) throw Object.assign(new Error('PC injoignable'), { reseau: true, acces });
+  const delai = setTimeout(() => stop.abort(), acces === 'prompt' ? 120000 : acces === 'granted' ? (dom ? 12000 : 6000) : 20000);
   try {
-    S.base = await Promise.any(hotes.map(async (h) => {
+    S.base = await Promise.any([...(dom ? [(async () => {
+      // Le direct (Wi-Fi du cabinet) d'abord ; déjà à distance : à peine d'attente
+      if (hotes.length && acces !== 'denied' && !IOS) await new Promise((ok) => setTimeout(ok, S.loin ? 250 : 1200));
+      const base = 'https://' + dom;
+      try { if (!JSON.parse(new TextDecoder().decode((await rlDemander(base, '/api/bonjour', {}, stop.signal)).corps)).lbk) throw new Error(); }
+      catch (e) { if (e.inconnu) refus = e; throw e; }
+      return base;
+    })()] : []), ...(acces === 'denied' ? [] : hotes).map(async (h) => {
       const r = await fetch(`http://${h}/api/bonjour`, { targetAddressSpace: 'local', cache: 'no-store', signal: stop.signal });
       if (!(await r.json()).lbk) throw new Error();
       if (/^100\./.test(h)) await new Promise((ok) => setTimeout(ok, 800)); // le direct (Wi-Fi du cabinet) passe avant Tailscale
       return 'http://' + h;
-    }));
-    S.baseLe = Date.now();
+    })]);
+    S.baseLe = Date.now(); S.loin = parRelais();
     return S.base;
   } catch {
     S.base = '';
+    if (refus) throw refus;
     throw Object.assign(new Error('PC injoignable'), { reseau: true, acces: await accesLocal() });
   } finally { clearTimeout(delai); stop.abort(); }
+}
+
+// ---------------- Nom de domaine du cabinet : chiffrement de bout en bout ----------------
+// Même format que host/Relais.cs. La clé vient du jeton du téléphone : le service qui transporte ne peut ni lire ni modifier.
+const rlHmac = async (cle, ...b) => new Uint8Array(await crypto.subtle.sign('HMAC', cle, await new Blob(b).arrayBuffer()));
+const rlCleHmac = (b) => crypto.subtle.importKey('raw', b, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+async function rlCles() {
+  const k = jeton();
+  if (S.rl && S.rl.k === k) return S.rl;
+  const base = await rlCleHmac(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k))), d = (t) => rlHmac(base, 'lbk-relais ' + t), aes = (b, u) => crypto.subtle.importKey('raw', b, 'AES-CBC', false, [u]);
+  return (S.rl = { k, id: (await d('id')).slice(0, 16), chTel: await aes(await d('chiffre tel'), 'encrypt'), siTel: await rlCleHmac(await d('signe tel')), chPc: await aes(await d('chiffre pc'), 'decrypt'), siPc: await rlCleHmac(await d('signe pc')) });
+}
+async function rlDemander(base, chemin, opts = {}, signal) {
+  const c = await rlCles(), iv = crypto.getRandomValues(new Uint8Array(16)), txt = new TextEncoder();
+  const ent = txt.encode(JSON.stringify({ m: opts.method || 'GET', c: chemin, k: c.k, t: Date.now() + (S.rlEcart || 0) })), lg = (n) => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]);
+  const ch = await crypto.subtle.encrypt({ name: 'AES-CBC', iv }, c.chTel, await new Blob([lg(ent.length), ent, opts.body || '']).arrayBuffer());
+  const debut = new Uint8Array([1, ...c.id, ...iv]);
+  const r = await fetch(base + '/r', { method: 'POST', body: await new Blob([debut, ch, await rlHmac(c.siTel, debut, ch)]).arrayBuffer(), cache: 'no-store', credentials: 'omit', signal });
+  if (r.status === 404) throw Object.assign(new Error('Le PC du cabinet ne reconnaît pas ce téléphone.'), { inconnu: true });
+  if (!r.ok) throw new Error('PC injoignable');
+  const b = new Uint8Array(await r.arrayBuffer()), n = b.length - 32;
+  if (n < 32 || !await crypto.subtle.verify('HMAC', c.siPc, b.slice(n), await new Blob([iv, b.slice(0, n)]).arrayBuffer())) throw new Error('PC injoignable');
+  const p = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-CBC', iv: b.slice(0, 16) }, c.chPc, b.slice(16, n))), l = p[2] * 256 + p[3];
+  const statut = JSON.parse(new TextDecoder().decode(p.slice(4, 4 + l))).s, corps = p.slice(4 + l);
+  // Horloge du téléphone décalée : la demande n'a pas été exécutée, elle repart à l'heure du PC
+  if (statut === 409 && !opts.heure) { const h = JSON.parse(new TextDecoder().decode(corps)).heure; if (h) { S.rlEcart = h - Date.now(); return rlDemander(base, chemin, { ...opts, heure: 1 }, signal); } }
+  return { statut, corps };
 }
 
 // ---------------- Jeton d'association ----------------
@@ -89,6 +148,7 @@ function jeton() {
   try { return localStorage.getItem(JETON) || ''; } catch { return ''; }
 }
 function oublierJeton() {
+  garderRelais('');
   try { localStorage.removeItem(JETON); } catch {}
   history.replaceState(null, '', location.pathname);
 }
@@ -100,7 +160,8 @@ async function api(chemin, opts = {}) {
   // PC qui s'éteint pendant la demande : sans limite, le navigateur attendrait plusieurs minutes (le PC répond toujours en moins de 45 s)
   const stop = new AbortController(), fin = chemin === '/api/scan' ? 0 : setTimeout(() => stop.abort(), opts.method ? 50000 : 25000);
   try {
-    r = await fetch(base + chemin, { signal: stop.signal, ...opts, ...(HEB ? { targetAddressSpace: 'local', cache: 'no-store' } : {}), headers: { 'Content-Type': 'application/json', 'X-LBK-Token': jeton(), ...(opts.headers || {}) } });
+    if (parRelais()) { const x = await rlDemander(base, chemin, opts, stop.signal); r = new Response(x.corps, { status: x.statut }); }
+    else r = await fetch(base + chemin, { signal: stop.signal, ...opts, ...(HEB ? { targetAddressSpace: 'local', cache: 'no-store' } : {}), headers: { 'Content-Type': 'application/json', 'X-LBK-Token': jeton(), ...(opts.headers || {}) } });
     if (HEB) S.baseLe = Date.now();
   } catch {
     S.base = '';
@@ -379,7 +440,7 @@ $('#rafraichir').onclick = async () => {
 // ---------------- Démarrage ----------------
 async function demarrer() {
   clearTimeout(S.relance);
-  if (HEB && IOS) return ecranAutreNavigateur();
+  if (HEB && IOS && !(jeton() && relais())) return ecranAutreNavigateur();
   if (S.code) { const c = S.code; S.code = ''; return ecranAssociation(c); }
   const m = /^#pair=(\d{5})/.exec(location.hash);
   if (m) return ecranAssociation(m[1]);
@@ -412,6 +473,7 @@ async function charger() {
     S.etat = e;
     if (e.agenda && e.tel) chargerAvatars();
     if (e.hotes) garderHotes([...(S.base ? [hotePc()] : []), ...e.hotes]);
+    if (e.relais !== undefined) garderRelais(e.relais);
     if (e.tailscale) try { localStorage.setItem(TS_ADR, e.tailscale); } catch {}
     // À qui est ce téléphone : le PC fait foi ; un choix fait ici avant la 2.5.0 lui est transmis
     if (e.tel) {
@@ -421,7 +483,7 @@ async function charger() {
     return true;
   } catch (e) {
     if (e.nonAssocie) { oublierJeton(); ecranAssociation('', 'Ce téléphone n’est plus associé : tapez un nouveau code.'); return false; }
-    if (HEB && e.acces === 'inconnu') { ecranAutreNavigateur(); return false; }
+    if (HEB && e.acces === 'inconnu' && !relais()) { ecranAutreNavigateur(); return false; }
     ecranInjoignable(e);
     return false;
   }
@@ -434,7 +496,9 @@ function ecranAutreNavigateur() {
   $('#ecran').innerHTML = `<div class="notice">${IOS ? '<b>Sur iPhone</b>, l’application s’ouvre depuis le PC du cabinet.' : '<b>Ouvrez cette page avec Chrome</b>, à jour, ou passez par le PC du cabinet.'}</div>
     ${loc ? `<a class="btn primary large" href="http://${esc(loc)}/${fin}">Au cabinet (Wi-Fi)</a>` : ''}
     ${ts ? `<a class="btn primary large" style="margin-top:10px" href="http://${esc(ts)}/${fin}">Partout (avec Tailscale)</a>` : ''}
-    ${loc || ts ? '' : '<p>Sur le PC : <b>Paramètres › Téléphones › Associer un téléphone</b>, puis visez le QR code.</p>'}`;
+    ${loc || ts ? '' : '<p>Sur le PC : <b>Paramètres › Téléphones › Associer un téléphone</b>, puis visez le QR code.</p>'}
+    ${IOS && !jeton() ? '<p class="small muted" style="margin-bottom:0">Ou collez ici le lien copié dans l’application du cabinet :</p><input class="champ" id="lienCab" autocomplete="off" placeholder="https://…"><button class="btn large" id="lienOk">Relier</button>' : ''}`;
+  if ($('#lienOk')) $('#lienOk').onclick = () => { const l = $('#lienCab').value.trim(); if (l.startsWith(SITE + '#') && lireLien(l.slice(l.indexOf('#') + 1)).get('k')) demarrer(); else toast('Lien non reconnu.'); };
 }
 // Bouton d'installation de l'appli hébergée (Chrome propose sa fenêtre, sinon marche à suivre)
 async function installerAppli() {
@@ -455,11 +519,12 @@ function ecranInjoignable(e) {
     ${e.acces === 'denied' ? '<div class="notice err"><b>Accès au réseau local refusé.</b><br>Dans Chrome : ⋮ › Paramètres › Paramètres des sites › Réseau local, autorisez <b>aucunlien34.github.io</b>.</div>' : ''}
     ${e.reseau ? `<div class="notice warn"><ul class="etapes" style="margin:0">
       <li>Au cabinet : le téléphone doit être connecté au <b>Wi-Fi du cabinet</b>.</li>
-      <li>Ailleurs (4G/5G, domicile) : l’appli <b>Tailscale</b> doit être activée sur le téléphone.</li>
+      <li>Ailleurs (4G/5G, domicile) : ${HEB && relais() ? 'le téléphone doit avoir <b>Internet</b>.' : 'l’appli <b>Tailscale</b> doit être activée sur le téléphone.'}</li>
       <li><b>Les Baux Kinés</b> doit être ouvert sur un des PC du cabinet.</li></ul></div>` : ''}
     ${e.reseau && !HEB ? lireHotes().filter((h) => h !== location.host && !/^100\./.test(h)).slice(0, 3).map((h) => `<a class="btn large" data-autre href="http://${esc(h)}/?k=${encodeURIComponent(jeton())}">Essayer ${esc(h.replace(/:\d+$/, ''))}</a>`).join('') : ''}
     ${e.reseau && lienTailscale() ? `<a class="btn primary large" id="viaTs" href="${esc(lienTailscale())}">Se connecter par Tailscale</a>` : ''}
-    ${e.reseau && e.acces !== 'denied' && aTailscale() ? boutonTailscale() : ''}
+    ${e.reseau && e.acces !== 'denied' && aTailscale() && !(HEB && relais()) ? boutonTailscale() : ''}
+    ${e.reseau && !HEB && relais() ? `<a class="btn primary large" id="viaDom" href="${esc(lienWeb())}">Se connecter hors du cabinet</a>` : ''}
     <button class="btn large" id="reessayer">Réessayer maintenant</button>`;
   $('#reessayer').onclick = demarrer;
   let n = 5;
@@ -549,7 +614,7 @@ function accueil() {
   const aPourvoir = e.domiciles.filter((x) => x.aPourvoir > 0).length;
   $('#ecran').innerHTML = `
     ${HEB && !installee() ? '<div class="notice" id="insBloc"><b>Installer l’application</b><br><button class="btn primary" id="insOk" style="margin-top:8px">Installer</button></div>' : ''}
-    ${!HEB && !IOS && /Android/.test(navigator.userAgent) && e.hotes ? `<div class="notice"><b>Nouvelle application Android</b><br>S’ouvre au cabinet sans Tailscale, et ailleurs avec. Installez-la avec Chrome, puis supprimez cette icône.<br><a class="btn primary" id="versWeb" style="margin-top:8px" target="_blank" href="${esc(lienWeb())}">Ouvrir la nouvelle application</a></div>` : lienTailscale() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Tailscale activé, ouvrez cette adresse et ajoutez-la à l’écran d’accueil.<br><a class="btn" id="versTs" style="margin-top:8px" target="_blank" href="${esc(lienTailscale())}">Ouvrir l’adresse valable partout</a></div>` : ''}
+    ${!HEB && !IOS && /Android/.test(navigator.userAgent) && e.hotes ? `<div class="notice"><b>Nouvelle application Android</b><br>${relais() ? 'S’ouvre partout, sans Tailscale.' : 'S’ouvre au cabinet sans Tailscale, et ailleurs avec.'} Installez-la avec Chrome, puis supprimez cette icône.<br><a class="btn primary" id="versWeb" style="margin-top:8px" target="_blank" href="${esc(lienWeb())}">Ouvrir la nouvelle application</a></div>` : !HEB && relais() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Ouvrez cette adresse dans Safari, puis Partager › « Sur l’écran d’accueil ».<br><a class="btn primary" id="versWeb" style="margin-top:8px" target="_blank" href="${esc(lienWeb())}">Ouvrir l’adresse valable partout</a> <button class="btn" id="copLien" style="margin-top:8px">Copier le lien</button></div>` : lienTailscale() ? `<div class="notice"><b>Utiliser aussi hors du cabinet</b><br>Tailscale activé, ouvrez cette adresse et ajoutez-la à l’écran d’accueil.<br><a class="btn" id="versTs" style="margin-top:8px" target="_blank" href="${esc(lienTailscale())}">Ouvrir l’adresse valable partout</a></div>` : ''}
     ${e.agenda && e.tel ? `<button class="moi-tel" id="tMoi" style="--c:${esc((monIdentite() || {}).couleur || '')}"><i></i><span>${monIdentite() ? esc(monIdentite().nom) : 'Qui utilise ce téléphone ?'}</span><b>${monIdentite() ? 'Changer' : 'Choisir'}</b></button>` : ''}
     <h2 class="acc-theme">Patients et rendez-vous</h2><div class="tuiles">
     ${e.agenda ? tuile('tAgenda', 'calendrier', 'Agenda', `<span id="tAgInfo">${nbJour(monKine() && e.agenda.parKine ? e.agenda.parKine[monKine()] || 0 : e.agenda.aujourdhui)}</span>`) + (crPossible() ? tuile('tCren', 'recherche', 'Trouver un créneau') : '') + tuile('tPat', 'patient', 'Patients') : ''}
@@ -566,6 +631,7 @@ function accueil() {
   if (pushPossible() && pushActif() && !S.pushVu) { S.pushVu = true; pushAbonner().catch(() => {}); }
   $('#tScan').onclick = () => aller(ecranContrats);
   if ($('#insOk')) $('#insOk').onclick = installerAppli;
+  if ($('#copLien')) $('#copLien').onclick = async () => { try { await navigator.clipboard.writeText(lienWeb()); toast('Lien copié.'); } catch { prompt('Lien à copier :', lienWeb()); } };
   if ($('#tAgenda')) { $('#tAgenda').onclick = monAgenda; if ($('#tMoi')) $('#tMoi').onclick = () => aller(ecranQuiSuisJe, 'accueil'); $('#tMsg').onclick = () => aller(ecranMessagerie); majTuileMessages(); if ($('#tSms')) $('#tSms').onclick = () => aller(ecranRappelsSms); $('#tPat').onclick = () => aller(ecranPatients); if ($('#tCren')) $('#tCren').onclick = () => aller(ecranCreneaux, { praticienId: monKine() }); }
   $('#tDom').onclick = () => aller(ecranDomiciles);
   $('#tPlan').onclick = () => { if (e.planning) { P_.filtre = ''; P_.mois = null; P_.jour = null; aller(ecranPlanning); } else toast('Le PC doit être mis à jour (version 1.8.6 ou plus récente).', 3500); };

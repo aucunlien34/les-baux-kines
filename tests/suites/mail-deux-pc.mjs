@@ -83,7 +83,7 @@ v(/^KO E-mail non envoyé : l’ordinateur .* ne répond pas\.$/.test(await eb('
 v(recus.length === 1 && await eb("AG.envois.filter(e=>e.texte==='Essai deux').length") === 0, 'refus : rien n’est parti, rien de noté');
 
 // ---------- À l'heure des rappels : proposé sans rien toucher ----------
-await eb("(async()=>{S.data.settings.rappels={...rpReglages(),heure:'00:00'};await persist()})()");
+await eb("(async()=>{S.data.settings.rappels={...rpReglages(),heure:'00:00',delai:6};await persist()})()");
 const prevus = await eb("rpAEnvoyer('mail').filter(x=>!x.fait&&x.contact).length");
 v(prevus > 0 || prevus, `rappels par e-mail en attente (${prevus})`);
 v(await attendre(eb, question, 100) >= 0, 'heure des rappels : reprise proposée toute seule');

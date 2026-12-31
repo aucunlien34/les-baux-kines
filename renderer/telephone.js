@@ -117,7 +117,7 @@ async function etatMobile(d = {}) {
   const tel = telFiche(d.telephoneId);
   // Toutes les adresses où joindre un PC du cabinet (l'appli hébergée essaie chacune)
   const hotes = [...new Set([...(d.hotes || []), ...pcHotes()])];
-  return { hotes, tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
+  return { hotes, tel: tel ? { moi: tel.moi === undefined ? null : (telMoi(tel) || {}).id || '' } : null, identites: msgParticipants(), tailscale: await adresseTailscale(), relais: rlDomaine(), pcs, pc: (S.info && S.info.machine) || '', version: (S.info && S.info.version) || '', moi: S.data.settings.moi || '', contrats, domiciles, titulaires, resume, planning: planningMobile(), agenda };
 }
 
 // Planning des absences pour le téléphone (lecture seule) : de 3 mois en arrière à 18 mois en avant.
@@ -203,7 +203,20 @@ window.addEventListener('lbk:mobile:request', async (e) => {
 // --------------------------------------------------------------------
 function pousserTelephones() {
   if (!S.data) return;
+  rlAppliquer();
   api.mobileSetPhones((S.data.telephones || []).map(({ id, name, tokenHash, pairedAt }) => ({ id, name, tokenHash, pairedAt }))).catch(() => {});
+}
+
+// Accès hors du cabinet par un nom de domaine (option) : domaine et activation communs au cabinet, jeton du tunnel propre à chaque PC.
+// Le téléphone apprend le domaine au cabinet ; ce qui passe par le tunnel est chiffré entre lui et le PC (host/Relais.cs).
+const rlLire = (t) => { const d = String(t || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:?#].*$/, ''); return d.length < 100 && /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(d) ? d : ''; };
+const rlDomaine = () => (S.data.settings.relaisActif ? rlLire(S.data.settings.relaisDomaine) : '');
+let rlVu = '';
+function rlAppliquer() {
+  const actif = !!rlDomaine();
+  if (String(actif) === rlVu || (!actif && !rlVu)) return;
+  rlVu = String(actif);
+  api.relaisRegler(actif).catch(() => { rlVu = ''; });
 }
 
 // Démarrage : reprend les téléphones associés avant la version 1.7.1 (connus de ce PC seulement)
@@ -270,6 +283,7 @@ function telephoneSectionHTML() {
       <div class="ts-qr">
         ${[GUIDE_LIENS.tsIphone, GUIDE_LIENS.tsAndroid].map(({ nom, d: store, url }) => `<figure><div class="tel-qr">${qrTel(url)}</div><figcaption><b>${nom}</b><span class="muted small">Tailscale, ${store}</span></figcaption></figure>`).join('')}
       </div>
+      <details class="pm-plus" id="rlPlus" ${S.data.settings.relaisActif ? 'open' : ''}><summary>Sans Tailscale : votre nom de domaine <span class="tag grey">Option</span></summary><div id="rlBox"></div></details>
       <p class="hint" style="margin:10px 0 0">Pour qu’il réponde jour et nuit, cochez « Démarrer avec Windows » et « Empêcher la mise en veille » dans <button class="link-btn" data-pm-pc style="padding:0">Paramètres › Ce PC</button>.</p>
     </section>`;
 }
@@ -314,6 +328,58 @@ function bindTelephoneSection(main) {
   };
   renderTelephones();
   renderTailscale();
+  renderRelais();
+}
+
+// Réglage de l'accès par nom de domaine : le domaine et le tunnel sont créés par le cabinet chez Cloudflare
+async function renderRelais(verif) {
+  if (!$('#rlBox')) return;
+  const st = S.data.settings, saisi = $('#rlDom') ? $('#rlDom').value : st.relaisDomaine || '';
+  let e = {};
+  try { e = await api.relaisEtat(); } catch (x) { e = { erreur: x.message }; }
+  const box = $('#rlBox');
+  if (!box) return;
+  const actif = !!rlDomaine(), port = (e.adresse || '').replace('http://', '');
+  const [cl, txt] = !actif ? ['', '']
+    : verif && !verif.err ? ['ok-notice', `✓ Les téléphones joignent le cabinet par <b>${esc(rlDomaine())}</b>.`]
+    : verif ? ['warn', esc(verif.err)]
+    : e.relie ? ['ok-notice', '✓ Tunnel relié.']
+    : e.erreur ? ['warn', esc(e.erreur)]
+    : !e.installe ? ['warn', 'Programme du tunnel absent de ce PC.']
+    : !e.jeton ? ['warn', 'Jeton du tunnel à coller.'] : ['', 'Connexion du tunnel…'];
+  box.innerHTML = `<label class="field" style="margin-top:10px"><span>Domaine</span><input type="text" id="rlDom" value="${esc(saisi)}" placeholder="agenda.mon-cabinet.com" autocomplete="off" spellcheck="false"></label>
+    <label class="field" style="margin-top:10px"><span>Jeton du tunnel <span class="tag grey">Ce PC</span></span><input type="password" id="rlJeton" placeholder="${e.jeton ? 'Enregistré' : 'Commande donnée par Cloudflare'}" autocomplete="off"></label>
+    ${txt ? `<div class="notice ${cl}" id="rlEtat" style="margin-top:10px">${txt}</div>` : ''}
+    <div class="row" style="margin-top:10px">${actif ? '<button class="btn primary" data-rl-ok>Enregistrer</button><button class="btn" data-rl-verif>Vérifier</button><button class="btn danger" data-rl-non>Désactiver</button>' : '<button class="btn primary" data-rl-ok>Activer</button>'}</div>
+    <p class="small" style="margin:12px 0 0"><button class="btn sm" data-rl-tuto>Tutoriel pas à pas</button> <span class="muted">Service URL : <code class="tel-adresse">http://${esc(port)}</code>${e.installe ? ' · programme du tunnel ✓ installé' : ''}</span></p>
+    <p class="hint">Agenda et patients sont chiffrés entre le téléphone et ce PC : Cloudflare ne peut pas les lire. L’association d’un téléphone se fait toujours au cabinet. Autres PC : même jeton à coller sur chacun, pour que l’un prenne le relais de l’autre.</p>`;
+  $('[data-rl-tuto]', box).onclick = () => gdOuvrir('domaine');
+  $('[data-rl-ok]', box).onclick = async () => {
+    const d = rlLire($('#rlDom').value);
+    if (!d) return toast('Domaine incorrect. Exemple : agenda.mon-cabinet.com', 'err');
+    try { await api.relaisRegler(true, $('#rlJeton').value.trim()); } catch (x) { return toast(x.message, 'err'); }
+    rlVu = 'true';
+    $('#rlJeton').value = '';
+    st.relaisActif = '1'; st.relaisDomaine = d; $('#rlDom').value = d;
+    await persist();
+    renderRelais();
+    for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r, 2000)); if (!$('#rlBox') || $('#rlBox').contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return; let n = {}; try { n = await api.relaisEtat(); } catch {} if (n.relie || n.erreur) return renderRelais(); }
+  };
+  const vb = $('[data-rl-verif]', box);
+  if (vb) vb.onclick = async () => {
+    vb.disabled = true; vb.textContent = 'Vérification…';
+    let err = '';
+    try { err = await api.relaisVerifier(rlDomaine()); } catch (x) { err = x.message; }
+    renderRelais({ err });
+  };
+  const non = $('[data-rl-non]', box);
+  if (non) non.onclick = async () => {
+    if (!await ask({ title: 'Désactiver l’accès par votre domaine ?', message: 'Sur tous les PC du cabinet. Hors du cabinet, les téléphones passeront de nouveau par Tailscale.', ok: 'Désactiver' })) return;
+    st.relaisActif = '';
+    await api.relaisOublier(false).catch(() => {});
+    await persist();
+    renderRelais();
+  };
 }
 
 // État de Tailscale sur ce PC et marche à suivre

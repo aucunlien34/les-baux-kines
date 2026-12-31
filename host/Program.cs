@@ -332,6 +332,7 @@ namespace LesBauxKines
         {
             try { if (lan != null) lan.Stop(); } catch { }
             try { if (mdns != null) mdns.Stop(); } catch { }
+            try { if (relais != null) relais.Arreter(); } catch { }
             try { if (tray != null) { tray.Visible = false; tray.Dispose(); } } catch { }
             base.OnFormClosed(e);
         }
@@ -362,6 +363,7 @@ namespace LesBauxKines
             mobile.Emit = PostEvent;
             mobile.OnApi = (route, data) => AttendreInterface("mobile:request", new Dictionary<string, object> { { "route", route }, { "data", data } }, "Le PC n'a pas répondu à temps.");
             lan.Mobile = mobile;
+            relais = new Relais(mobile, lan.TcpPort + 2);
             mobile.PcAbsent = () => lan.UnAbsent;
             lan.Start();
             // Nom fixe « baux-kines.local » (en test : seulement si LBK_MDNS_NAME est indiqué)
@@ -374,6 +376,7 @@ namespace LesBauxKines
             }
         }
         MobileServer mobile;
+        Relais relais; // accès par un nom de domaine : ne démarre que si le cabinet a activé l'option
         // Version de l'appli Android SMS fournie avec ce PC (mobile/lbk-sms.json)
         string VersionAppliSms()
         {
@@ -565,6 +568,21 @@ namespace LesBauxKines
                     }
                 }
                 case "tailscale:etat": return await Task.Run(() => TailscaleEtat());
+                case "relais:etat": return relais.Etat(LireSecret("tunnel") != null);
+                case "relais:regler":
+                {
+                    bool actif = Str(args, "actif") == "1"; string saisi = Str(args, "jeton");
+                    if (!string.IsNullOrEmpty(saisi))
+                    {
+                        string j = Relais.LireJeton(saisi);
+                        if (j == null) throw new Exception("Jeton non reconnu : copiez la commande entière donnée par Cloudflare.");
+                        EcrireSecret("tunnel", j);
+                    }
+                    relais.Regler(actif, LireSecret("tunnel"));
+                    return relais.Etat(LireSecret("tunnel") != null);
+                }
+                case "relais:oublier": EcrireSecret("tunnel", ""); relais.Regler(Str(args, "actif") == "1", null); return true;
+                case "relais:verifier": { string dom = Str(args, "domaine"); return await Task.Run(() => Relais.Verifier(dom)); }
                 case "app:eveil": GarderEveille(args is bool && (bool)args); return true;
                 case "mail:send": { var am = args as Dictionary<string, object>; return await Task.Run(() => EnvoyerMail(am)); }
                 case "push:send": { string pu = Str(args, "url"), pc = Str(args, "corps"), pa = Str(args, "autorisation"); return await Task.Run(() => EnvoyerPush(pu, pc, pa)); }

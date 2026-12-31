@@ -178,7 +178,11 @@ namespace LesBauxKines
         MobilePhone Reconnaitre(Dictionary<string, string> hdr)
         {
             string tok;
-            if (!hdr.TryGetValue("X-LBK-Token", out tok) || string.IsNullOrEmpty(tok)) return null;
+            return hdr.TryGetValue("X-LBK-Token", out tok) ? ParJeton(tok) : null;
+        }
+        MobilePhone ParJeton(string tok)
+        {
+            if (string.IsNullOrEmpty(tok)) return null;
             string h = Hash(tok);
             lock (gate) return phones.FirstOrDefault(p => p.TokenHash == h);
         }
@@ -204,6 +208,8 @@ namespace LesBauxKines
             var hdr = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var l in lignes.Skip(1)) { int i = l.IndexOf(':'); if (i > 0) hdr[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); }
             string chemin = Uri.UnescapeDataString(cible.Split('?')[0]);
+            // Tunnel branché par erreur sur ce port : rien ne sort en clair vers Internet (Relais.cs a son propre port)
+            if (hdr.ContainsKey("Cf-Ray") || hdr.ContainsKey("Cf-Connecting-Ip")) { await Repondre(s, 403, "application/json", Err("Adresse du service à corriger dans le tunnel.")); return; }
 
             // Le jeton est vérifié avant de lire le contenu : un inconnu ne peut rien faire garder en mémoire
             MobilePhone tel = Reconnaitre(hdr);
@@ -265,6 +271,32 @@ namespace LesBauxKines
                         { "err", "Ce téléphone n'est pas (ou plus) associé à ce PC : refaites l'association depuis les Paramètres du PC." }, { "pcAbsent", PcAbsent != null && PcAbsent() } }));
                     return;
                 }
+                await Requete(s, methode, chemin, corps, tel);
+                return;
+            }
+            catch (Exception ex) { erreur = ex.Message; }
+            try { await Repondre(s, 500, "application/json", Err(erreur)); } catch { }
+        }
+
+        // Demande déchiffrée venue par le nom de domaine (Relais.cs) : mêmes réponses, sans l'association ni les fichiers
+        public HashSet<string> Empreintes() { lock (gate) return new HashSet<string>(phones.Select(p => p.TokenHash)); }
+        public async Task<KeyValuePair<int, byte[]>> ParRelais(string methode, string chemin, string jeton, byte[] corps)
+        {
+            var tel = ParJeton(jeton);
+            if (tel == null) return new KeyValuePair<int, byte[]>(401, Err("Ce téléphone n'est plus associé."));
+            if (chemin == "/api/bonjour") return new KeyValuePair<int, byte[]>(200, Json(new Dictionary<string, object> { { "lbk", true } }));
+            if (chemin != "/api/etat" && chemin != "/api/agenda" && chemin != "/api/scan") return new KeyValuePair<int, byte[]>(404, Err("Requête inconnue."));
+            var ms = new MemoryStream();
+            try { await Requete(ms, methode, chemin, corps, tel); }
+            catch (Exception ex) { return new KeyValuePair<int, byte[]>(500, Err(ex.Message)); }
+            var b = ms.ToArray();
+            int i = 0; while (!(b[i] == 13 && b[i + 1] == 10 && b[i + 2] == 13 && b[i + 3] == 10)) i++;
+            return new KeyValuePair<int, byte[]>(int.Parse(Encoding.ASCII.GetString(b, 9, 3)), b.Skip(i + 4).ToArray());
+        }
+
+        // Demande d'un téléphone associé
+        async Task Requete(Stream s, string methode, string chemin, byte[] corps, MobilePhone tel)
+        {
                 tel.LastSeen = DateTime.Now.ToString("s");
                 if (OnApi == null) { await Repondre(s, 503, "application/json", Err("Application PC pas encore prête.")); return; }
 
@@ -329,10 +361,6 @@ namespace LesBauxKines
                     return;
                 }
                 await Repondre(s, 404, "application/json", Err("Requête inconnue."));
-                return;
-            }
-            catch (Exception ex) { erreur = ex.Message; }
-            try { await Repondre(s, 500, "application/json", Err(erreur)); } catch { }
         }
 
         byte[] Json(object o) { return Encoding.UTF8.GetBytes(json.Serialize(o)); }
@@ -359,7 +387,7 @@ namespace LesBauxKines
 
         // Appli mobile hébergée sur GitHub Pages : seul site autorisé à appeler ce PC (le jeton du téléphone reste exigé)
         const string Site = "https://aucunlien34.github.io";
-        static async Task Repondre(Stream s, int status, string type, byte[] body)
+        internal static async Task Repondre(Stream s, int status, string type, byte[] body)
         {
             string txt = status == 200 ? "OK" : status == 204 ? "No Content" : status == 401 ? "Unauthorized" : status == 403 ? "Forbidden" : status == 404 ? "Not Found" : status == 413 ? "Payload Too Large" : "Error";
             var h = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + " " + txt + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length +
