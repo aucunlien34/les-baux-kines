@@ -785,6 +785,9 @@ function agProchain(pId) {
 // Écran Agenda
 // ====================================================================
 // Mode sombre : réglage propre à ce PC, pour tout le logiciel (Paramètres › Ce PC)
+// Ambiance de couleurs, propre à ce PC elle aussi (ambiances.css)
+const AMBIANCES = [['provence', 'Provence', '#b4532f', '#66752f', '#fbf5ec'], ['lagon', 'Bleu-vert', '#2c7a78', '#b8673d', '#faf5ee'], ['lavande', 'Lavande et miel', '#6f5a9c', '#9a6a0c', '#fbf7f4']];
+const agAmbiance = () => { let a = ''; try { a = localStorage.getItem('lbk-ambiance'); } catch {} return AMBIANCES.some((x) => x[0] === a) ? a : AMBIANCES[0][0]; };
 const agSombre = () => { try { return localStorage.getItem('lbk-sombre') === '1'; } catch { return false; } };
 const agBtnSombre = () => { const s = agSombre(), t = s ? 'Revenir au mode clair' : 'Mode sombre'; return `<button class="icon-btn ag-ico" data-sombre title="${t}" aria-label="${t}">${ico(s ? 'soleil' : 'lune', 18)}</button>`; };
 document.addEventListener('click', (e) => {

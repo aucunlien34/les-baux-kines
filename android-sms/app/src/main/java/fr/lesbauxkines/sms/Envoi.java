@@ -140,7 +140,7 @@ final class Envoi {
             // Accusé de réception demandé sur la dernière partie seulement
             if (p == nb - 1) {
                 Intent ar = new Intent(c, DeliveryReceiver.class).setAction("fr.lesbauxkines.sms.RECU." + essai)
-                        .putExtra("id", id).putExtra("cle", cle).putExtra("patient", patient).putExtra("place", Sim.place(c, sim));
+                        .putExtra("id", id).putExtra("cle", cle).putExtra("patient", patient).putExtra("place", Sim.place(c, sim)).putExtra("essai", essai);
                 // Pas « ONE_SHOT » : téléphone éteint, le réseau envoie « en attente » puis « remis »
                 accuses.add(PendingIntent.getBroadcast(c, 0, ar, PendingIntent.FLAG_MUTABLE));
             } else accuses.add(null);
@@ -212,7 +212,7 @@ final class Envoi {
             java.util.List<Sim.Carte> sims = Sim.bonnes(c);
             StringBuilder noms = new StringBuilder();
             for (Sim.Carte s : sims) noms.append(noms.length() > 0 ? ", " : "").append(s.nom.isEmpty() ? s.libelle() : s.nom);
-            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)).put("sims", Math.max(1, sims.size())).put("simNoms", noms.toString()).put("cartes", Sim.cartes(c)));
+            JSONObject r = Api.agenda(c, new JSONObject().put("action", "rappelsSms").put("version", Maj.nomLocal(c)).put("sims", Math.max(1, sims.size())).put("simNoms", noms.toString()).put("cartes", Sim.cartes(c)).put("contacts", Envois.pourPc(c)));
             Api.apprendre(c, r.optString("adresses"));
             Config.setEtat(c, "contact", Config.maintenant());
             Config.setEtat(c, "erreur", "");
@@ -234,6 +234,7 @@ final class Envoi {
                 try { Thread.sleep(700); } catch (InterruptedException ignore) { }
             }
             enregistrerFile(c, l, partis);
+            if (!reste) Sauvegarde.verifier(c, false, null);
             // Mise à jour proposée par le PC (installée seule si possible, jamais en plein envoi)
             if (!reste) Maj.verifier(c, true);
             String prochain = r.optString("prochain");

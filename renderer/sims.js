@@ -38,7 +38,7 @@ function rpSimDe(tel, changees = rpSimsChangees(), cartes = rpCartes()) {
   return ok.some((x) => x.p === voulue) ? voulue : ok[rang % ok.length].p;
 }
 // ---------------- Contacts de chaque SIM ----------------
-// Numéros différents à qui chaque SIM a écrit ce mois-ci : SIM → ensemble de numéros (SMS partis des Baux Kinés seulement)
+// Numéros différents à qui chaque SIM a écrit ce mois-ci : SIM → ensemble de numéros (SMS partis des Baux Kinés seulement ; toutes applis : csContacts, contacts-sim.js)
 function rpContacts() {
   const m = new Map(rpCartes().map((c) => [c.p, new Set()])), auj = D.today();
   const voir = (x) => {
@@ -59,7 +59,7 @@ function rpRepartir(tels, changees, cartes) {
   for (const tel of tels) {
     const n = rpMobileNum(tel);
     if (!n || changees.has(n) || (ecrits || (ecrits = rpEcrits())).has(n)) continue;
-    if (!nb) { const c = rpContacts(); nb = new Map(ok.map((x) => [x.p, (c.get(x.p) || new Set()).size])); }
+    if (!nb) { const c = csContacts(); nb = new Map(ok.map((x) => [x.p, c.get(x.p) || 0])); }
     const sienne = rpSimDe(n, changees, cartes), p = ok.map((x) => x.p).sort((a, b) => nb.get(a) - nb.get(b) || (b === sienne) - (a === sienne) || a - b)[0];
     changees.set(n, p); nb.set(p, nb.get(p) + 1);
   }
@@ -81,7 +81,7 @@ function rpRetenirSim(r, sim) {
   for (const x of new Set([p, ...rpDuNumero(n)])) if (!x.smsSim) { x.smsSim = sim; x.maj = agNow(); }
 }
 // SIM qui approchent de la limite : [{ sim, n }]
-const rpCtHauts = () => [...rpContacts()].map(([sim, s]) => ({ sim, n: s.size })).filter((x) => x.n >= RP_CT_ALERTE).sort((a, b) => a.sim - b.sim);
+const rpCtHauts = () => [...csContacts()].map(([sim, n]) => ({ sim, n })).filter((x) => x.n >= RP_CT_ALERTE).sort((a, b) => a.sim - b.sim);
 // Une notification par SIM et par mois au passage du seuil, sur le PC relié au téléphone
 const RP_CT_VU = 'lbk-sms-contacts';
 function rpCtNotifs() {
@@ -123,11 +123,11 @@ function rpParSim() {
 }
 // Compteur discret, dans le titre de la fenêtre Rappels
 function rpSimsTitre(el) {
-  const h = $('header h2', el), l = rpParSim(), ct = rpContacts(), nb = (s) => (ct.get(s) || new Set()).size;
+  const h = $('header h2', el), l = rpParSim(), ct = csContacts(), nb = (s) => ct.get(s) || 0;
   if (!h) return;
   let s = $('.rp-sims', el);
   if (!s) h.after(s = Object.assign(document.createElement('span'), { className: 'rp-sims' }));
-  s.innerHTML = l.length ? '<span class="muted small">SMS aujourd’hui</span>' + l.map((x) => `<span title="${esc(`${rpNomSim(x.sim) || 'SIM ' + x.sim}\nAujourd’hui : ${x.rappels} rappel${x.rappels > 1 ? 's' : ''}, ${x.jour - x.rappels} autre${x.jour - x.rappels > 1 ? 's' : ''} SMS\nEn ${rpMois()} : ${x.mois} SMS, ${nb(x.sim)} contacts différents (limite conseillée : ${RP_CT_MAX})`)}"><span class="rp-sim">${x.sim}</span><b>${x.jour}</b><span class="rp-ct ${nb(x.sim) >= RP_CT_ALERTE ? 'haut' : 'muted'}">${nb(x.sim)} contact${nb(x.sim) > 1 ? 's' : ''}</span></span>`).join('') + `<span class="muted small">en ${rpMois()}</span>` : '';
+  s.innerHTML = l.length ? '<span class="muted small">SMS aujourd’hui</span>' + l.map((x) => `<button type="button" data-contacts-sim title="${esc(`${rpNomSim(x.sim) || 'SIM ' + x.sim}\nAujourd’hui : ${x.rappels} rappel${x.rappels > 1 ? 's' : ''}, ${x.jour - x.rappels} autre${x.jour - x.rappels > 1 ? 's' : ''} SMS\nEn ${rpMois()} : ${x.mois} SMS, ${nb(x.sim)} contacts différents (limite conseillée : ${RP_CT_MAX})`)}"><span class="rp-sim">${x.sim}</span><b>${x.jour}</b><span class="rp-ct ${nb(x.sim) >= RP_CT_ALERTE ? 'haut' : 'muted'}">${nb(x.sim)} contact${nb(x.sim) > 1 ? 's' : ''}</span></button>`).join('') + `<span class="muted small">en ${rpMois()}</span>` : '';
 }
 
 // ---------------- Limite glissante ----------------

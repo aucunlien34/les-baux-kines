@@ -4,7 +4,7 @@
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <uses-permission android:name="android.permission.SEND_SMS" />
-    <!-- Ni lecture ni réception de SMS : Play Protect bloque l'installation d'une appli qui les demande. L'effacement s'en passe (Nettoyage). -->
+    <!-- Ni lecture ni réception de SMS : Play Protect bloque l'installation d'une appli qui les demande. L'effacement s'en passe (Nettoyage), le comptage aussi (Sauvegarde). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+
+    <!-- Appli de sauvegarde des SMS, à ouvrir depuis les réglages (comptage) -->
+    <queries><package android:name="com.riteshsahu.SMSBackupRestore" /></queries>
 
     <application
         android:label="LBK Rappels SMS"
@@ -49,6 +52,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".HistoriqueActivity" android:exported="false" />
+        <activity android:name=".ReglagesActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AlerteActivity" android:exported="false" android:launchMode="singleInstance" android:excludeFromRecents="true" android:taskAffinity="" />
 
         <activity android:name=".NettoyageActivity" android:exported="false" android:launchMode="singleTask" />

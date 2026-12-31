@@ -1,5 +1,17 @@
 # Nouveautés
 
+## 2.38.0
+
+**Trois ambiances de couleurs**, au choix : Provence, Bleu-vert, Lavande et miel
+- Sur PC : **Paramètres › Ce PC**. Sur l’application mobile : **Couleurs**, sur l’accueil. Sur le Tel SMS : **Réglages**. Le planning garde son fond gris.
+
+**Contacts par SIM, toutes applications confondues** (Tel SMS 1.15)
+- Le Tel SMS compte les numéros différents contactés par chaque SIM dans le mois, à partir des sauvegardes de l’appli gratuite « SMS Backup & Restore » : **Réglages › Comptage des contacts**.
+- Détail par jour et date du 250e contact, sur le téléphone et sur le PC (clic sur le compteur des rappels). Seuls des totaux sont transmis au PC.
+
+**Tel SMS réorganisé**
+- Accueil allégé ; historique à part, jour par jour, avec le nom des patients connus du logiciel.
+
 ## 2.37.0
 
 **Notes du patient**, sur PC et sur téléphone

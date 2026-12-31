@@ -1,0 +1,51 @@
+/* Les Baux Kinés — trois ambiances de couleurs, au choix sur chaque PC (Paramètres › Ce PC). Mêmes teintes que l'appli mobile et le Tel SMS.
+   Mode clair : toutes les couleurs. Mode sombre : fonds inchangés, seules les couleurs d'accent suivent l'ambiance. */
+body { --terre-ink: #7d3f1d; --plein: var(--accent); --plein-2: var(--accent-2); --plein-h: var(--accent-2); --radius: 16px; }
+body.sombre { --terre-ink: #f3bd9d; }
+body[data-ambiance=provence]:not(.sombre) { --bg: #fbf5ec; --surface: #fffdf9; --surface-2: #fdf8f0; --line: #eadccb; --ink: #33271f; --ink-2: #74624f; --accent: #b4532f; --accent-2: #8e3e20; --accent-soft: #f8e4d8; --terre: #66752f; --terre-soft: #eef0d9; --terre-ink: #465120; --gris: #f2e8da; --occupe: #e3e6c6;
+}
+body[data-ambiance=lagon]:not(.sombre) { --bg: #faf5ee; --surface: #fffefb; --surface-2: #fcf8f2; --line: #e8dfd2; --ink: #2f2a26; --ink-2: #6d6359; --accent: #2c7a78; --accent-2: #1f5f5d; --accent-soft: #dfefec; --terre: #b8673d; --terre-soft: #fbe9d9; --gris: #f1eae0;
+}
+body[data-ambiance=lavande]:not(.sombre) { --bg: #fbf7f4; --surface: #fffefe; --surface-2: #faf6f8; --line: #e6dde6; --ink: #2e2735; --ink-2: #6c6174; --accent: #6f5a9c; --accent-2: #55427f; --accent-soft: #ece6f5; --terre: #9a6a0c; --terre-soft: #fbefd2; --terre-ink: #6b4804; --gris: #f0e9ef; --occupe: #f3e2b8;
+}
+body.sombre[data-ambiance=provence] { --accent: #f0a27f; --accent-2: #f7c2a8; --accent-soft: #46291c; --plein: #a84c2a; --plein-2: #7d361b; --plein-h: #bf5c37; --terre: #bcc985; --terre-soft: #343a1f; --terre-ink: #d5dfa8; }
+body.sombre[data-ambiance=lagon] { --plein: #2c7579; --plein-2: #24585b; --plein-h: #36898d; }
+body.sombre[data-ambiance=lavande] { --accent: #bda9e6; --accent-2: #d4c6f2; --accent-soft: #352c49; --plein: #6f5a9c; --plein-2: #4d3b73; --plein-h: #806bb0; --terre: #e5b65c; --terre-soft: #40331c; --terre-ink: #f0cf94; }
+/* Agenda : fonds gris de styles.css dans les trois ambiances (le marron avait été écarté) */
+
+body { font-variant-numeric: lining-nums; } /* Georgia : chiffres tous à la même hauteur */
+
+/* ---------- Formes plus douces ---------- */
+.topbar { border-bottom: 0; box-shadow: 0 1px 0 var(--line), 0 6px 20px rgba(80, 50, 20, .05); position: relative; z-index: 2; }
+.brand-mark { border-radius: 12px; background: linear-gradient(140deg, var(--plein), var(--plein-2)); }
+.btn { border-radius: 11px; }
+.btn.primary { box-shadow: 0 2px 6px color-mix(in srgb, var(--plein) 28%, transparent); }
+.btn:hover:not(.primary):not(.danger):not(:disabled) { background: var(--accent-soft); }
+.icon-btn { border-radius: 10px; }
+.modal { border-radius: 20px; }
+.modal > header h2 { font-family: Georgia, serif; font-size: 18px; }
+.hero { align-items: center; padding: 22px 26px; border-radius: 22px; background: linear-gradient(115deg, var(--accent-soft), var(--terre-soft)); }
+.hero h1 { font-size: 30px; }
+.hero .stat { border: 0; border-radius: 14px; background: color-mix(in srgb, var(--surface) 78%, transparent); }
+.hero .stat b { color: var(--accent); font-family: Georgia, serif; font-size: 23px; }
+.section-title { text-transform: none; letter-spacing: 0; font-family: Georgia, serif; font-size: 17px; color: var(--ink); }
+.tile { border-radius: 20px; }
+.tile .ti { width: 48px; height: 48px; border-radius: 50%; }
+.tile:nth-child(even):not(.primary):not(.soon) .ti { background: var(--terre-soft); color: var(--terre); }
+.tile:hover { box-shadow: 0 10px 26px rgba(80, 50, 20, .12); }
+
+/* Choix de l'ambiance */
+.amb { display: flex; flex-wrap: wrap; gap: 10px; margin: 2px 0 14px; }
+.amb button { display: flex; align-items: center; gap: 5px; padding: 10px 16px 10px 12px; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); cursor: pointer; font-weight: 600; }
+.amb button:hover, .amb button.on { border-color: var(--accent); }
+.amb button.on { background: var(--accent-soft); }
+.amb i { width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .12); }
+.amb i:nth-of-type(3) { margin-right: 6px; }
+
+/* Contacts par SIM (contacts-sim.js) */
+.cs-sims { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; align-items: start; }
+.cs-n { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; } .cs-n b { margin-left: auto; font: 700 24px Georgia, serif; color: var(--accent); } .cs-n b.haut { color: var(--danger); }
+.cs-barre { height: 8px; border-radius: 99px; background: var(--gris); overflow: hidden; } .cs-barre i { display: block; height: 100%; border-radius: 99px; background: var(--accent); } .cs-barre i.haut { background: var(--danger); }
+.cs-t { width: 100%; margin-top: 10px; border-collapse: collapse; font-variant-numeric: tabular-nums; } .cs-t th { font-size: 12px; color: var(--ink-2); font-weight: 600; } .cs-t th, .cs-t td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); } .cs-t :is(th, td):first-child { text-align: left; }
+.cs-t tr.plein td { background: var(--warn-soft); }
+.rp-sims > button { display: inline-flex; align-items: center; padding: 3px 8px; border: 0; border-radius: 9px; background: none; cursor: pointer; } .rp-sims > button:hover { background: var(--accent-soft); }

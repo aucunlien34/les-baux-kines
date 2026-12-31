@@ -13,7 +13,7 @@ function spcNoter(id, r) {
   const t = pcConnus();
   t[id] = { hotes: [], ...(t[id] || {}), sms: r.sms || null, le: Date.now() };
   localStorage.setItem(PC_CLE, JSON.stringify(t));
-  if (!RPX.reliee && r.sms && r.sms.reliee && r.sms.sims) { rpNoterSims(r.sms.sims); rpNoterCartes(r.sms.cartes); }
+  if (!RPX.reliee && r.sms && r.sms.reliee && r.sms.sims) { rpNoterSims(r.sms.sims); rpNoterCartes(r.sms.cartes); csNoter(r.sms.contacts); }
   nsFusionner(r.nettoyage);
 }
 async function spcActualiser() {

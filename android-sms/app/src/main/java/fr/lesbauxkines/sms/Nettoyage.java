@@ -68,7 +68,9 @@ final class Nettoyage {
 
     private static final String OU = Telephony.Sms.CREATOR + "=? AND " + Telephony.Sms.DATE + "<? AND " + Telephony.Sms.TYPE + " IN (" + Telephony.Sms.MESSAGE_TYPE_SENT + "," + Telephony.Sms.MESSAGE_TYPE_FAILED + ")";
     static int effacer(Context c, long avant) {
-        return c.getContentResolver().delete(Telephony.Sms.CONTENT_URI, OU, new String[]{c.getPackageName(), String.valueOf(avant)});
+        int n = c.getContentResolver().delete(Telephony.Sms.CONTENT_URI, OU, new String[]{c.getPackageName(), String.valueOf(avant)});
+        if (n > 0) Envois.de(c).effaces(avant);
+        return n;
     }
 
     static void notifier(Context c, int id, String titre, String texte, Intent i) {

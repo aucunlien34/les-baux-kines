@@ -264,6 +264,12 @@ function proposerBio() {
   $('#vNon').onclick = ouvrirVerrou;
   $('#vOui').onclick = async () => { try { await bioActiver(); ouvrirVerrou(); } catch { $('.v-msg', v).textContent = 'Empreinte non activée.'; } };
 }
+// Ambiance de couleurs, propre à ce téléphone (style.css)
+const AMBIANCES = [['provence', 'Provence', '#9c4122'], ['lagon', 'Bleu-vert', '#17605f'], ['lavande', 'Lavande et miel', '#584285']];
+function ambiance() { let a = ''; try { a = localStorage.getItem('lbk-ambiance'); } catch {} return AMBIANCES.find((x) => x[0] === a) || AMBIANCES[0]; }
+function peindre() { document.documentElement.dataset.ambiance = ambiance()[0]; document.querySelector('meta[name=theme-color]').content = ambiance()[2]; }
+peindre();
+function menuCouleurs() { feuilleMenu('Couleurs', AMBIANCES.map(([id, nom]) => [nom + (id === ambiance()[0] ? ' ✓' : ''), () => { try { localStorage.setItem('lbk-ambiance', id); } catch {} peindre(); accueil(); }])); }
 async function menuVerrou() {
   const p = lirePin() || {}, dispo = await bioDisponible();
   feuilleMenu('Verrouillage', [
@@ -548,7 +554,8 @@ function accueil() {
     <h2 class="acc-theme">Remplacements</h2><div class="tuiles">
     ${tuile('tPlan', 'absences', 'Absences', !e.planning ? 'PC à mettre à jour' : infoAbsences(e.planning))}
     ${tuile('tScan', 'contrat', 'Contrats signés', aSigner ? aSigner + ' en attente' : '')}</div>
-    <h2 class="acc-theme">Cabinet</h2><div class="tuiles">${tuile('tBureau', 'scan', 'Scanner vers le PC')}${pushPossible() ? tuile('tNotif', 'cloche', 'Notifications', pushActif() ? 'Changements du jour' : '<b class="rouge">À activer</b>') : ''}${tuile('tVerrou', 'verrou', 'Verrouillage')}</div>`;
+    <h2 class="acc-theme">Cabinet</h2><div class="tuiles">${tuile('tBureau', 'scan', 'Scanner vers le PC')}${pushPossible() ? tuile('tNotif', 'cloche', 'Notifications', pushActif() ? 'Changements du jour' : '<b class="rouge">À activer</b>') : ''}${tuile('tVerrou', 'verrou', 'Verrouillage')}${tuile('tCoul', 'palette', 'Couleurs', ambiance()[1])}</div>`;
+  $('#tCoul').onclick = menuCouleurs;
   $('#tVerrou').onclick = menuVerrou;
   if ($('#tNotif')) $('#tNotif').onclick = menuPush;
   if (pushPossible() && pushActif() && !S.pushVu) { S.pushVu = true; pushAbonner().catch(() => {}); }
@@ -1157,6 +1164,7 @@ const IC = {
   scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>',
   tel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3l1.5 5-2 1.5a12 12 0 0 0 6 6l1.5-2 5 1.5v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/></svg>',
   recherche: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/><path d="M10.5 7.5v3l2 1.5"/></svg>',
+  palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.9 2-1.9 0-1.500-1.300-1.700-1.300-2.900 0-.9.7-1.500 1.700-1.500H17a4 4 0 0 0 4-4C21 6.400 17 3 12 3z"/><circle cx="7.500" cy="11.500" r="1"/><circle cx="10.500" cy="7.500" r="1"/><circle cx="15" cy="7.800" r="1"/></svg>',
   cloche: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>',
 
   plus3: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5h.01M12 12h.01M12 19h.01"/></svg>',

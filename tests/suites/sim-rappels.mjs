@@ -12,10 +12,10 @@ AG.envois=[{id:'e1',type:'sms',genre:'libre',patientId:AG.patients[7].id,tel:AG.
 rpNoterCartes([{p:1,nom:'Opérateur A',ok:true},{p:2,nom:'Opérateur B',ok:true}]);agIndex();await persist();await agEnregistrer();go('agenda')})()`); await sleep(500);
 await ok("JSON.stringify(rpParSim())===JSON.stringify([{sim:1,jour:1,rappels:1,mois:1+(duMois(5)?1:0)},{sim:2,jour:3,rappels:2,mois:3}])||JSON.stringify(rpParSim())", 'compte par SIM : aujourd’hui, rappels, mois en cours');
 await ev("ouvrirRappels('liste')"); await sleep(700); await shot('01-liste');
-const compteur = "$$('.rp-sims > span[title]').map(s=>s.innerText.replace(/\\s+/g,' ').trim()).join('|')";
+const compteur = "$$('.rp-sims > button[title]').map(s=>s.innerText.replace(/\\s+/g,' ').trim()).join('|')";
 await ok(`/^1 ?1 ?[12] contacts?\\|2 ?3 ?3 contacts$/.test(${compteur})||${compteur}`, 'compteur discret en haut de la fenêtre');
 await ok("(()=>{const a=$('.rp-sims').getBoundingClientRect(),h=$('.rp-sims').closest('header').getBoundingClientRect(),t=$('.rp-sims').closest('header').querySelector('h2').getBoundingClientRect();return a.top>=h.top-1&&a.bottom<=h.bottom+1&&a.left>=t.left&&a.right<=h.right||JSON.stringify([a,h,t])})()", 'sur la ligne du titre');
-await ok("/2 rappels, 1 autre SMS/.test($$('.rp-sims > span[title]')[1].title)&&new RegExp('En '+rpMois()+' : 3 SMS, 3 contacts').test($$('.rp-sims > span[title]')[1].title)&&/Opérateur B/.test($$('.rp-sims > span[title]')[1].title)", 'détail au survol');
+await ok("/2 rappels, 1 autre SMS/.test($$('.rp-sims > button[title]')[1].title)&&new RegExp('En '+rpMois()+' : 3 SMS, 3 contacts').test($$('.rp-sims > button[title]')[1].title)&&/Opérateur B/.test($$('.rp-sims > button[title]')[1].title)", 'détail au survol');
 await ev("ouvrirRappels('historique')"); await sleep(700); await ev("$$('.rp-l').forEach(l=>l.hidden=false)"); await shot('02-archive'); await sansDebord('archive');
 await ok("$$('.rp-histo .rp-sim').map(x=>x.textContent).sort().join()==='1,1,2,2,2'||$$('.rp-histo .rp-sim').map(x=>x.textContent).join()", 'archive : numéro de la SIM sur chaque SMS parti, rien si elle est inconnue');
 await ok("(()=>{const r=rappelsMobile({action:'rappelsHistorique'}).liste.map(x=>x.sim||0).sort().join();return /^0,1,1,2,2,2$/.test(r)||r})()", 'transmis à l’application mobile');

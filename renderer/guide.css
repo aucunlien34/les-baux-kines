@@ -12,14 +12,14 @@
 .gd-tel p, .gd-pc p { margin: 0; line-height: 1.35; font-size: 12.5px; color: #4c5257; overflow-wrap: anywhere; }
 .gd-h { font-size: 14px; }
 .gd-b { display: block; padding: 8px 10px; border: 1px solid #b9c0c5; border-radius: 9px; text-align: center; background: #fff; font-weight: 600; }
-.gd-b.plein { background: #2f6f73; border-color: #2f6f73; color: #fff; }
+.gd-b.plein { background: var(--plein, #2f6f73); border-color: var(--plein, #2f6f73); color: #fff; }
 .gd-lien { color: #1259a8; text-decoration: underline; font-weight: 600; align-self: flex-start; overflow-wrap: anywhere; }
 .gd-lig { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid #dde2e5; border-radius: 7px; background: #fff; }
 .gd-sw { flex: none; width: 30px; height: 16px; border-radius: 9px; background: #b9c0c5; position: relative; }
 .gd-sw::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: #fff; top: 2px; left: 2px; }
-.gd-sw.on { background: #2f6f73; } .gd-sw.on::after { left: 16px; }
+.gd-sw.on { background: var(--plein, #2f6f73); } .gd-sw.on::after { left: 16px; }
 .gd-ch { display: flex; gap: 7px; align-items: flex-start; }
-.gd-ch i { flex: none; width: 15px; height: 15px; border-radius: 3px; background: #2f6f73; color: #fff; font: 700 11px/15px 'Segoe UI', sans-serif; text-align: center; }
+.gd-ch i { flex: none; width: 15px; height: 15px; border-radius: 3px; background: var(--plein, #2f6f73); color: #fff; font: 700 11px/15px 'Segoe UI', sans-serif; text-align: center; }
 .gd-champ { padding: 7px 9px; border: 1px solid #8f989e; border-radius: 6px; background: #fff; font-size: 11.5px; overflow-wrap: anywhere; }
 .gd-droite { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
 .gd-note { padding: 8px 9px; border-radius: 7px; background: #e7f0f0; }
@@ -46,7 +46,7 @@
 .gd-panneau.large { width: 400px; }
 .gd-panneau header { display: flex; align-items: center; gap: 8px; padding: 9px 8px 9px 12px; }
 .gd-panneau header b { flex: 1; min-width: 0; font-size: 13px; }
-.gd-ou { flex: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: #2f6f73; color: #fff; }
+.gd-ou { flex: none; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 700; background: var(--plein, #2f6f73); color: #fff; }
 .gd-ou.tel { background: #a44d12; }
 .gd-barre { height: 4px; background: var(--line); } .gd-barre i { display: block; height: 100%; background: var(--accent); }
 .gd-corps { overflow-y: auto; padding: 12px 14px; }

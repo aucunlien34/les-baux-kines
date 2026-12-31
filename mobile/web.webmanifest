@@ -7,7 +7,7 @@
   "description": "Agenda, patients et contrats du cabinet",
   "display": "standalone",
   "background_color": "#f6f3ee",
-  "theme_color": "#17555a",
+  "theme_color": "#9c4122",
   "lang": "fr",
   "icons": [
     {

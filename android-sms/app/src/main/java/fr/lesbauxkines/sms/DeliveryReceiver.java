@@ -34,6 +34,7 @@ public class DeliveryReceiver extends BroadcastReceiver {
             return;
         }
         else etat = "nonrecu";
+        Envois.de(c).remise(i.getStringExtra("essai"), etat.equals("recu"));
         try {
             JSONObject corps = new JSONObject().put("action", "rappelSmsStatut").put("id", id).put("statut", etat).put("sim", i.getIntExtra("place", 0)).put("cle", i.getStringExtra("cle") == null ? "" : i.getStringExtra("cle"));
             if (etat.equals("nonrecu")) corps.put("erreur", "non remis au téléphone du patient (code " + statut + ")");

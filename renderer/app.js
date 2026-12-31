@@ -313,6 +313,7 @@ function render() {
   S.aRendre = false;
   const v = VIEWS[S.view] || VIEWS.home;
   document.body.classList.toggle('sombre', agSombre());
+  document.body.dataset.ambiance = agAmbiance();
   document.body.classList.toggle('aides', aidesVisibles());
   $('#crumbs').innerHTML = S.view === 'home' ? '' : `<span>›</span><b>${esc(v.titre)}</b>`;
   // Navigation rapide en haut à droite : bouton de l'écran courant en surbrillance
@@ -2082,7 +2083,7 @@ const PARAM_CATS = [
   { id: 'contrats', titre: 'Contrats', desc: 'Valeurs par défaut, dossiers', icon: 'doc' },
   { id: 'telephones', titre: 'Téléphones', desc: 'Appli mobile, accès à distance', icon: 'phone' },
   { id: 'synchro', titre: 'Synchronisation', desc: 'Les PC du cabinet', icon: 'transfert' },
-  { id: 'pc', titre: 'Ce PC', desc: 'Mode sombre, démarrage, veille', icon: 'ecran' },
+  { id: 'pc', titre: 'Ce PC', desc: 'Couleurs, démarrage, veille', icon: 'ecran' },
   { id: 'sauvegardes', titre: 'Sauvegardes', desc: 'Automatiques, export', icon: 'history' },
   { id: 'maj', titre: 'Mises à jour', desc: 'Version installée', icon: 'refresh' },
   { id: 'aide', titre: 'Aide et tutoriels', desc: 'Manuels, installation pas à pas', icon: 'aide' },
@@ -2148,6 +2149,7 @@ function renderParametres(main) {
     synchro: syncSectionHTML(w),
     pc: `
       <section class="card"><h3>Affichage</h3>
+        <div class="amb" role="group" aria-label="Ambiance">${AMBIANCES.map(([id, nom, ...c]) => `<button type="button" data-amb="${id}" class="${id === agAmbiance() ? 'on' : ''}" aria-pressed="${id === agAmbiance()}">${c.map((x) => `<i style="background:${x}"></i>`).join('')}${nom}</button>`).join('')}</div>
         ${coche('pcSombre', agSombre(), 'Mode sombre')}
         ${coche('pcAides', aidesVisibles(), 'Afficher les textes d’aide')}
       </section>
@@ -2212,6 +2214,7 @@ function renderParametres(main) {
   montrer(cat);
   $$('[data-pm-agenda]', main).forEach((b) => b.onclick = () => ouvrirReglagesAgenda(b.dataset.pmAgenda));
   const reglagePC = (id, cle) => { $(id, main).onchange = (e) => { try { localStorage.setItem(cle, e.target.checked ? '1' : '0'); } catch {} document.body.classList.toggle('sombre', agSombre()); document.body.classList.toggle('aides', aidesVisibles()); }; };
+  $$('[data-amb]', main).forEach((b) => b.onclick = () => { try { localStorage.setItem('lbk-ambiance', b.dataset.amb); } catch {} document.body.dataset.ambiance = agAmbiance(); $$('[data-amb]', main).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
   reglagePC('#pcSombre', 'lbk-sombre'); reglagePC('#pcAides', 'lbk-aides');
   $('[data-pm-import]', main).onclick = () => ouvrirImportAgenda();
   $('[data-pm-rappels]', main).onclick = () => ouvrirRappels('reglages');

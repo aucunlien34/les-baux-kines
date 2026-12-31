@@ -397,7 +397,7 @@ function rpAilleurs() {
 }
 const rpReliee = () => RPX.reliee || !!rpAilleurs();
 // age : ancienneté du dernier contact, juste même si les horloges des deux PC diffèrent
-const rpEtatPartage = () => (RPX.smsApp ? { reliee: rpAppliRepond0(), vu: RPX.smsApp.vu, age: Date.now() - Date.parse(RPX.smsApp.vu), version: RPX.smsApp.version, sims: RPX.smsApp.sims, cartes: RPX.smsApp.cartes } : null);
+const rpEtatPartage = () => (RPX.smsApp ? { reliee: rpAppliRepond0(), vu: RPX.smsApp.vu, age: Date.now() - Date.parse(RPX.smsApp.vu), version: RPX.smsApp.version, sims: RPX.smsApp.sims, cartes: RPX.smsApp.cartes, contacts: csComptes() } : null);
 const rpAppliRepond0 = () => !!RPX.smsApp && (RPX.reliee || Date.now() - Date.parse(RPX.smsApp.vu) < 6 * 60000);
 
 const rpTestDemande = () => (RPX.test && !RPX.test.fait && !RPX.test.fini && Date.now() - RPX.test.le < 30000 ? RPX.test.id : '');
@@ -549,7 +549,7 @@ function rappelsMobile(d) {
   if (d.action === 'rappelsSms') {
     const avant = RPX.smsApp ? Date.parse(RPX.smsApp.vu) : Date.now();
     if (d.client === 'android') telNoterSms(d);
-    if (d.client === 'android') { localStorage.setItem(RP_PC, String(Date.now())); rpNoterSims(d.sims); rpNoterCartes(d.cartes); }
+    if (d.client === 'android') { localStorage.setItem(RP_PC, String(Date.now())); rpNoterSims(d.sims); rpNoterCartes(d.cartes); csNoter(d.contacts); }
     if (d.client === 'android' && (!RPX.smsApp || Date.now() - Date.parse(RPX.smsApp.vu) > 10 * 60000 || rpAilleurs())) setTimeout(planSync, 0); // l'autre PC sait que le téléphone est ici
     const pcAdresses = [...new Set([...String(d.pcAdresses || '').split(','), ...pcHotes()])].filter(Boolean).join(',');
     if (d.client === 'android') RPX.smsApp = { vu: agNow(), telephone: d.telephone || '', version: String(d.version || ''), sims: rpSims(), cartes: rpCartes() };
@@ -565,6 +565,7 @@ function rappelsMobile(d) {
     return { actif: true, nettoyage: d.client === 'android' ? nsPourAppli() : null, test: d.client === 'android' ? rpTestDemande() : '', prochain: [d.client === 'android' ? suite : '', pk.prochain].filter(Boolean).sort()[0] || '', nbPaquets: pk.nbPaquets, aEnvoyer: d.client === 'android' ? plan.size - tot.length : plan.size, compteur: rpCompteur(), limite: rpMax(), adresses: pcAdresses, ...(d.client === 'android' ? {} : { remises: rmPourMobile() }),
       liste: demandes.concat(pk.items.filter((x) => !x.avec).map((x) => ({ id: x.r.id, cle: rpCleSms(x), date: x.r.date, jour: D.dayShort(x.r.date), heure: x.r.heure, patient: [...new Set(rpGroupeDe(x).map((y) => agNomPatient(y.p)))].join(', '), tel: x.contact, kine: [...new Set(rpGroupeDe(x).map((y) => nomCourt(P.get(y.r.praticienId))))].join(', '), texte: rpTexteSms(x, rg), fait: x.fait || '', paquet: x.paquet, heurePaquet: x.heurePaquet, libere: x.libere }))).map(regler).sort((a, b) => b.force - a.force) };
   }
+  if (d.action === 'nomsNumeros') return csNoms(d.tels);
   if (d.action === 'rappelsHistorique') return { jours: RP_HJ, liste: rpHistoSms(RP_HJ) };
   // Envoi depuis un autre téléphone (navigateur) : ne compte pas dans la limite de celui du cabinet
   if (d.action === 'rappelSmsFait') {

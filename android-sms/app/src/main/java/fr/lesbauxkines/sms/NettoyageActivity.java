@@ -1,14 +1,9 @@
 package fr.lesbauxkines.sms;
 
-import android.app.Activity;
 import android.app.role.RoleManager;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.view.Gravity;
@@ -17,8 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Un écran, un bouton : confirmer, effacer, rendre sa place à l'application SMS habituelle. */
-public class NettoyageActivity extends Activity {
-    private final Handler ui = new Handler(Looper.getMainLooper());
+public class NettoyageActivity extends Ecran {
     private TextView titre, texte;
     private Button ok, non;
     private long avant;
@@ -29,12 +23,12 @@ public class NettoyageActivity extends Activity {
         super.onCreate(b);
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackgroundColor(MainActivity.FOND);
+        l.setBackgroundColor(a.fond);
         l.setGravity(Gravity.CENTER_VERTICAL);
         l.setPadding(dp(24), dp(24), dp(24), dp(24));
-        titre = new TextView(this); titre.setTextSize(24); titre.setTextColor(MainActivity.TEXTE); titre.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        texte = new TextView(this); texte.setTextSize(17); texte.setTextColor(MainActivity.TEXTE); texte.setLineSpacing(0, 1.25f); texte.setPadding(0, dp(14), 0, dp(20));
-        ok = bouton(true); non = bouton(false);
+        titre = titre("", 26);
+        texte = new TextView(this); texte.setTextSize(17); texte.setTextColor(a.texte); texte.setLineSpacing(0, 1.25f); texte.setPadding(0, dp(14), 0, dp(20));
+        ok = bouton("", true); non = bouton("", false);
         l.addView(titre); l.addView(texte); l.addView(ok, marge()); l.addView(non, marge());
         setContentView(l);
         lire(getIntent());
@@ -110,7 +104,7 @@ public class NettoyageActivity extends Activity {
     private void verifierRendu(int essai, int n) {
         String avantAppli = Config.etat(this, "nettAppli"), actuelle = Telephony.Sms.getDefaultSmsPackage(this);
         boolean rendu = !Nettoyage.parDefaut(this) && actuelle != null && !actuelle.equals(getPackageName()) && (avantAppli.isEmpty() || actuelle.equals(avantAppli));
-        if (!rendu && essai < 12) { ui.postDelayed(() -> verifierRendu(essai + 1, n), 500); return; }
+        if (!rendu && essai < 30) { ui.postDelayed(() -> verifierRendu(essai + 1, n), 500); return; }
         enCours = false;
         titre.setText(n >= 0 ? n + " SMS effacé" + (n > 1 ? "s" : "") : n == -2 ? "Nettoyage impossible" : "Nettoyage interrompu");
         if (rendu) texte.setText("Votre application SMS habituelle est de nouveau en place.");
@@ -120,16 +114,5 @@ public class NettoyageActivity extends Activity {
             non.setOnClickListener(v -> startActivityForResult(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS), 2));
         }
         ok.setVisibility(Button.VISIBLE); ok.setEnabled(true); ok.setText("Fermer"); ok.setOnClickListener(v -> finish());
-    }
-
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-    private LinearLayout.LayoutParams marge() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.topMargin = dp(10); return p; }
-    private Button bouton(boolean principal) {
-        Button b = new Button(this);
-        b.setAllCaps(false); b.setTextSize(17);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(12)); g.setColor(principal ? MainActivity.ACCENT : Color.WHITE); g.setStroke(dp(1), principal ? MainActivity.ACCENT : Color.rgb(220, 212, 200));
-        b.setBackground(g); b.setTextColor(principal ? Color.WHITE : MainActivity.TEXTE); b.setPadding(dp(12), dp(14), dp(12), dp(14));
-        return b;
     }
 }
