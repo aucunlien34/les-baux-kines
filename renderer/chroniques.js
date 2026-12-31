@@ -493,7 +493,7 @@ function renderChroniques(box) {
   box.innerHTML = `
     <div class="ag-nav ag-nav2 ch-nav"><div class="ag-nav-g">
       <h2 class="ag-titre">Patients chroniques</h2>
-      <select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select>
+      ${avImg(prat, 36)}<select id="chKine" class="ag-prat" style="width:auto;--c:${couleurTitulaire(prat)}">${pr.map((t) => `<option value="${esc(t.id)}" ${t.id === prat ? 'selected' : ''}>${esc(nomCourt(t))}</option>`).join('')}</select>
       <span class="muted small">${nbPat} patient${nbPat > 1 ? 's' : ''}, ${miens.length} rendez-vous par semaine</span>
       ${taux.pc ? `<span class="ch-taux" title="${taux.n} rendez-vous chroniques sur ${taux.places} places par semaine"><b>${taux.pc}</b> rempli <span class="muted">${taux.n}/${taux.places}</span></span>` : ''}
       <span style="flex:1"></span>

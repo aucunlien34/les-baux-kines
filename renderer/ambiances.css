@@ -1,4 +1,4 @@
-/* Les Baux Kinés — trois ambiances de couleurs, au choix sur chaque PC (Paramètres › Ce PC). Mêmes teintes que l'appli mobile et le Tel SMS.
+/* Les Baux Kinés — quatre ambiances de couleurs, au choix sur chaque PC (Paramètres › Ce PC). Mêmes teintes que l'appli mobile et le Tel SMS.
    Mode clair : toutes les couleurs. Mode sombre : fonds inchangés, seules les couleurs d'accent suivent l'ambiance. */
 body { --terre-ink: #7d3f1d; --plein: var(--accent); --plein-2: var(--accent-2); --plein-h: var(--accent-2); --radius: 16px; }
 body.sombre { --terre-ink: #f3bd9d; }
@@ -11,7 +11,24 @@ body[data-ambiance=lavande]:not(.sombre) { --bg: #fbf7f4; --surface: #fffefe; --
 body.sombre[data-ambiance=provence] { --accent: #f0a27f; --accent-2: #f7c2a8; --accent-soft: #46291c; --plein: #a84c2a; --plein-2: #7d361b; --plein-h: #bf5c37; --terre: #bcc985; --terre-soft: #343a1f; --terre-ink: #d5dfa8; }
 body.sombre[data-ambiance=lagon] { --plein: #2c7579; --plein-2: #24585b; --plein-h: #36898d; }
 body.sombre[data-ambiance=lavande] { --accent: #bda9e6; --accent-2: #d4c6f2; --accent-soft: #352c49; --plein: #6f5a9c; --plein-2: #4d3b73; --plein-h: #806bb0; --terre: #e5b65c; --terre-soft: #40331c; --terre-ink: #f0cf94; }
-/* Agenda : fonds gris de styles.css dans les trois ambiances (le marron avait été écarté) */
+/* Agenda : fonds gris dans toutes les ambiances (le marron avait été écarté) */
+/* ---------- Azur : planning aux cases pleines, bleues ; matériels à leur couleur sur toute la case ---------- */
+body[data-ambiance=azur]:not(.sombre) { --bg: #eef1f5; --surface: #ffffff; --surface-2: #f5f7fa; --line: #d3d8df; --ink: #16202b; --ink-2: #4d5a68; --accent: #1b6fc0; --accent-2: #12528f; --accent-soft: #dcebfa; --terre: #4c8c17; --terre-soft: #e6f2d8; --terre-ink: #35640e; --gris: #e6e9ee; --occupe: #cfe3f7; }
+body.sombre[data-ambiance=azur] { --accent: #86bff2; --accent-2: #b3d8f8; --accent-soft: #1d3851; --plein: #1b6bb5; --plein-2: #144f87; --plein-h: #2378c6; --terre: #a9cf7c; --terre-soft: #2c3a1d; --terre-ink: #c4e09f; }
+body[data-ambiance=azur]:not(.sombre) .ag-col:not(.absent) { background: #eceef2; }
+body[data-ambiance=azur]:not(.sombre) .ag-off { background: #c6c8d0; }
+body[data-ambiance=azur]:not(.sombre) .ag-l.q0 { border-top-color: #9a9fa9; }
+body[data-ambiance=azur]:not(.sombre) .ag-l.q2 { border-top-color: #c3c7cf; }
+body[data-ambiance=azur]:not(.sombre) :is(.ag-l.q1, .ag-l.q3) { border-top-color: #d9dce2; }
+body[data-ambiance=azur]:not(.sombre) .ag-ev.avec-mat.st-prevu:not(.surligne, .doublon, .du-patient) { background: color-mix(in srgb, var(--m) 78%, #fff); border-color: color-mix(in srgb, var(--m) 70%, #000); border-left-color: var(--c); color: #0b0f05; }
+
+/* Couleur normale des rendez-vous (Réglages de l'agenda › Matériel, ou ambiance Azur) */
+body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) { background: var(--rdv); border-color: color-mix(in srgb, var(--rdv) 68%, #000); border-left-color: var(--c); color: var(--rdv-e); }
+body.rdv-coul .ag-ev.st-prevu:not(.avec-mat, .surligne, .doublon, .du-patient) :is(.ag-ev-h, .ag-ev-m, .ag-chro) { color: var(--rdv-e); }
+/* Patient recherché : blanc cerné de bleu marine, visible aussi sur des cases bleues */
+body.rdv-coul .ag-ev.surligne:not(.doublon) { background: #fff; border-color: #0c2c50; box-shadow: 0 0 0 5px #0c2c50, 0 5px 16px rgba(12, 44, 80, .5); }
+body.rdv-coul.sombre .ag-ev.surligne:not(.doublon) { box-shadow: 0 0 0 3px #0c2c50, 0 0 0 7px #6db8ff; }
+
 
 body { font-variant-numeric: lining-nums; } /* Georgia : chiffres tous à la même hauteur */
 

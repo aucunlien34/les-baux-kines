@@ -1,5 +1,19 @@
 # Nouveautés
 
+## 2.40.0
+
+**Couleurs du planning**
+- Nouvelle ambiance **Azur** : rendez-vous sur fond bleu, matériels à leur couleur sur toute la case. Sur PC : **Paramètres › Ce PC** ; sur l’application mobile : **Couleurs**.
+- **Couleur normale des rendez-vous** au choix : réglages de l’agenda › **Matériel**. Elle vaut pour tous les PC ; « Couleur de l’ambiance » la remet d’origine.
+- Plus de hachures : heures non travaillées, absences et rendez-vous personnels en couleur unie.
+
+**Plusieurs rendez-vous à la fois**
+- Sur le planning, tracez un rectangle à la souris depuis un endroit libre (ou **Ctrl** + glisser). **Ctrl** + clic ajoute ou retire un rendez-vous.
+- Déplacer tout le groupe en le glissant, ou par la barre du bas : déplacer, durée, annuler (chaque patient prévenu de ses seuls rendez-vous), supprimer.
+
+**Photos des kinés**
+- Annuaire › **Modifier** › **Photo** : importer, recentrer, agrandir. Visible sur le planning, l’annuaire, la messagerie et l’application mobile.
+
 ## 2.39.0
 
 **Application mobile**

@@ -312,8 +312,7 @@ async function go(view, opts = {}) {
 function render() {
   S.aRendre = false;
   const v = VIEWS[S.view] || VIEWS.home;
-  document.body.classList.toggle('sombre', agSombre());
-  document.body.dataset.ambiance = agAmbiance();
+  agPeindre();
   document.body.classList.toggle('aides', aidesVisibles());
   $('#crumbs').innerHTML = S.view === 'home' ? '' : `<span>›</span><b>${esc(v.titre)}</b>`;
   // Navigation rapide en haut à droite : bouton de l'écran courant en surbrillance
@@ -787,6 +786,7 @@ function openPersonEditor(person, role, onSaved) {
         <label class="field"><span>${isT ? 'Portable <span class="hint">(WhatsApp, depuis l’appli mobile)</span>' : 'Téléphone'}</span><input type="tel" name="telephone" value="${esc(p.telephone || '')}" placeholder="06 12 34 56 78"></label>
         <label class="field full"><span>Surnom <span class="hint">(facultatif — affichage court, par exemple sur le calendrier du planning)</span></span>
           <input type="text" name="surnom" maxlength="20" value="${esc(p.surnom || '')}" placeholder="ex. ${esc((p.prenom || 'Marie').split(/[ -]/)[0])}" style="max-width:240px"></label>
+        ${avChampHTML()}
         ${isT ? `
           <div class="field full"><span>Couleur <span class="hint">(planning des absences et soins à domicile)</span></span>
             <div class="coul-choix" id="coulChoix"></div></div>
@@ -820,6 +820,7 @@ function openPersonEditor(person, role, onSaved) {
       <button class="btn" data-cancel>Annuler</button><button class="btn primary" data-save>Enregistrer</button>`,
   });
   const f = $('#pf', m.el);
+  avChampLier(m.el, p, m.fen);
   bindDep(f.cdo);
   bindCaps(f.prenom, 'prenom'); bindCaps(f.nom, 'nom'); bindCaps(f.naissanceLieu, 'ville'); bindCaps(f.adresse, 'adresse');
   f.telephone.onblur = () => { f.telephone.value = telFormat(f.telephone.value); };
@@ -964,6 +965,7 @@ function openPersonEditor(person, role, onSaved) {
     // Les remplaçants signent et paraphent eux-mêmes chaque contrat
     if (!isT) { delete p.signature; delete p.paraphe; }
     if (!p.surnom) delete p.surnom;
+    if (!p.avatar) delete p.avatar;
     p.prenom = CAP.prenom(p.prenom); p.nom = CAP.nom(p.nom);
     p.naissanceLieu = CAP.ville(p.naissanceLieu); p.adresse = CAP.adresse(p.adresse); p.cdo = DEP.canon(p.cdo);
     p.civilite = fd.get('civilite') || '';
@@ -1740,7 +1742,7 @@ function renderAnnuaire(main) {
         const n = S.data.contrats.filter((c) => (role === 'titulaire' ? c.titulaireId : c.remplacantId) === p.id).length;
         const miss = missingFields(p);
         return `<tr>
-          <td>${role === 'titulaire' ? `<i class="pl-dot" style="--c:${couleurTitulaire(p.id)}" title="Couleur du titulaire"></i>` : ''}<b>${esc(P.label(p))}</b>${p.archive ? `<div class="muted small">Archivé le ${esc(D.fr(p.archive))}</div>` : ''}${!p.archive && miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
+          <td>${role === 'titulaire' ? `<i class="pl-dot" style="--c:${couleurTitulaire(p.id)}" title="Couleur du titulaire"></i>` : ''}${avImg(p.id, 34)}<b>${esc(P.label(p))}</b>${p.archive ? `<div class="muted small">Archivé le ${esc(D.fr(p.archive))}</div>` : ''}${!p.archive && miss.length ? `<div class="missing">${miss.length} info(s) manquante(s)</div>` : ''}</td>
           <td>${esc(p.cdo || '—')}${p.numeroOrdre ? `<div class="muted small">n° ${esc(p.numeroOrdre)}</div>` : ''}</td>
           <td class="small">${esc(p.email || '')}${p.telephone ? `<div>${esc(p.telephone)}</div>` : ''}<div class="muted">${esc(P.ville(p))}</div></td>
           <td>${n ? `<span class="tag">${n}</span>` : '<span class="muted">0</span>'}</td>
@@ -2213,8 +2215,8 @@ function renderParametres(main) {
   $$('[data-pm]', main).forEach((b) => b.onclick = () => { montrer(b.dataset.pm); main.scrollTop = 0; });
   montrer(cat);
   $$('[data-pm-agenda]', main).forEach((b) => b.onclick = () => ouvrirReglagesAgenda(b.dataset.pmAgenda));
-  const reglagePC = (id, cle) => { $(id, main).onchange = (e) => { try { localStorage.setItem(cle, e.target.checked ? '1' : '0'); } catch {} document.body.classList.toggle('sombre', agSombre()); document.body.classList.toggle('aides', aidesVisibles()); }; };
-  $$('[data-amb]', main).forEach((b) => b.onclick = () => { try { localStorage.setItem('lbk-ambiance', b.dataset.amb); } catch {} document.body.dataset.ambiance = agAmbiance(); $$('[data-amb]', main).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
+  const reglagePC = (id, cle) => { $(id, main).onchange = (e) => { try { localStorage.setItem(cle, e.target.checked ? '1' : '0'); } catch {} agPeindre(); document.body.classList.toggle('aides', aidesVisibles()); }; };
+  $$('[data-amb]', main).forEach((b) => b.onclick = () => { try { localStorage.setItem('lbk-ambiance', b.dataset.amb); } catch {} agPeindre(); $$('[data-amb]', main).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); });
   reglagePC('#pcSombre', 'lbk-sombre'); reglagePC('#pcAides', 'lbk-aides');
   $('[data-pm-import]', main).onclick = () => ouvrirImportAgenda();
   $('[data-pm-rappels]', main).onclick = () => ouvrirRappels('reglages');

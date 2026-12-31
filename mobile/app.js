@@ -265,7 +265,7 @@ function proposerBio() {
   $('#vOui').onclick = async () => { try { await bioActiver(); ouvrirVerrou(); } catch { $('.v-msg', v).textContent = 'Empreinte non activée.'; } };
 }
 // Ambiance de couleurs, propre à ce téléphone (style.css)
-const AMBIANCES = [['provence', 'Provence', '#9c4122'], ['lagon', 'Bleu-vert', '#17605f'], ['lavande', 'Lavande et miel', '#584285']];
+const AMBIANCES = [['provence', 'Provence', '#9c4122'], ['lagon', 'Bleu-vert', '#17605f'], ['lavande', 'Lavande et miel', '#584285'], ['azur', 'Azur', '#155a9e']];
 function ambiance() { let a = ''; try { a = localStorage.getItem('lbk-ambiance'); } catch {} return AMBIANCES.find((x) => x[0] === a) || AMBIANCES[0]; }
 function peindre() { document.documentElement.dataset.ambiance = ambiance()[0]; document.querySelector('meta[name=theme-color]').content = ambiance()[2]; }
 peindre();
@@ -410,6 +410,7 @@ async function charger() {
     if (S.version && e.version && e.version !== S.version && !S.pages.length) { location.reload(); return false; }
     S.version = e.version || S.version;
     S.etat = e;
+    if (e.agenda && e.tel) chargerAvatars();
     if (e.hotes) garderHotes([...(S.base ? [hotePc()] : []), ...e.hotes]);
     if (e.tailscale) try { localStorage.setItem(TS_ADR, e.tailscale); } catch {}
     // À qui est ce téléphone : le PC fait foi ; un choix fait ici avant la 2.5.0 lui est transmis
@@ -1205,7 +1206,7 @@ const A_ = { date: null, prat: '', jour: null, rev: '' };
 const AG_PRAT = 'lbk-ag-prat', AG_MOI = 'lbk-moi';
 try { A_.prat = localStorage.getItem(AG_PRAT) || ''; } catch {}
 // Demandes sans effet sur les données : refaites sur l'autre PC si celui-ci vient de tomber
-const LECTURES = new Set(['jour', 'patients', 'patient', 'rdv', 'creneaux', 'creneauxInit', 'msgListe', 'msgConv', 'msgParticipants', 'rappelsSms', 'rappelsHistorique', 'listeTexte', 'absListe', 'absSuivi', 'absPrevoir']);
+const LECTURES = new Set(['jour', 'avatars', 'patients', 'patient', 'rdv', 'creneaux', 'creneauxInit', 'msgListe', 'msgConv', 'msgParticipants', 'rappelsSms', 'rappelsHistorique', 'listeTexte', 'absListe', 'absSuivi', 'absPrevoir']);
 async function agApi(corps) {
   const r = await api('/api/agenda', { lecture: LECTURES.has(corps.action), method: 'POST', body: JSON.stringify(corps) });
   // PC mis à jour pendant que l'appli était ouverte : rechargée dès qu'aucune saisie n'est en cours
@@ -1237,7 +1238,7 @@ async function ecranAgenda(direct = false) {
   const avis = (cl, t) => `<div class="ag-avis ${cl}">${esc(t)}</div>`;
   ecran.innerHTML = `
     <div class="ag-haut">
-      <div class="ag-b1" style="--c:${esc(k ? k.couleur : '')}"><select id="jKine" aria-label="Kiné">${j.praticiens.map((t) => `<option value="${esc(t.id)}" ${t.id === j.praticienId ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
+      <div class="ag-b1" style="--c:${esc(k ? k.couleur : '')}">${avM(j.praticienId, 38)}<select id="jKine" aria-label="Kiné">${j.praticiens.map((t) => `<option value="${esc(t.id)}" ${t.id === j.praticienId ? 'selected' : ''}>${esc(t.nom)}</option>`).join('')}</select>
         ${auj ? '' : '<button id="jAuj">Auj.</button>'}
         <label class="ag-date" aria-label="Aller à une date">${IC.calendrier}<input type="date" id="jDate" value="${esc(j.date)}"></label>
         <button id="jPlus" aria-label="Autres actions">${IC.plus3}</button></div>
@@ -2132,7 +2133,7 @@ async function ecranMessagerie() {
   if (S.pile[S.pile.length - 1][0] !== ecranMessagerie) return;
   const moi = d.participants.find((p) => p.id === M_.moi);
   entete('Messagerie', moi ? 'Vous : ' + moi.nom : '', true, true);
-  $('#ecran').innerHTML = d.convs.map((c) => `<button class="item" data-c="${esc(c.id)}"><span class="bande" style="--c:${esc(c.couleur)}"></span><span class="corps">
+  $('#ecran').innerHTML = d.convs.map((c) => `<button class="item" data-c="${esc(c.id)}"><span class="bande" style="--c:${esc(c.couleur)}"></span>${c.avec ? avM(c.avec, 38) : ''}<span class="corps">
       <span class="l1">${esc(c.nom)}${c.nonLus ? ` <span class="msg-nb-m">${c.nonLus}</span>` : ''}</span>
       <span class="l2">${c.dernier ? esc((c.dernier.mien ? 'Vous : ' : c.id === 'tous' ? c.dernier.nom.split(' ')[0] + ' : ' : '') + c.dernier.texte.slice(0, 70)) : 'Aucun message'}</span></span>
       ${c.dernier ? `<span class="muted small" style="align-self:center;padding-right:4px">${esc(c.dernier.jour === 'Aujourd’hui' ? c.dernier.heure : c.dernier.jour.split(' ').slice(0, 2).join(' '))}</span>` : ''}</button>`).join('')
@@ -2142,11 +2143,20 @@ async function ecranMessagerie() {
 }
 
 // suite : 'demarrage' (premier lancement), 'accueil' (Changer), sinon la messagerie
+// Photos des kinés, demandées au PC une fois par ouverture (rien si le PC est plus ancien)
+const AV = { l: null, le: 0 };
+const avM = (id, taille) => { const s = AV.l && AV.l[id]; return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s || '') ? `<img class="av" src="${s}" alt="" style="width:${taille}px;height:${taille}px">` : AV.l ? '' : `<span hidden data-av="${esc(id)}|${taille}"></span>`; };
+async function chargerAvatars() {
+  if (Date.now() - AV.le < 600000) return;
+  AV.le = Date.now();
+  try { AV.l = (await agApi({ action: 'avatars' })).avatars || {}; } catch { return; }
+  $$('[data-av]').forEach((e) => { const [id, t] = e.dataset.av.split('|'); e.outerHTML = avM(id, t); });
+}
 async function ecranQuiSuisJe(suite) {
   entete('Qui utilise ce téléphone ?', '', true, false);
   let d = S.etat && S.etat.identites ? { participants: S.etat.identites } : null;
   if (!d) try { d = await agApi({ action: 'msgParticipants' }); } catch (e) { $('#ecran').innerHTML = `<div class="notice err">${esc(e.message)}</div>`; return; }
-  $('#ecran').innerHTML = `<div class="choix qui">${d.participants.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === M_.moi ? 'on' : ''}" style="--c:${esc(p.couleur)}"><i></i>${esc(p.nom)}</button>`).join('')}</div>${suite === 'demarrage' ? '<button class="btn" id="quiTard" style="width:100%;margin-top:14px">Plus tard</button>' : ''}`;
+  $('#ecran').innerHTML = `<div class="choix qui">${d.participants.map((p) => `<button data-p="${esc(p.id)}" class="${p.id === M_.moi ? 'on' : ''}" style="--c:${esc(p.couleur)}"><i></i>${avM(p.id, 34)}${esc(p.nom)}</button>`).join('')}</div>${suite === 'demarrage' ? '<button class="btn" id="quiTard" style="width:100%;margin-top:14px">Plus tard</button>' : ''}`;
   if ($('#quiTard')) $('#quiTard').onclick = () => { try { localStorage.setItem(MOI_TARD, '1'); } catch {} retour(); };
   $$('[data-p]').forEach((b) => b.onclick = async () => {
     try { await agApi({ action: 'telMoi', moi: b.dataset.p }); } catch (e) { return toast(e.message, 3500); }
@@ -2165,7 +2175,7 @@ async function ecranConversation(conv) {
     const liste = d.messages.map((m) => {
       const sep = m.jour !== jour ? `<div class="msg-jour-m">${esc(m.jour)}</div>` : '';
       jour = m.jour;
-      return `${sep}<div class="msg-m ${m.mien ? 'mien' : ''}" style="--c:${esc(m.couleur)}">${m.mien ? '' : `<span class="msg-de-m">${esc(m.nom)}</span>`}<div>${esc(m.texte)}</div><span class="msg-h-m">${esc(m.heure)}</span></div>`;
+      return `${sep}<div class="msg-m ${m.mien ? 'mien' : ''}" style="--c:${esc(m.couleur)}">${m.mien ? '' : `<span class="msg-de-m">${avM(m.de, 24)}${esc(m.nom)}</span>`}<div>${esc(m.texte)}</div><span class="msg-h-m">${esc(m.heure)}</span></div>`;
     }).join('') || '<div class="vide">Aucun message pour l’instant.</div>';
     const ancien = $('#mTxt') ? $('#mTxt').value : '';
     $('#ecran').innerHTML = `<div class="msg-liste-m" id="mListe">${liste}</div>

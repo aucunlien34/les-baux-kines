@@ -61,18 +61,18 @@ function renderMessages(main) {
           <select id="msgMoi">${msgParticipants().map((p) => `<option value="${esc(p.id)}" ${p.id === moi ? 'selected' : ''}>${esc(p.nom)}</option>`).join('')}</select></label>
         ${convs.map((c) => {
           const n = msgNonLus(c.id, moi), der = msgDe(c.id).pop();
-          return `<button class="msg-conv ${c.id === conv.id ? 'on' : ''}" data-conv="${esc(c.id)}" style="--c:${c.couleur}"><i></i><span class="msg-conv-t"><b>${esc(c.nom)}</b>
+          return `<button class="msg-conv ${c.id === conv.id ? 'on' : ''}" data-conv="${esc(c.id)}" style="--c:${c.couleur}"><i></i>${avImg(c.avec, 34)}<span class="msg-conv-t"><b>${esc(c.nom)}</b>
             <span class="muted small">${der ? esc((der.de === moi ? 'Vous : ' : c.id === MSG_TOUS ? msgNom(der.de).split(' ')[0] + ' : ' : '') + der.texte.slice(0, 60)) : 'Aucun message'}</span></span>
             ${n ? `<span class="msg-nb">${n}</span>` : der ? `<span class="muted small">${esc(D.iso(new Date(der.le)) === D.today() ? msgHeure(der.le) : D.short(D.iso(new Date(der.le))))}</span>` : ''}</button>`;
         }).join('')}
       </div>
       <div class="msg-fil">
-        <div class="msg-titre" style="--c:${conv.couleur}"><b>${esc(conv.nom)}</b> <span class="muted small">${conv.id === MSG_TOUS ? msgParticipants().map((p) => p.court).join(', ') : 'conversation privée'}</span></div>
+        <div class="msg-titre" style="--c:${conv.couleur}">${avImg(conv.avec, 30)}<b>${esc(conv.nom)}</b> <span class="muted small">${conv.id === MSG_TOUS ? msgParticipants().map((p) => p.court).join(', ') : 'conversation privée'}</span></div>
         <div class="msg-liste" id="msgListe">${liste.length ? liste.map((m) => {
           const j = msgJour(m.le), sep = j !== jour ? `<div class="msg-jour">${esc(j)}</div>` : '';
           jour = j;
           const mien = m.de === moi;
-          return `${sep}<div class="msg ${mien ? 'mien' : ''}" style="--c:${msgCouleur(m.de)}">${mien ? '' : `<span class="msg-de">${esc(msgNom(m.de))}</span>`}<div class="msg-txt">${esc(m.texte)}</div><span class="msg-h">${esc(msgHeure(m.le))}</span></div>`;
+          return `${sep}<div class="msg ${mien ? 'mien' : ''}" style="--c:${msgCouleur(m.de)}">${mien ? '' : `<span class="msg-de">${avImg(m.de, 22)}${esc(msgNom(m.de))}</span>`}<div class="msg-txt">${esc(m.texte)}</div><span class="msg-h">${esc(msgHeure(m.le))}</span></div>`;
         }).join('') : '<div class="muted msg-vide">Aucun message pour l’instant.</div>'}</div>
         <div class="msg-saisie"><textarea id="msgTxt" rows="2" placeholder="Écrire à ${esc(conv.nom)}… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"></textarea><button class="btn primary" id="msgEnv">Envoyer</button></div>
       </div>

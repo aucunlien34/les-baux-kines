@@ -14,6 +14,11 @@
   --accent: #584285; --accent-2: #44316b; --accent-soft: #e6ddf5;
   --terre: #855a05; --terre-soft: #fbeac2; --terre-ink: #5f4003; --danger: #a5162f; --warn-soft: #ffe9b8;
 }
+[data-ambiance=azur] {
+  --bg: #e6eaf0; --surface: #ffffff; --surface-2: #f2f5f9; --line: #b9c2cd; --line-2: #d0d7df; --bord: #7c8896; --gris: #d9dee5; --ink: #0e1720; --ink-2: #41505f;
+  --accent: #155a9e; --accent-2: #0f4478; --accent-soft: #d3e6f8;
+  --terre: #3f7711; --terre-soft: #dfeecd; --terre-ink: #2c550b; --ok: #1d6b34; --danger: #a8101f; --warn-soft: #ffe9b8;
+}
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; min-height: 100%; }
 html { touch-action: pan-x pan-y; } /* défilement seulement : ni pincement, ni double appui pour zoomer */
@@ -302,6 +307,7 @@ input.champ, select.champ { padding: 10px; margin: 3px 0 10px; }
 .ag-l.st-absent .n, .ag-l.st-annule .n { text-decoration: line-through; }
 .ag-l.st-annule .n { font-weight: 500; }
 .ag-l.perso { background: var(--gris); border-left-color: #6a737b; }
+[data-ambiance=azur] .ag-l.st-prevu { background: #b9dcfa; }
 .ag-l.libre { min-height: 34px; align-items: center; gap: 7px; padding: 0 12px 0 8px; background: var(--surface-2); border-left-color: transparent; text-align: left; color: var(--accent-2); }
 .ag-l.libre .n { font-weight: 500; font-size: 14.5px; }
 .ag-l.libre .h { font-weight: 600; }
@@ -450,3 +456,7 @@ h2.acc-theme { font: 700 16px Georgia, 'Noto Serif', serif; color: var(--ink); m
 .tuiles .tuile:nth-child(4n+2) .ico, .tuiles .tuile:nth-child(4n+3) .ico { background: var(--terre-soft); color: var(--terre); }
 .btn { border-radius: 13px; } .carte, .item { border-radius: 13px; }
 .moi-tel { border-radius: 14px; }
+
+/* Photos des kinés */
+.av { flex: none; border-radius: 50%; object-fit: cover; vertical-align: middle; border: 2px solid var(--c, var(--bord)); background: #fff; }
+.msg-de-m .av { margin-right: 6px; } .item > .av { align-self: center; margin-left: 10px; } .choix.qui .av { margin-right: 10px; }

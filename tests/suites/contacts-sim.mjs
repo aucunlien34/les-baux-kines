@@ -42,7 +42,7 @@ await ok("Object.keys(rappelsMobile({action:'nomsNumeros',client:'android'}).nom
 const contraste = `(()=>{const L=c=>{const x=document.createElement('canvas').getContext('2d',{willReadFrequently:true});x.fillStyle=c;x.fillRect(0,0,1,1);const[r,g,b]=[...x.getImageData(0,0,1,1).data].map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
 const s=getComputedStyle(document.body),c=n=>n[0]==='-'?s.getPropertyValue(n).trim():n,q=(a,b)=>{const x=L(c(a)),y=L(c(b));return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
 const l=[['--ink','--bg'],['--ink-2','--bg'],['--ink-2','--surface'],['--accent','--surface'],['--accent-2','--accent-soft'],['--terre-ink','--terre-soft'],['#ffffff','--plein']].map(([a,b])=>[a,b,q(a,b).toFixed(1)]).filter(x=>x[2]<4.5);return !l.length||l.join(' ; ')})()`;
-for (const [a, nom] of [['provence', 'Provence'], ['lagon', 'Bleu-vert'], ['lavande', 'Lavande et miel']]) {
+for (const [a, nom] of [['provence', 'Provence'], ['lagon', 'Bleu-vert'], ['azur', 'Azur'], ['lavande', 'Lavande et miel']]) {
   await ev("go('parametres')"); await sleep(250); await ev("[...document.querySelectorAll('button,a')].find(b=>b.innerText.trim()==='Ce PC').click()"); await sleep(300);
   await clic(`[data-amb=${a}]`); await ok(`document.body.dataset.ambiance==='${a}'&&localStorage.getItem('lbk-ambiance')==='${a}'&&$('[data-amb].on').innerText.trim()==='${nom}'`, `PC, ${nom} : choisie et retenue`);
   if (a === 'lagon') await shot('02-choix');
